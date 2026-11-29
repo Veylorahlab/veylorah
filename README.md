@@ -388,7 +388,7 @@ docker build -t veylorahd .
 mkdir -p /path/to/veylorah
 
 # Run it
-docker run -d --user $(id -u):$(id -g) -v /path/to/veylorah:/.veylorah -p 127.0.0.1:58080:58080 -p 127.0.0.1:58081:58081 veylorahd
+docker run -d --user $(id -u):$(id -g) -v /path/to/veylorah:/.veylorah -p 58080:58080 -p 127.0.0.1:58089:58089 veylorahd
 ```
 
 ## Running veylorahd

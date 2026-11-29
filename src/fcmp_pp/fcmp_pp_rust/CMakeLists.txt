@@ -94,11 +94,19 @@ endif()
 set(RUST_TARGET "${RUST_ARCH}-${RUST_PLATFORM}${RUST_TOOLCHAIN}")
 message(STATUS "Using Rust target ${RUST_TARGET}")
 
+# RUSTSEC-2026-0620: curve25519-dalek 4.1.3 compiles its AVX-512 backend (wrong scalar
+# multiplication on attacker-chosen points) only with a nightly compiler. Release and
+# normal builds must therefore use a stable rustc.
+execute_process(COMMAND rustc --version OUTPUT_VARIABLE VEYLORAH_RUSTC_VERSION OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
+if(VEYLORAH_RUSTC_VERSION MATCHES "nightly|-dev" AND NOT (CMAKE_BUILD_TYPE STREQUAL "Debug" AND SANITIZE))
+  message(FATAL_ERROR "Veylorah must be built with a stable Rust compiler (found: ${VEYLORAH_RUSTC_VERSION}). See RUSTSEC-2026-0620.")
+endif()
+
 if(CMAKE_BUILD_TYPE STREQUAL "Debug")
   if(SANITIZE)
     message(STATUS "Using Rust ASAN")
     # Rust ASAN is an experimental feature included in nightly at time of writing
-    set(CARGO_CMD RUSTFLAGS=-Zsanitizer=address cargo +nightly build --locked --target "${RUST_TARGET}" ${CARGO_OPTIONS})
+    set(CARGO_CMD "RUSTFLAGS=-Zsanitizer=address --cfg curve25519_dalek_backend=\"serial\"" cargo +nightly build --locked --target "${RUST_TARGET}" ${CARGO_OPTIONS})
   else()
     set(CARGO_CMD cargo build --locked --target "${RUST_TARGET}" ${CARGO_OPTIONS})
   endif()
