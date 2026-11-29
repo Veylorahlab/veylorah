@@ -30,7 +30,7 @@ create_device_node() {
             echo "$path"
             return 0
         fi
-        $((id++))
+        : $((id++))
     done
     return 1
 }
@@ -73,7 +73,7 @@ destroy_device() {
         return 1
     fi
     echo_err "Destroying device $dev"
-    root_exec umount $(device_mountpoint "$datadir" "$dev")
+    root_exec umount "$(device_mountpoint "$datadir" "$dev")"
     root_exec losetup -d "$dev"
     root_exec rm "$dev"
 }
@@ -90,9 +90,9 @@ echo_err "Creating devices using temporary directory: $tmpdir"
 dev_rot=$(create_device "$tmpdir")
 bdev_rot=$(block_device_path "$dev_rot")
 echo 1 | root_exec tee "$bdev_rot/queue/rotational" >/dev/null
-echo VEYLORAH_TEST_DEVICE_HDD=$(device_mountpoint "$tmpdir" "$dev_rot")
+echo "VEYLORAH_TEST_DEVICE_HDD=$(device_mountpoint "$tmpdir" "$dev_rot")"
 
 dev_ssd=$(create_device "$tmpdir")
 bdev_ssd=$(block_device_path "$dev_ssd")
 echo 0 | root_exec tee "$bdev_ssd/queue/rotational" >/dev/null
-echo VEYLORAH_TEST_DEVICE_SSD=$(device_mountpoint "$tmpdir" "$dev_ssd")
+echo "VEYLORAH_TEST_DEVICE_SSD=$(device_mountpoint "$tmpdir" "$dev_ssd")"

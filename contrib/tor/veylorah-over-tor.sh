@@ -1,6 +1,6 @@
 #!/bin/bash
 
-DIR=$(realpath $(dirname $0))
+DIR=$(realpath "$(dirname "$0")")
 
 echo "Checking veylorahd..."
 veylorahd=""
@@ -42,13 +42,13 @@ CookieAuthentication 1
 CookieAuthFile $TORDIR/control.authcookie
 CookieAuthFileGroupReadable 1
 HiddenServiceDir $TORDIR
-HiddenServicePort 18083 127.0.0.1:18083
+HiddenServicePort 58083 127.0.0.1:58083
 EOF
 
 echo "Starting Tor..."
 nohup tor -f "$TORRC" 2> "$TORDIR/tor.stderr" 1> "$TORDIR/tor.stdout" &
 ready=0
-for i in `seq 10`
+for _ in $(seq 10)
 do
   sleep 1
   if test -f "$HOSTNAMEFILE"
@@ -67,10 +67,10 @@ fi
 echo "Starting veylorahd..."
 HOSTNAME=$(cat "$HOSTNAMEFILE")
 "$veylorahd" \
-  --anonymous-inbound "$HOSTNAME":18083,127.0.0.1:18083,25 --tx-proxy tor,127.0.0.1:9050,10 \
+  --anonymous-inbound "$HOSTNAME":58083,127.0.0.1:58083,25 --tx-proxy tor,127.0.0.1:9050,10 \
   --detach
 ready=0
-for i in `seq 10`
+for _ in $(seq 10)
 do
   sleep 1
   status=$("$veylorahd" status)
@@ -84,7 +84,7 @@ done
 if test "$ready" = 0
 then
   echo "Error starting veylorahd"
-  tail -n 400 "$HOME/.veylorah/veylorah.log" | grep -Ev stacktrace\|"Error: Couldn't connect to daemon:"\|"src/daemon/main.cpp:.*Veylorah\ \'" | tail -n 20
+  tail -n 400 "$HOME/.veylorah/veylorah.log" | grep -Ev -e stacktrace -e "Error: Couldn't connect to daemon:" -e "src/daemon/main.cpp:.*Veylorah '" | tail -n 20
   exit 1
 fi
 

@@ -55,7 +55,7 @@ function is_file_or_exit {
 
 function is_tool_or_exit {
 	TOOL="${1}"
-	if $(hash ${TOOL}); then
+	if hash "${TOOL}"; then
 		echo "${TOOL} is installed. Can proceed."
 	else
 		echo "Please install ${TOOL} to continue."
@@ -130,9 +130,9 @@ function run_valgrind_4_executable_memcheck {
 }
 
 function run_valgrind_4_executable_all {
-	EXE_ARGS_ARR=(${1})
+	read -r -a EXE_ARGS_ARR <<< "${1}"
 	EXE=${EXE_ARGS_ARR[0]} # First element of the array
-	ARGS=${EXE_ARGS_ARR[@]:1} # Every next element
+	ARGS="${EXE_ARGS_ARR[*]:1}" # Every next element
 
 	#EXE="ls"  	# A quick check of the happy path
 	#EXE="nothere"	# A quick check of error handling - no such executable
