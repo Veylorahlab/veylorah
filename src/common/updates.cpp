@@ -48,21 +48,9 @@ namespace tools
 
   std::string get_update_url(const std::string &software, const std::string &subdir, const std::string &buildtag, const std::string &version, bool user)
   {
-    const char *base = "https://github.com/Veylorahlab/veylorah/releases/download/";
-#ifdef _WIN32
-    static const char *extension = strncmp(buildtag.c_str(), "source", 6) ? (strncmp(buildtag.c_str(), "install-", 8) ? ".zip" : ".exe") : ".tar.bz2";
-#elif defined(__APPLE__)
-    static const char *extension = strncmp(software.c_str(), "veylorah-gui", 12) ? ".tar.bz2" : ".dmg";
-#else
-    static const char extension[] = ".tar.bz2";
-#endif
-
-    std::string url;
-
-    url =  base;
-    if (!subdir.empty())
-      url += subdir + "/";
-    url = url + software + "-" + buildtag + "-v" + version + extension;
-    return url;
+    // Downloads are published as GitHub releases; while update checks are unavailable,
+    // point users to the releases page instead of guessing a release tag.
+    (void)software; (void)subdir; (void)buildtag; (void)version; (void)user;
+    return "https://github.com/Veylorahlab/veylorah/releases";
   }
 }
