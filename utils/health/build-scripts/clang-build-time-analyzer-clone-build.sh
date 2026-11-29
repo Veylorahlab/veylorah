@@ -46,7 +46,7 @@ cd "$PROG"
 git checkout "$TAG"
 mkdir -p build && cd build
 cmake ..
-make -j`nproc`
+make -j"$(nproc)"
 
 mkdir -p "$DIR_OUT"
 cp -v "$PROG" "$DIR_OUT"
