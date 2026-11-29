@@ -30,6 +30,7 @@
 
 #include <optional>
 #include <unordered_set>
+#include <functional>
 #include "misc_log_ex.h"
 #include "string_tools.h"
 using namespace epee;
@@ -255,23 +256,31 @@ namespace cryptonote
   // PUBLIC Janus anchor, so every validator can recompute the complete enote
   // (K_o, view tag, encrypted anchor, D_e) and enforce destination and amount.
   // The miner enote uses a fresh random anchor and is therefore not linkable.
-  carrot::janus_anchor_t veylorah_funding_anchor_v2(uint64_t height, size_t index, network_type nettype) {
-    const std::string domain = (nettype == MAINNET
+  std::string veylorah_funding_anchor_domain_v2(uint64_t height, size_t index, network_type nettype) {
+    return (nettype == MAINNET
         ? std::string("Veylorah/mainnet/funding-v2/") + veylorah_mainnet::manifest_sha256 + "/"
         : std::string("Veylorah/devnet/funding-v2/"))
       + std::to_string(height) + "/" + std::to_string(index);
-    crypto::hash h = crypto::cn_fast_hash(domain.data(), domain.size());
+  }
+
+  carrot::janus_anchor_t veylorah_derive_funding_anchor(const std::string& domain,
+      const std::function<crypto::hash(const std::string&)>& hash_fn) {
     carrot::janus_anchor_t anchor;
+    crypto::hash h = hash_fn(domain);
     static_assert(sizeof(anchor.bytes) <= sizeof(h.data), "anchor size");
     memcpy(anchor.bytes, h.data, sizeof(anchor.bytes));
     // Carrot rejects an all-zero anchor. If the hash ever yields one (probability 2^-128),
     // re-derive deterministically so the block can still be built and validated identically.
     for (uint32_t retry = 1; anchor == carrot::janus_anchor_t{}; ++retry) {
-      const std::string again = domain + "/nonzero/" + std::to_string(retry);
-      h = crypto::cn_fast_hash(again.data(), again.size());
+      h = hash_fn(domain + "/nonzero/" + std::to_string(retry));
       memcpy(anchor.bytes, h.data, sizeof(anchor.bytes));
     }
     return anchor;
+  }
+
+  carrot::janus_anchor_t veylorah_funding_anchor_v2(uint64_t height, size_t index, network_type nettype) {
+    return veylorah_derive_funding_anchor(veylorah_funding_anchor_domain_v2(height, index, nettype),
+      [](const std::string& d) { return crypto::cn_fast_hash(d.data(), d.size()); });
   }
 
   static carrot::CarrotCoinbaseEnoteV1 veylorah_carrot_enote(const account_public_address& address,
