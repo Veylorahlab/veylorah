@@ -2,7 +2,7 @@
 
 Copyright (c) 2014-2026, The Monero Project  
 Portions Copyright (c) 2012-2013 The Cryptonote developers.  
-Portions Copyright (c) 2025-2026, Veylorah developers.
+Portions Copyright (c) 2025-2026, The Veylorah Project.
 
 Veylorah is derived from the Monero source code and is distributed under the same BSD-3-Clause licence ([LICENSE](LICENSE)). The copyright notices above are kept as that licence requires.
 

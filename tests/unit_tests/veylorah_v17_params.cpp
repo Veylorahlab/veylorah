@@ -1,4 +1,4 @@
-// Copyright (c) 2026, Veylorah developers
+// Copyright (c) 2026, The Veylorah Project
 //
 // All rights reserved.
 //
