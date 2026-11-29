@@ -33,8 +33,17 @@ constexpr uint64_t mainnet_placeholder_v17_height = 400000000; // ~1,500 years a
 constexpr uint64_t mainnet_placeholder_v18_height = 400000720;
 constexpr uint64_t mainnet_v17_height = mainnet_activation_set ? MAINNET_V17_HEIGHT : mainnet_placeholder_v17_height;
 constexpr uint64_t mainnet_v18_height = mainnet_activation_set ? MAINNET_V18_HEIGHT : mainnet_placeholder_v18_height;
-constexpr int64_t  mainnet_v17_time   = mainnet_activation_set ? MAINNET_V17_TIME : 4102444800; // 2100-01-01 placeholder
-constexpr int64_t  mainnet_v18_time   = mainnet_activation_set ? MAINNET_V18_TIME : 4102444801;
+constexpr int64_t  mainnet_v17_time   = mainnet_activation_set ? MAINNET_V17_TIME : 2114380800; // 2037-01-01 placeholder (see the 32-bit check below)
+constexpr int64_t  mainnet_v18_time   = mainnet_activation_set ? MAINNET_V18_TIME : 2114380801;
+
+// HardFork::get_state adds up to DEFAULT_FORKED_TIME (31557600 s, src/cryptonote_basic/hardfork.h)
+// to the last scheduled fork time. On 32-bit targets time_t is int32, so every scheduled time plus
+// that interval must stay within INT32_MAX (checked here with 64-bit arithmetic).
+constexpr int64_t veylorah_max_fork_status_interval = 31557600;
+constexpr int64_t veylorah_int32_max = 2147483647;
+static_assert(mainnet_v17_time + veylorah_max_fork_status_interval <= veylorah_int32_max
+  && mainnet_v18_time + veylorah_max_fork_status_interval <= veylorah_int32_max,
+  "mainnet v17/v18 times plus the hard-fork status interval must fit a 32-bit time_t");
 
 static_assert(mainnet_activation_set || (MAINNET_V17_HEIGHT == 0 && MAINNET_V18_HEIGHT == 0),
   "set mainnet_activation_set = true together with the mainnet v17/v18 heights");
@@ -70,6 +79,9 @@ constexpr bool testnet_fork_heights_overridden =
   testnet_v17_height != testnet_v17_default_height || testnet_v18_height != testnet_v18_default_height;
 constexpr int64_t  testnet_v17_time   = 1763856000; // 2025-11-23
 constexpr int64_t  testnet_v18_time   = 1763856001;
+static_assert(testnet_v17_time + veylorah_max_fork_status_interval <= veylorah_int32_max
+  && testnet_v18_time + veylorah_max_fork_status_interval <= veylorah_int32_max,
+  "testnet v17/v18 times plus the hard-fork status interval must fit a 32-bit time_t");
 
 static_assert(mainnet_v17_height > 16 && mainnet_v18_height > mainnet_v17_height, "mainnet fork order");
 static_assert(testnet_v17_height > 16 && testnet_v18_height > testnet_v17_height, "testnet fork order");
