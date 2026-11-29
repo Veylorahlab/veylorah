@@ -98,7 +98,7 @@ message(STATUS "Using Rust target ${RUST_TARGET}")
 # multiplication on attacker-chosen points) only with a nightly compiler. Normal builds must
 # use a stable rustc. The check resolves the compiler exactly as Cargo would (RUSTC from the
 # environment, else rustc via rustup in the crate directory, which honours rust-toolchain
-# files and RUSTUP_TOOLCHAIN), then pins Cargo to that compiler's absolute path and removes
+# files and RUSTUP_TOOLCHAIN), then pins Cargo to that compiler's absolute path and disables
 # compiler wrappers, so the checked compiler is the one that builds.
 set(VEYLORAH_CARGO_ENV "")
 if(NOT (CMAKE_BUILD_TYPE STREQUAL "Debug" AND SANITIZE))
@@ -114,7 +114,14 @@ if(NOT (CMAKE_BUILD_TYPE STREQUAL "Debug" AND SANITIZE))
   if(NOT VEYLORAH_RUSTC_RESULT EQUAL 0 OR VEYLORAH_RUST_SYSROOT STREQUAL "")
     message(FATAL_ERROR "Cannot run the Rust compiler '${VEYLORAH_RUSTC_REQUESTED}'")
   endif()
-  set(VEYLORAH_RUSTC "${VEYLORAH_RUST_SYSROOT}/bin/rustc${CMAKE_EXECUTABLE_SUFFIX}")
+  # The compiler runs on the build host, so use the host's executable suffix
+  # (CMAKE_EXECUTABLE_SUFFIX describes the target, e.g. .exe when cross-compiling to Windows).
+  if(CMAKE_HOST_WIN32)
+    set(VEYLORAH_HOST_EXE_SUFFIX ".exe")
+  else()
+    set(VEYLORAH_HOST_EXE_SUFFIX "")
+  endif()
+  set(VEYLORAH_RUSTC "${VEYLORAH_RUST_SYSROOT}/bin/rustc${VEYLORAH_HOST_EXE_SUFFIX}")
   if(NOT EXISTS "${VEYLORAH_RUSTC}")
     message(FATAL_ERROR "Rust compiler not found at ${VEYLORAH_RUSTC}")
   endif()
@@ -125,7 +132,14 @@ if(NOT (CMAKE_BUILD_TYPE STREQUAL "Debug" AND SANITIZE))
     message(FATAL_ERROR "Veylorah must be built with a stable Rust compiler (${VEYLORAH_RUSTC}: '${VEYLORAH_RUSTC_RELEASE}'). See RUSTSEC-2026-0620.")
   endif()
   message(STATUS "Rust compiler pinned for Cargo: ${VEYLORAH_RUSTC} (${VEYLORAH_RUSTC_RELEASE})")
-  set(VEYLORAH_CARGO_ENV "RUSTC=${VEYLORAH_RUSTC}" --unset=RUSTC_WRAPPER --unset=RUSTC_WORKSPACE_WRAPPER --unset=RUSTUP_TOOLCHAIN)
+  # Wrappers are set to empty values, not unset: an unset variable lets Cargo fall back to
+  # build.rustc-wrapper / build.rustc-workspace-wrapper from its configuration files.
+  set(VEYLORAH_CARGO_ENV "RUSTC=${VEYLORAH_RUSTC}" "RUSTC_WRAPPER=" "RUSTC_WORKSPACE_WRAPPER=" --unset=RUSTUP_TOOLCHAIN)
+else()
+  # Debug+SANITIZE (nightly): the mandatory flags are passed in RUSTFLAGS, which Cargo ignores
+  # whenever CARGO_ENCODED_RUSTFLAGS is set (even to an empty value), so remove it. Wrappers
+  # are disabled so they cannot drop the flags.
+  set(VEYLORAH_CARGO_ENV --unset=CARGO_ENCODED_RUSTFLAGS "RUSTC_WRAPPER=" "RUSTC_WORKSPACE_WRAPPER=")
 endif()
 
 if(CMAKE_BUILD_TYPE STREQUAL "Debug")
