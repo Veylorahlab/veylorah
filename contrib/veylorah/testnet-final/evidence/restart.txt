@@ -1,0 +1,12 @@
+restart at height 40 (hf 16): top before ef37744a6d029bdb after ef37744a6d029bdb same=True ; next block accepted -> height 41
+restart at height 59 (hf 16): top before 3013987fe6484f23 after 3013987fe6484f23 same=True ; next block accepted -> height 60
+restart at height 60 (hf 16): top before 329bee37d2f98def after 329bee37d2f98def same=True ; next block accepted -> height 61
+restart at height 61 (hf 16): top before 40c84a08500a1c94 after 40c84a08500a1c94 same=True ; next block accepted -> height 62
+restart at height 100 (hf 16): top before 165ece18083c1b47 after 165ece18083c1b47 same=True ; next block accepted -> height 101
+restart at height 119 (hf 16): top before 483da66e71bc9797 after 483da66e71bc9797 same=True ; next block accepted -> height 120
+restart at height 120 (hf 17): top before 06368f7f51cc7c5d after 06368f7f51cc7c5d same=True ; next block accepted -> height 121
+restart at height 121 (hf 17): top before 0e96ffed0a780378 after 0e96ffed0a780378 same=True ; next block accepted -> height 122
+HARNESS FAILURE at restart 139: stop_node() returned when RPC stopped answering, before the old process released its pid file; new daemon refused to start (PID file exists). Fixed by waiting for the process to exit; series resumed.
+restart at height 139 (hf 17): top before 698fa571a12d7476 after 698fa571a12d7476 same=True ; next block accepted -> height 140
+restart at height 140 (hf 18): top before 8b5baae218abf6ab after 8b5baae218abf6ab same=True ; next block accepted -> height 141
+restart at height 141 (hf 18): top before 5cfef36cb1d445ad after 5cfef36cb1d445ad same=True ; next block accepted -> height 142

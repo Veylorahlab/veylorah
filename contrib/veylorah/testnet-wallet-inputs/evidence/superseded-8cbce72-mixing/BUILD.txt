@@ -1,0 +1,7 @@
+QA build for this test only (wallet-inputs worktree, build/qa-wallet):
+cmake -DARCH=x86-64 -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTS=OFF -DMANUAL_SUBMODULES=ON -DUSE_DEVICE_TREZOR=OFF
+      -DCMAKE_CXX_FLAGS="-DVEYLORAH_TESTNET_MINER_PRIVACY_HEIGHT=60 -DVEYLORAH_TESTNET_V17_HEIGHT=120 -DVEYLORAH_TESTNET_V18_HEIGHT=220"
+No -march=native anywhere (all flags.make: -march=x86-64).
+"before" = privacy-merge 1845241 unmodified; "after" = same build dir, only tx_builder.cpp recompiled.
+veylorahd is byte-identical before/after (wallet-only change).
+Run: python3 -I mixed_inputs_test.py BEFORE_BIN AFTER_BIN WORKDIR  (offline testnet, 127.0.0.1:49480/49481/49490)

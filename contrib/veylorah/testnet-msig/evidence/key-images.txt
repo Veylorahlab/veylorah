@@ -1,0 +1,8 @@
+KI A: outputs=27 (pre-fork 2, post-fork 25) wallet-spent=27 daemon-spent=27 mismatches=0 not-yet-imported=0
+KI B: outputs=27 (pre-fork 2, post-fork 25) wallet-spent=27 daemon-spent=27 mismatches=0 not-yet-imported=0
+KI C: outputs=27 (pre-fork 2, post-fork 25) wallet-spent=27 daemon-spent=27 mismatches=0 not-yet-imported=0
+KI D: outputs=4 (pre-fork 2, post-fork 2) wallet-spent=2 daemon-spent=2 mismatches=0 not-yet-imported=1
+KI E: outputs=4 (pre-fork 2, post-fork 2) wallet-spent=2 daemon-spent=2 mismatches=0 not-yet-imported=1
+KI E1b: outputs=1 (pre-fork 1, post-fork 0) wallet-spent=1 daemon-spent=1 mismatches=0 not-yet-imported=0
+KI E2s: outputs=1 (pre-fork 1, post-fork 0) wallet-spent=1 daemon-spent=1 mismatches=0 not-yet-imported=0
+KI E3a: outputs=1 (pre-fork 1, post-fork 0) wallet-spent=1 daemon-spent=1 mismatches=0 not-yet-imported=0

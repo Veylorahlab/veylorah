@@ -1,0 +1,4 @@
+block 250 (miner address A tested): rc=10 legacy: K_o derived from PUBLIC funding-v1 tx key for candidate address = e8cf98042f33894310ba8ad82afdc33b4267ae39faad2c98e31fa62e09d40468  -> MATCHES vout[0]: miner address LINKABLE
+block 299 (miner address A tested): rc=10 legacy: K_o derived from PUBLIC funding-v1 tx key for candidate address = 4bf5ea1f214277db2bb212cfead1e8cc142883b10ef2ca1ca90d8ac04e132069  -> MATCHES vout[0]: miner address LINKABLE
+block 300 (miner address A tested): rc=11 carrot: candidate address tested against all outputs with all public anchors: no match (not linkable from public data)
+block 330 (miner address A tested): rc=11 carrot: candidate address tested against all outputs with all public anchors: no match (not linkable from public data)

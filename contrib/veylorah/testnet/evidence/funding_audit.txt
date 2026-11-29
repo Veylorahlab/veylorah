@@ -1,0 +1,1 @@
+funded blocks 16..405: legacy-valid=284 carrot-valid=106 failures=0

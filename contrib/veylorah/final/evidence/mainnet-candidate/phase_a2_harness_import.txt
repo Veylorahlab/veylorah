@@ -1,0 +1,6 @@
+== candidate: Veylorah 'Mainnet Candidate' (v0.19.0.0-beta.3.1-d4925e183)
+== reference RPC 127.0.0.1:51081; nettype testnet; data dir /build/forge/t6/mc-run/cand-import
+== importing /build/forge/t6/mc-run/chain.raw (verification on)
+[0m[0;31m2026-11-25 18:10:46.048	E [0;31mBlock verification failed, id = <e0708f51a9b8afab99b54130c29ed47e729c1a70fb17f0296dbaa16bf191c8d9>
+FAIL: import rejected a block (verification failed)
+RESULT: FAIL

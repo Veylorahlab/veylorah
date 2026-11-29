@@ -1,0 +1,9 @@
+veylorah_release_check --production <launch-manifest values> (build 62662d3, ARCH=x86-64)
+Genesis: a1046e796bf5dc06dbc64ec4b22f93808bceca1666a6df30ad033b367ae7ad9f
+Genesis allocation: 0 atomic units, 0 outputs
+Miner privacy activation height (mainnet): 10000
+Miner privacy activation height (testnet): 2000
+FCMP++ v17/v18 heights (mainnet): 400000000 / 400000720  (PLACEHOLDER, not activated)
+FCMP++ v17/v18 heights (testnet): 2100 / 2120
+PASS: PRODUCTION identity and funding verification
+rc=0

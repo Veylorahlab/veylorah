@@ -1,0 +1,40 @@
+# pool v3 binary e86d6bac60a3ce0ac5494e870fec6d37b97fdf00e5188f31381d67be4da0eab3
+
+## mode ok2 (miner MP2P7soo..., balance set to 100 VEY)
+    pending-payout-settle = 0
+    disable-payouts = 0
+  src/pool.c:3183: Payout batch 117677452085165: 1 payments recorded as pending; sending
+  src/pool.c:2854: Payout transfer successful
+  src/pool.c:2692: Payout batch 117677452085165 tx: a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1
+  src/pool.c:2692: Payout batch 117677452085165 tx: b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2
+  src/pool.c:2703: Payout batch 117677452085165 complete (wallet reply): 1 payments recorded
+  wallet calls: transfer_split
+  transfer_split calls 1; balance after 0.000000000000; payment rows added 1; new paidtx records ['a1a1a1a1', 'b2b2b2b2']
+  expected: one transfer_split, both tx hashes recorded, one payment row, balance 0, no resend -> PASS
+
+## mode lost (miner MP2P7soo..., balance set to 100 VEY)
+    pending-payout-settle = 0
+    disable-payouts = 0
+  src/pool.c:3183: Payout batch 117677455111127: 1 payments recorded as pending; sending
+  src/pool.c:2865: CRITICAL: payout batch 117677455111127: unexpected wallet reply (no error and no tx_hash_list). Outcome unknown; batch stays pending.
+  src/pool.c:3033: Payout batch 117677455111127 (1 payments, state SENT, age 30 s) is unresolved; checking the wallet's transfers before sending anything
+  src/pool.c:2989: Payout batch 117677455111127: the wallet shows it WAS sent; recording it (no resend)
+  src/pool.c:2692: Payout batch 117677455111127 tx: a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1
+  src/pool.c:2692: Payout batch 117677455111127 tx: b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2
+  src/pool.c:2703: Payout batch 117677455111127 complete (reconciled with wallet transfers): 1 payments recorded
+  wallet calls: transfer_split, get_transfers(a1a1a1a1,b2b2b2b2)
+  transfer_split calls 1; balance after 0.000000000000; payment rows added 1; new paidtx records ['a1a1a1a1', 'b2b2b2b2']
+  expected: one transfer_split, both tx hashes recorded, one payment row, balance 0, no resend -> PASS
+
+## mode partial (miner MP2P7soo..., balance set to 100 VEY)
+    pending-payout-settle = 0
+    disable-payouts = 0
+  src/pool.c:3183: Payout batch 117677458111332: 1 payments recorded as pending; sending
+  src/pool.c:2750: Payout batch 117677458111332 NOT sent (wallet error -4: transaction 2/2 was not relayed (part 1 a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1 was)). Miner balances restored; payouts resume once the wallet's transfer list confirms nothing was sent.
+  src/pool.c:3033: Payout batch 117677458111332 (1 payments, state FAILED, age 30 s) is unresolved; checking the wallet's transfers before sending anything
+  src/pool.c:2996: CRITICAL: payout batch 117677458111332: wallet transfers only partly match it (0 of 1 destinations, 0 unknown transfers). Payouts are paused; resolve by hand with 'pool-admin pending'.
+  wallet calls: transfer_split, get_transfers(a1a1a1a1)
+  transfer_split calls 1; balance after 100.000000000000; payment rows added 0; new paidtx records []
+  expected: no resend, no payment row, payouts paused for the operator (partial send) -> PASS
+
+RESULT: PASS

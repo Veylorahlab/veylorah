@@ -1,0 +1,21 @@
+h=0 v=1 subsidy=17592186044415 fees=0 coinbase_total=17592186044415 expected_split=miner 17592186044415 funds [0, 0, 0, 0] cumulative=17592186044415
+h=1 v=1 subsidy=17592169267200 fees=0 coinbase_total=17592169267200 expected_split=miner 17592169267200 funds [0, 0, 0, 0] cumulative=35184355311615
+h=2 v=2 subsidy=35184300000000 fees=0 coinbase_total=35184300000000 expected_split=miner 35184300000000 funds [0, 0, 0, 0] cumulative=70368655311615
+h=3 v=3 subsidy=35184200000000 fees=0 coinbase_total=35184200000000 expected_split=miner 35184200000000 funds [0, 0, 0, 0] cumulative=105552855311615
+h=4 v=4 subsidy=35184170762737 fees=0 coinbase_total=35184170762737 expected_split=miner 35184170762737 funds [0, 0, 0, 0] cumulative=140737026074352
+h=15 v=15 subsidy=35183432576497 fees=0 coinbase_total=35183432576497 expected_split=miner 35183432576497 funds [0, 0, 0, 0] cumulative=527758475332939
+h=16 v=16 subsidy=35183365469425 fees=0 coinbase_total=35183365469425 expected_split=miner 28146692375540 funds [4024977009702, 1161051060491, 837364098172, 1013280925520] cumulative=562941840802364
+h=17 v=16 subsidy=35183298362481 fees=0 coinbase_total=35183298362481 expected_split=miner 28146638689985 funds [4024969332667, 1161048845961, 837362501027, 1013278992841] cumulative=598125139164845
+h=298 v=16 subsidy=35164446381650 fees=0 coinbase_total=35164446381650 expected_split=miner 28131557105320 funds [4022812666060, 1160426730594, 836913823883, 1012736055793] cumulative=10481973613125604
+h=299 v=16 subsidy=35164379310791 fees=0 coinbase_total=35164379310791 expected_split=miner 28131503448633 funds [4022804993154, 1160424517256, 836912227596, 1012734124152] cumulative=10517137992436395
+h=300 v=17 subsidy=35164312240061 fees=0 coinbase_total=35164312240061 expected_split=miner 28131449792049 funds [4022797320262, 1160422303921, 836910631313, 1012732192516] cumulative=10552302304676456
+h=301 v=17 subsidy=35164245169458 fees=0 coinbase_total=35164245169458 expected_split=miner 28131396135567 funds [4022789647385, 1160420090592, 836909035033, 1012730260881] cumulative=10587466549845914
+h=319 v=17 subsidy=35163037920481 fees=0 coinbase_total=35163037920481 expected_split=miner 28130430336385 funds [4022651538102, 1160380251375, 836880302507, 1012695492112] cumulative=11220411493968896
+h=320 v=18 subsidy=35162970852309 fees=0 coinbase_total=35162970852309 expected_split=miner 28130376681848 funds [4022643865503, 1160378038126, 836878706284, 1012693560548] cumulative=11255574464821205
+h=321 v=18 subsidy=35162903784265 fees=0 coinbase_total=35162903784265 expected_split=miner 28130323027412 funds [4022636192919, 1160375824880, 836877110065, 1012691628989] cumulative=11290737368605470
+h=405 v=18 subsidy=35157270525194 fees=0 coinbase_total=35157270525194 expected_split=miner 28125816420156 funds [4021991748081, 1160189927331, 836743038499, 1012529391127] cumulative=14244181866656285
+MODEL: blocks 0..405 expected total emission=14244181866656285, total fees=36519264400, mismatches=0
+DAEMON get_coinbase_tx_sum(0,406) = {"credits": 0, "emission_amount": 14244181866656285, "emission_amount_top64": 0, "fee_amount": 36519264400, "fee_amount_top64": 0, "status": "OK", "top_hash": "", "wide_emission_amount": "0x329b020847321d", "wide_fee_amount": "0x880b7c090"}
+emission_amount == model: True ; fee_amount == fees seen: True
+pre-fork range (0,290): recorded before fork {"credits": 0, "emission_amount": 10165491181124488, "emission_amount_top64": 0, "fee_amount": 26792400000, "fee_amount_top64": 0, "status": "OK", "top_hash": "", "wide_emission_amount": "0x241d75dad17b88", "wide_fee_amount": "0x63cf39480"} ; now {"credits": 0, "emission_amount": 10165491181124488, "emission_amount_top64": 0, "fee_amount": 26792400000, "fee_amount_top64": 0, "status": "OK", "top_hash": "", "wide_emission_amount": "0x241d75dad17b88", "wide_fee_amount": "0x63cf39480"} ; identical=True
+pre-fork block hashes unchanged after fork, wallets, sweeps: True

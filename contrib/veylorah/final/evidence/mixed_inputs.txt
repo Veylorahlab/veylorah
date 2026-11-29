@@ -1,0 +1,124 @@
+# TWO PAYMENTS regression, 2026-11-25 17:47:10 UTC
+# bin: /build/veylorah/build/final/bin
+# testnet v17 = 2100, v18 = 2120
+senders: A (v17 cli transfer), F (v17 rpc transfer + transfer_split), D (v18 transfer_split, two destinations), G (v18 rpc transfer + cli transfer), E (v18 sweep_all); recipients B, H; C filler miner
+v16 height 2085: A ring self-send 10 VEY: rct_type 6, ring size 16
+v16 height 2085: F ring self-send 10 VEY: rct_type 6, ring size 16
+height 2100: hard fork v17
+v17 height 2100: A FCMP++ self-send 316.651200 (-> Carrot outputs): rct_type 7, 16 inputs
+v17 height 2100: F FCMP++ self-send 281.454000 (-> Carrot outputs): rct_type 7, 16 inputs
+
+== v17 (height 2111): A, wallet-cli transfer
+unlocked 791.491521; groups: pre-v17 24 outputs 462.570850, Carrot 2 outputs 328.920670
+amount 767.746700; largest single group 462.570850 -> no single group can pay: True
+wallet-cli transfer rc=0:
+    Transaction 1/2:
+    Sends 462.412843130143, fee 0.147338100000, spends only pre-v17 outputs
+    Transaction 2/2:
+    Sends 305.333856869857, fee 0.044555700000, spends only Carrot outputs
+    Sending 767.746700000000.  This payment is sent as 2 transactions to the same destination(s), because pre-v17 and Carrot outputs are never spent in the same transaction. Together they send 767.746700000000, for a total fee of 0.191893800000
+    Is this okay? [y/N]: Transaction successfully submitted, transaction <15ca3153010af4b7c49a37ab97dbeaf3a3bd51de13b3639fdd4c7138098f420b>
+    Transaction successfully submitted, transaction <00ec404b1f1b081637e3f104151d37d1a062693b81e376bd65d48de34fef7df6>
+  [PASS] exactly one confirmation prompt (1)
+  [PASS] the prompt names the parts and the total fee
+  [PASS] 2 transactions submitted after one confirmation
+  [PASS] tx 15ca3153010af4b7 in block 2111
+  [PASS] tx 00ec404b1f1b0816 in block 2111
+  tx 15ca3153010af4b7c49a37ab97dbeaf3a3bd51de13b3639fdd4c7138098f420b: rct_type 7, 2 inputs, 2 outputs, fee 0.044556; inputs: Carrot 2 inputs 328.920670
+  [PASS] tx 15ca3153010af4b7: every key image is one of A's outputs
+  [PASS] tx 15ca3153010af4b7 spends only one group (Carrot)
+  tx 00ec404b1f1b081637e3f104151d37d1a062693b81e376bd65d48de34fef7df6: rct_type 7, 18 inputs, 2 outputs, fee 0.147338; inputs: pre-v17 18 inputs 462.560181
+  [PASS] tx 00ec404b1f1b0816: every key image is one of A's outputs
+  [PASS] tx 00ec404b1f1b0816 spends only one group (pre-v17)
+  [PASS] the parts spend different groups: Carrot, pre-v17
+  B received 767.746700000000 in 2 transfer(s); requested 767.746700000000
+  [PASS] B received the full requested amount
+
+== v17 (height 2112): F, wallet-rpc transfer, then transfer_split
+unlocked 703.498506; groups: pre-v17 9 outputs 253.303965, Carrot 2 outputs 450.194541
+amount 682.393500; largest single group 450.194541 -> no single group can pay: True
+wallet-rpc transfer: REFUSED: This payment needs 2 transactions, because pre-v17 and Carrot outputs are never spent in the same transaction (part 1: 450.149985366915 fee 0.044555700000 from Carrot outputs; part 2: 232.243514633085 fee 0.084471100000 from pre-v17 outputs; total 682.393500000000, total fee 0.129026800000). Use /transfer_split (do_not_relay=true to preview the parts).
+  [PASS] transfer refuses with the parts and the total fee
+wallet-rpc transfer_split: 2 transaction(s) in 6.0 s: amounts [450.149985366915, 232.243514633085], fees [0.0445557, 0.0844711] (total fee 0.129027)
+  [PASS] paid in >= 2 transactions
+  [PASS] the parts together send the requested total
+  [PASS] tx 1082a0f00f554e2c in block 2112
+  [PASS] tx e41a1e47ae29fcda in block 2112
+  tx 1082a0f00f554e2c90564517f3ebce8ee2ae4a55524537844854648cfb50ca73: rct_type 7, 2 inputs, 2 outputs, fee 0.044556; inputs: Carrot 2 inputs 450.194541
+  [PASS] tx 1082a0f00f554e2c: every key image is one of F's outputs
+  [PASS] tx 1082a0f00f554e2c spends only one group (Carrot)
+  tx e41a1e47ae29fcda7964d5db82a8195cb3fff9733265b0fea6ed008c03a25e43: rct_type 7, 8 inputs, 2 outputs, fee 0.084471; inputs: pre-v17 8 inputs 243.303965
+  [PASS] tx e41a1e47ae29fcda: every key image is one of F's outputs
+  [PASS] tx e41a1e47ae29fcda spends only one group (pre-v17)
+  [PASS] the parts spend different groups: Carrot, pre-v17
+  B received 682.393500000000 in 2 transfer(s); requested 682.393500000000
+  [PASS] B received the full requested amount
+
+height 2174: hard fork v18
+
+== v18 (height 2174): D, wallet-rpc transfer_split to two destinations
+unlocked 787.709012; groups: pre-v17 25 outputs 703.604232, Carrot 3 outputs 84.104780
+amount 764.077700; largest single group 703.604232 -> no single group can pay: True
+wallet-rpc transfer_split: 2 transaction(s) in 17.4 s: amounts [703.411014894881, 60.666685105119], fees [0.1932168, 0.0478632] (total fee 0.241080)
+  [PASS] paid in >= 2 transactions
+  [PASS] the parts together send the requested total
+  [PASS] tx 2e563a240168a7b1 in block 2174
+  [PASS] tx 19e96d68803e6079 in block 2175
+  tx 2e563a240168a7b1f7a0cb4a640661b7d8c2b60b9cc55fad5615361997cf8668: rct_type 7, 25 inputs, 3 outputs, fee 0.193217; inputs: pre-v17 25 inputs 703.604232
+  [PASS] tx 2e563a240168a7b1: every key image is one of D's outputs
+  [PASS] tx 2e563a240168a7b1 spends only one group (pre-v17)
+  tx 19e96d68803e6079302d799d834243c023ff8feafb41e12f2a29d7b682c97e97: rct_type 7, 3 inputs, 2 outputs, fee 0.047863; inputs: Carrot 3 inputs 84.104780
+  [PASS] tx 19e96d68803e6079: every key image is one of D's outputs
+  [PASS] tx 19e96d68803e6079 spends only one group (Carrot)
+  [PASS] the parts spend different groups: pre-v17, Carrot
+  B received 382.038800000000 in 1 transfer(s); requested 382.038800000000
+  [PASS] B received the full requested amount
+  H received 382.038900000000 in 2 transfer(s); requested 382.038900000000
+  [PASS] H received the full requested amount
+
+== v18 (height 2176): G, wallet-rpc transfer, then wallet-cli transfer
+unlocked 787.674981; groups: pre-v17 25 outputs 703.570682, Carrot 3 outputs 84.104299
+amount 764.044700; largest single group 703.570682 -> no single group can pay: True
+wallet-rpc transfer: REFUSED: This payment needs 2 transactions, because pre-v17 and Carrot outputs are never spent in the same transaction (part 1: 703.378552998546 fee 0.192129000000 from pre-v17 outputs; part 2: 60.666147001454 fee 0.047863200000 from Carrot outputs; total 764.044700000000, total fee 0.239992200000). Use /transfer_split (do_not_relay=true to preview the parts).
+  [PASS] transfer refuses with the parts and the total fee
+wallet-cli transfer rc=0:
+    Transaction 1/2:
+    Sends 703.378552998546, fee 0.192129000000, spends only pre-v17 outputs
+    Transaction 2/2:
+    Sends 60.666147001454, fee 0.047863200000, spends only Carrot outputs
+    Sending 764.044700000000.  This payment is sent as 2 transactions to the same destination(s), because pre-v17 and Carrot outputs are never spent in the same transaction. Together they send 764.044700000000, for a total fee of 0.239992200000
+    Is this okay? [y/N]: Transaction successfully submitted, transaction <fbba817256e134258a58654d6372022448c7b2ba0ffbc4cd25aa04f10afbd63e>
+    Transaction successfully submitted, transaction <15a9d015ac2f0041dc7f18db4d72e5545a6feec5ac98f64c0344d88178692eb1>
+  [PASS] exactly one confirmation prompt (1)
+  [PASS] the prompt names the parts and the total fee
+  [PASS] 2 transactions submitted after one confirmation
+  [PASS] tx fbba817256e13425 in block 2176
+  [PASS] tx 15a9d015ac2f0041 in block 2176
+  tx fbba817256e134258a58654d6372022448c7b2ba0ffbc4cd25aa04f10afbd63e: rct_type 7, 3 inputs, 2 outputs, fee 0.047863; inputs: Carrot 3 inputs 84.104299
+  [PASS] tx fbba817256e13425: every key image is one of G's outputs
+  [PASS] tx fbba817256e13425 spends only one group (Carrot)
+  tx 15a9d015ac2f0041dc7f18db4d72e5545a6feec5ac98f64c0344d88178692eb1: rct_type 7, 25 inputs, 2 outputs, fee 0.192129; inputs: pre-v17 25 inputs 703.570682
+  [PASS] tx 15a9d015ac2f0041: every key image is one of G's outputs
+  [PASS] tx 15a9d015ac2f0041 spends only one group (pre-v17)
+  [PASS] the parts spend different groups: Carrot, pre-v17
+  H received 764.044700000000 in 2 transfer(s); requested 764.044700000000
+  [PASS] H received the full requested amount
+
+== v18 (height 2177): E, wallet-rpc sweep_all
+groups before sweep: pre-v17 15 outputs 422.126306, Carrot 3 outputs 84.103818
+wallet-rpc sweep_all: 2 transaction(s), amounts [421.996103210382, 84.055954374573], total fee 0.178066
+  [PASS] one sweep per group
+  [PASS] tx e07c0773bf879bea in block 2177
+  [PASS] tx b60b2fd6b270ea52 in block 2177
+  tx e07c0773bf879bea64a752d5fa81b035ac27033dc1b658d6ea12e19a83b7443a: rct_type 7, 15 inputs, 2 outputs, fee 0.130203; inputs: pre-v17 15 inputs 422.126306
+  [PASS] tx e07c0773bf879bea: every key image is one of E's outputs
+  [PASS] tx e07c0773bf879bea spends only one group (pre-v17)
+  tx b60b2fd6b270ea52157466f9e7518b1b582c81cea391fc837803fcc412d83261: rct_type 7, 3 inputs, 2 outputs, fee 0.047863; inputs: Carrot 3 inputs 84.103818
+  [PASS] tx b60b2fd6b270ea52: every key image is one of E's outputs
+  [PASS] tx b60b2fd6b270ea52 spends only one group (Carrot)
+  [PASS] the parts spend different groups: pre-v17, Carrot
+  B received 506.052057584955 in 2 transfer(s); requested 506.052057584955
+  [PASS] B received the full requested amount
+  E after sweep_all: balance 0.000000000000 (unswept dust, if any)
+
+RESULT: PASS (0 failed checks)

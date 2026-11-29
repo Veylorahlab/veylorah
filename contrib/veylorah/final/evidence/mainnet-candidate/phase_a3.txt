@@ -1,0 +1,8 @@
+NEGATIVE non-empty data dir not created by the script (testnet layout): rc=1 ['FAIL: /build/forge/t6/mc-run/alt2 holds a chain this script did not create (live data?)', 'RESULT: FAIL']
+NEGATIVE import without --fixed-difficulty (chain was mined at difficulty 1): rc=1 ['FAIL: import rejected a block (verification failed)', 'RESULT: FAIL']
+HARNESS RUN (verified import route, v0.18 export -> candidate import): rc=1
+  FAIL: candidate stalled at 2060 (reference 2100)
+  RESULT: FAIL
+NOTE: in this run phase A3 ran after phase B, which had extended the reference chain to 2100 blocks (the 40 candidate blocks it
+accepted), so importing the 2060-block export of phase A2 could not reach the reference tip ("stalled at 2060 (reference 2100)").
+The positive import route was redone on a fresh v0.18 export of the 2100-block reference chain: phase_a3b.txt (RESULT: PASS).

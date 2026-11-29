@@ -1,0 +1,8 @@
+remaining occurrences of monero/Monero/MONERO (case-insensitive, incl. paths): 8740
+  A: 898
+  B: 2291
+  C: 19
+  D: 41
+  E: 5491
+  I (not renamed): 0
+    of which inside string literals in src/ or epee: 0

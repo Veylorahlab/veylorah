@@ -1,0 +1,10 @@
+[ OK ] veylorah-testnet active (MainPID 22329)
+       limits: CPUQuota per sec, MemoryMax = 200000us 3221225472
+[ OK ] node: height 1 target 0 synchronized False peers out/in 0/0 version 0.19.0.0-beta.3.1-cba75ddf5
+       hard fork version 1  (schedule: privacy H=60, v17=120 FCMP++/Carrot, v18=140 FCMP++ only)
+       top block 23b3d324b6e2f23541d3d6af0686acfaff7bb44ac98442d5f8ccd17952746ebc
+[ OK ] P2P listening on 48080
+[ OK ] RPC 48081 loopback only
+[INFO] veylorah-node.service not active (not managed by this package)
+       testnet data: 4.0K	/var/lib/veylorah-testnet
+RESULT: PASS (4 ok, 0 failed)

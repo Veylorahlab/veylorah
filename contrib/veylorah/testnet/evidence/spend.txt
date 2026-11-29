@@ -1,0 +1,45 @@
+A: balance=10447027197859316 unlocked=8787429938479258 -> sweep_all to B: 3 txs, amounts=[3162804622269270, 3601888687544427, 2022734649505961] fees=[772428800, 772428800, 434302000] (358.2s)
+   tx 554876ca2a721d607b3e7474439f3cd2423e6fca77a6a8e7a495ea6f9999e7cc version=2 rct_type=7 inputs=128 outputs=2 in_pool=True
+   tx bcc12495e4886172c3e752e2bb11fd8b1bcac6a489ab231136ccfdfecd10aea5 version=2 rct_type=7 inputs=128 outputs=2 in_pool=True
+   tx 2111fd28240a7191c541d6563b66c94569ad9d078b40653ac3f19371197a8f49 version=2 rct_type=7 inputs=70 outputs=2 in_pool=True
+B: balance=8954422530519658 unlocked=166994571200000 -> sweep_all to C: 1 txs, amounts=[166994519055600] fees=[52144400] (4.0s)
+   tx 149f74ac15c96c48c7d5fc2a082b8ec449a864dfe46000fbc91adab39a37d68c version=2 rct_type=7 inputs=4 outputs=2 in_pool=True
+C: balance=304989090255600 unlocked=137994571200000 -> sweep_all to A: 1 txs, amounts=[137994519055600] fees=[52144400] (6.3s)
+   tx 09f0532eeb1c913cb63130c25c575c7d2f9d191e078af8a39441cec47445f728 version=2 rct_type=7 inputs=4 outputs=2 in_pool=True
+fund0: balance=1488717543431332 unlocked=1251397851266499 -> sweep_all to A: 3 txs, amounts=[514954117005331, 515079853881919, 221361987728049] fees=[772428800, 772428800, 347793600] (293.1s)
+   tx bee18820f488f258e36bd661e63bc6c2fd96eb18fa62e54d91ded57c7cee4ef1 version=2 rct_type=7 inputs=128 outputs=2 in_pool=True
+   tx fe3d05c952e2f976de50616bf7829e912d0b09add832cd41e68424c76124eead version=2 rct_type=7 inputs=128 outputs=2 in_pool=True
+   tx a695b997c09c37dfd6d5b44c19bc7fddc69fc6ca24f36e69e2440de1e68d2944 version=2 rct_type=7 inputs=55 outputs=2 in_pool=True
+fund1: balance=431758214645746 unlocked=363300872281463 -> sweep_all to A: 3 txs, amounts=[148543340563169, 148579610677676, 66176016254218] fees=[772428800, 772428800, 359928800] (308.1s)
+   tx 78ee1289177f138cffec652baff4473d9c7f6f7b0a16dc7706634bb27c0a46fc version=2 rct_type=7 inputs=128 outputs=2 in_pool=True
+   tx ad9f153ac2f3e991b4ce9c671969fdc81545e8125af8e21229ea69518901e43e version=2 rct_type=7 inputs=128 outputs=2 in_pool=True
+   tx ab1d10233bb06bc51eb94f8631c1079e056cfe4fa68139be2f814ec1b264fa1c version=2 rct_type=7 inputs=57 outputs=2 in_pool=True
+fund2: balance=313062796579938 unlocked=263690719820925 -> sweep_all to B: 3 txs, amounts=[107130633720643, 107156792067070, 49401377111612] fees=[772428800, 772428800, 372064000] (244.2s)
+   tx a65b2bdd411ddc23c00e6f65c72e0aceb5d09118c3fbf04e3b49de3f5a1c14e7 version=2 rct_type=7 inputs=128 outputs=2 in_pool=True
+   tx 2d21a89664f7914be91e3415082addfa32774cec79cf2fe2c26482a5f3a4a3da version=2 rct_type=7 inputs=128 outputs=2 in_pool=True
+   tx eacd186ae6b87c43dd918a85b07bea03f92fa033b39136abc1773f27a53ab710 version=2 rct_type=7 inputs=59 outputs=2 in_pool=True
+fund3: balance=380857406449792 unlocked=321113272563682 -> sweep_all to C: 3 txs, amounts=[129636737122213, 129668390798807, 61806215585862] fees=[772428800, 772428800, 384199200] (240.4s)
+   tx 4c3aca6760b3c601c54c73550b348d8200d85e2ef8349deb68cf0e466beab562 version=2 rct_type=7 inputs=128 outputs=2 in_pool=True
+   tx 2bbddcd8f547d816fc66615cf49560d8fc97a04f7de93d22346da7f9f6cc9648 version=2 rct_type=7 inputs=128 outputs=2 in_pool=True
+   tx c761653bb8b43646b16191200981f43d21985a66e72d39fb1b3d91eb9036593c version=2 rct_type=7 inputs=61 outputs=2 in_pool=True
+A: 3/3 sweep txs confirmed in blocks
+B: 1/1 sweep txs confirmed in blocks
+C: 1/1 sweep txs confirmed in blocks
+fund0: 3/3 sweep txs confirmed in blocks
+fund1: 3/3 sweep txs confirmed in blocks
+fund2: 3/3 sweep txs confirmed in blocks
+fund3: 3/3 sweep txs confirmed in blocks
+tx pool size after confirmation blocks: 0
+A: pre-fork outputs=310 now spent=310 unspent=0
+B: pre-fork outputs=7 now spent=7 unspent=0
+C: pre-fork outputs=7 now spent=7 unspent=0
+fund0: pre-fork outputs=274 now spent=274 unspent=0
+fund1: pre-fork outputs=274 now spent=274 unspent=0
+fund2: pre-fork outputs=274 now spent=274 unspent=0
+fund3: pre-fork outputs=274 now spent=274 unspent=0
+A: pre-RCT coinbase outputs (heights 1-3): 18, spent 18
+A: coinbase outputs from heights 241-299 (still locked at the v17 boundary): 59, spent 59
+fund0: Carrot funding outputs from blocks 300-346 (unlocked before sweep): 47, spent 27
+fund1: Carrot funding outputs from blocks 300-346 (unlocked before sweep): 47, spent 29
+fund2: Carrot funding outputs from blocks 300-346 (unlocked before sweep): 47, spent 31
+fund3: Carrot funding outputs from blocks 300-346 (unlocked before sweep): 47, spent 33

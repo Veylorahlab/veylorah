@@ -1,0 +1,5 @@
+[FAIL] binary is not the public-testnet build
+model name	: Intel(R) Xeon(R) Processor @ 2.10GHz
+flags: pclmulqdq ssse3 sse4_2 aes avx bmi1 avx2 bmi2 avx512f adx sha_ni vaes 
+  FAIL binary is not the public-testnet build
+RESULT: FAIL

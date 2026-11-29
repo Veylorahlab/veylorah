@@ -1,0 +1,9 @@
+reference: Veylorah 'Mainnet Candidate' (v0.18.5.4-unknown) ; genesis ba3e48688ba78d04bf83ed30544e4b4475e34c6f51e80915e7f343844a45c46b
+h=200 ring transfer A->B tx 140dbfd6e9149fc837b37d11641575b3f4a989b51775c56f25139eb1bd755f6d fee 2600400000 ring 16 rct_type 6
+h=600 ring transfer A->B tx d6292dfe65ed32c717fa342dd4bafe5c6cd09ff993dda8bf7b8ac4d16ba10477 fee 2616000000 ring 16 rct_type 6
+h=600 ring transfer A->B tx b2facc4847b4ac10b6a5a13e06c3465376ad5351e1fd5e228c670ace4e1c8afe fee 2612400000 ring 16 rct_type 6
+h=1200 ring transfer A->B tx 00a7320ee2565daa9fa2cdae3e7c17475f21055448594a41ea5dc16e7cf76719 fee 2617200000 ring 16 rct_type 6
+h=1990 ring transfer A->B tx 06579cee325db8318d159c5040ee20b861f8a9b14dd3c39e7a1fe5d37f879f9b fee 2625600000 ring 16 rct_type 6
+h=1990 ring transfer A->B tx 6b17ea735e0ffb7f31140ca1800b8ddd7bff1e3cc7ce29eaf47325595e78732e fee 2628000000 ring 16 rct_type 6
+h=2030 ring transfer A->B tx 15b9eafa1828b8f6b5d8dd6eac5a0b1364741b1aaf389cc7191311732e6cb528 fee 2622000000 ring 16 rct_type 6
+reference chain height 2060 top 6aead88e193b8502bfa70de2b61c8efe31f5b3db0a54144c882db59a4c123d06 ; B balance 14000000000000

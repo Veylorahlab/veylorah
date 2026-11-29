@@ -1,0 +1,7 @@
+start height 40 hard_fork_info {"credits": 0, "earliest_height": 300, "enabled": false, "state": 0, "status": "OK", "threshold": 0, "top_hash": "", "version": 16, "votes": 39, "voting": 18, "window": 40}
+height 90
+pre-fork height 290 coinbase_tx_sum(0,290) = {"credits": 0, "emission_amount": 10165491181124488, "emission_amount_top64": 0, "fee_amount": 26792400000, "fee_amount_top64": 0, "status": "OK", "top_hash": "", "wide_emission_amount": "0x241d75dad17b88", "wide_fee_amount": "0x63cf39480"}
+pre-fork block-hash list sha256 = 64fa69da7e9b98ef36cb986b1bfbb569d6ed120b0e768b0831d5fd7ceea6d163
+h=299 hard_fork_info version=16 earliest_height=300
+h=305 hard_fork_info {"credits": 0, "earliest_height": 320, "enabled": false, "state": 0, "status": "OK", "threshold": 0, "top_hash": "", "version": 17, "votes": 304, "voting": 18, "window": 305}
+h=335 hard_fork_info {"credits": 0, "earliest_height": 320, "enabled": true, "state": 0, "status": "OK", "threshold": 0, "top_hash": "", "version": 18, "votes": 334, "voting": 18, "window": 335}

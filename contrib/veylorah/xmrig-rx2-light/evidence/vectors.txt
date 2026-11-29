@@ -1,0 +1,22 @@
+randomx_get_flags()=0x6a (JIT=1 HARD_AES=1 ARGON2_AVX2=1)
+vector a  light-interp 22ec6b861b3eb23686b2efbad69513c967ecfce80983df66c9c5b4fbfb4cdb6f == spec
+vector a  light-jit    22ec6b861b3eb23686b2efbad69513c967ecfce80983df66c9c5b4fbfb4cdb6f == spec
+vector a  fast-interp  22ec6b861b3eb23686b2efbad69513c967ecfce80983df66c9c5b4fbfb4cdb6f == spec
+vector a  fast-jit     22ec6b861b3eb23686b2efbad69513c967ecfce80983df66c9c5b4fbfb4cdb6f == spec
+vector b  light-interp 9e2c772c12fd48f93c14c97fdc89d556264d9100597023f44d9163e279012ecf == spec
+vector b  light-jit    9e2c772c12fd48f93c14c97fdc89d556264d9100597023f44d9163e279012ecf == spec
+vector b  fast-interp  9e2c772c12fd48f93c14c97fdc89d556264d9100597023f44d9163e279012ecf == spec
+vector b  fast-jit     9e2c772c12fd48f93c14c97fdc89d556264d9100597023f44d9163e279012ecf == spec
+vector c  light-interp 4d6b063a1a603751d525f18a171336a4002f2f06df6c17e4b25fe17e17796e42 == spec
+vector c  light-jit    4d6b063a1a603751d525f18a171336a4002f2f06df6c17e4b25fe17e17796e42 == spec
+vector c  fast-interp  4d6b063a1a603751d525f18a171336a4002f2f06df6c17e4b25fe17e17796e42 == spec
+vector c  fast-jit     4d6b063a1a603751d525f18a171336a4002f2f06df6c17e4b25fe17e17796e42 == spec
+vector d  light-interp 97024134686ce27d362ea8d86d8ef16483ac272abdabd46ef13359400777fe5e == spec
+vector d  light-jit    97024134686ce27d362ea8d86d8ef16483ac272abdabd46ef13359400777fe5e == spec
+vector d  fast-interp  97024134686ce27d362ea8d86d8ef16483ac272abdabd46ef13359400777fe5e == spec
+vector d  fast-jit     97024134686ce27d362ea8d86d8ef16483ac272abdabd46ef13359400777fe5e == spec
+vector e  light-interp c8e92c5f7c1946fecf06bc382b92e3111da38ee3e6a5ad90704e1a9d8aaf6e76 == spec
+vector e  light-jit    c8e92c5f7c1946fecf06bc382b92e3111da38ee3e6a5ad90704e1a9d8aaf6e76 == spec
+vector e  fast-interp  c8e92c5f7c1946fecf06bc382b92e3111da38ee3e6a5ad90704e1a9d8aaf6e76 == spec
+vector e  fast-jit     c8e92c5f7c1946fecf06bc382b92e3111da38ee3e6a5ad90704e1a9d8aaf6e76 == spec
+RESULT: PASS (0 mismatches)

@@ -1,0 +1,4 @@
+Mainnet build, --offline, 127.0.0.1, fresh data dir (no peers contacted):
+  genesis hash a1046e796bf5dc06dbc64ec4b22f93808bceca1666a6df30ad033b367ae7ad9f (major_version 1, reward 0) == launch-manifest genesis_hash
+  hard_fork_info at height 1: version 1, next fork earliest_height 2 (v1..v16 table as live)
+  --fixed-difficulty 1 on mainnet -> "Fixed difficulty is forbidden in production mainnet builds" (refused)

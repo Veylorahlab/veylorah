@@ -1,0 +1,24 @@
+candidate: Veylorah 'Mainnet Candidate' (v0.19.0.0-beta.3.1-d4925e183) ; height 2060 top b4ce756eb7b720f7e40b82c2c780a23b6498e34ff5858b1b966b1c1c98e8636c
+v0.18 wallet files opened by candidate wallet: A balance 57916058349322307, B balance 14000000000000 (expected 14000000000000)
+URI: make_uri -> veylorah:MHHPPzXE1G9... ; parse veylorah: True ; parse legacy monero: True ; parse bitcoin: rejected=True
+h=2060 candidate ring transfer A->B tx 7f7e27079ae21aba8b03f49d29867625dc61943428ea377d9d61c0d748993010 rct_type 6 ring 16
+v0.18 reference accepted candidate blocks 2060..2099: 40/40, hash 2099 equal True ; v17 block 2100 rejected by v0.18: True
+replay_compare reference vs candidate [0,2100): rc=0
+block 2099 major 16 minor 18 ; coinbase_tool inspect: PASS
+block 2100 major 17 minor 18 ; coinbase_tool inspect: PASS
+block 2119 major 17 minor 18 ; coinbase_tool inspect: PASS
+block 2120 major 18 minor 18 ; coinbase_tool inspect: PASS
+block 2121 major 18 minor 18 ; coinbase_tool inspect: PASS
+FCMP++ transfer A->B tx 12eab1e9c31052e8a9eaf63cfafac111f1e1984fd1b013f903366202b881dd1e inputs 1 outputs 2 rct_type 7 fee 37485000000 build+prove 0.9s
+B sweep_all after v18: 9 available outputs (8 from before v17, ring era); 1 txs rct_types [7] ; 5.0s
+sweep mined at heights [2187] ; B balance after sweep 3000000000000
+restart at height 2199: same top True
+issuance.py on candidate:
+  range [0,2202) terminal block 2201 2e8429494c5b585d9242d120f675771f0c4d30490d75137eed2dbeec6f9622df (testnet)
+  model: emission 77278552556913722 fees 142910500000 (v2-v3 clamped blocks 2, above-zone blocks 0); per-block header.reward mismatches 0
+  daemon get_coinbase_tx_sum(0,2202): emission 77278552556913722 fees 142910500000
+  ISSUANCE MODEL MATCHES FROM GENESIS
+hard_fork_info: version 18 earliest_height 2120
+node2 synced from genesis over loopback P2P: height 2202 in 51.1s, top equal True
+replay_compare cand vs node2: IDENTICAL
+daemon log uses VEYLORAH_RANDOMX_FULL_MEM in its RandomX hint: False ; MONERO_RANDOMX in log: False

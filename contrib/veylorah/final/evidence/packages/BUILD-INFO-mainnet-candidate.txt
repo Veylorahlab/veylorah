@@ -1,0 +1,50 @@
+CANDIDATE — FCMP++ NOT ACTIVE ON MAINNET; heights set at testnet sign-off; do not announce.
+
+source-commit: cba75ddf5371b26b5c634549c65f62aa1bfcf906
+build host: Ubuntu 24.04.5 LTS, glibc 2.39
+toolchain: gcc (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0; cmake version 3.28.3; rustc 1.97.0 (2d8144b78 2026-07-07); GNU ld (GNU Binutils for Ubuntu) 2.42
+cmake: ARCH:UNINITIALIZED=x86-64 BUILD_SHARED_LIBS:BOOL=OFF CMAKE_BUILD_TYPE:STRING=Release CMAKE_CXX_FLAGS:STRING= CMAKE_C_FLAGS:STRING= STATIC:BOOL=OFF USE_DEVICE_TREZOR:BOOL=ON USE_LTO:BOOL=false VEYLORAH_PUBLIC_FCMP_TESTNET:BOOL=OFF 
+compile flags: -march=x86-64 (500 compile commands); RUSTFLAGS empty (rustc default x86-64 target CPU)
+layout: bin/ = wrappers, libexec/ = executables, lib/ = bundled shared libraries; system glibc and OpenSSL 3 (libssl.so.3, libcrypto.so.3)
+requires: Linux x86_64, GLIBC_2.38 or newer, libssl3 / libssl3t64 (OpenSSL 3)
+AVX-512 scan (objdump -d: %zmm registers or AVX-512 opmask use):
+  veylorah-blockchain-export: 0
+  veylorah-blockchain-import: 0
+  veylorah-wallet-cli: 0
+  veylorah-wallet-rpc: 0
+  veylorah_release_check: 0
+  veylorahd: 0
+  libboost_chrono.so.1.83.0: 0
+  libboost_filesystem.so.1.83.0: 0
+  libboost_program_options.so.1.83.0: 0
+  libboost_serialization.so.1.83.0: 0
+  libboost_thread.so.1.83.0: 0
+  libbsd.so.0: 0
+  libcap.so.2: 0
+  libcom_err.so.2: 0
+  libevent-2.1.so.7: 0
+  libgcc_s.so.1: 0
+  libgssapi_krb5.so.2: 0
+  libhidapi-libusb.so.0: 0
+  libk5crypto.so.3: 0
+  libkeyutils.so.1: 0
+  libkrb5.so.3: 0
+  libkrb5support.so.0: 0
+  libmd.so.0: 0
+  libnorm.so.1: 0
+  libpgm-5.3.so.0: 0
+  libreadline.so.8: 0
+  libsodium.so.23: 631
+  libstdc++.so.6: 0
+  libtinfo.so.6: 0
+  libudev.so.1: 0
+  libunbound.so.8: 0
+  libusb-1.0.so.0: 0
+  libzmq.so.5: 0
+GNU build-ids:
+  veylorah-blockchain-export b04d2c790b9d1961925384c945866dbfc075d664
+  veylorah-blockchain-import af48d28c8cbc7ed2f52e9a9755d35dc93dc9b1a6
+  veylorah-wallet-cli 9c889384e3ad0ae133d50e1d61fdb4de9b0a5b84
+  veylorah-wallet-rpc 3297df38f8a101e70d342334c08b23d6205e340c
+  veylorah_release_check ae81d446f0a0b92cd6e48021c6b197daa19754c5
+  veylorahd 7d4189770f319de9ce001b08116140870d86ee8f

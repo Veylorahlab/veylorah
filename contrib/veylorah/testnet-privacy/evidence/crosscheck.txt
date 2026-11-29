@@ -1,0 +1,30 @@
+[pre-H] replay FCMP-branch blocks 1..89 into privacy-patch node:
+replayed 89 blocks (1..89)
+block hashes 0..89 identical on both nodes: True (mismatches 0)
+get_coinbase_tx_sum(0,90) src emission=3131146272511538 fee=0 | dst emission=3131146272511538 fee=0 | equal=True
+[pre-H] template height 90: FCMP-branch reserved_offset=287, privacy-patch reserved_offset=287, blob len 297 / 297
+additional keys: X 0 Y 0
+blob sizes X 297 Y 297; DIFFERENT at byte 1
+coinbase extra (Y): 0192e59a5996f92194712bbd149c3dee943a4f01ec223228e0bc4bcb5cdee135bb02080000000000000000
+  FCMP-branch template recomputed by FCMP-branch rules: validate_veylorah_funding PASS
+  privacy-patch template recomputed by FCMP-branch rules: validate_veylorah_funding PASS
+[H..v17] replay FCMP-branch blocks 90..289 into privacy-patch node:
+replayed 200 blocks (90..289)
+block hashes 0..289 identical on both nodes: True (mismatches 0)
+get_coinbase_tx_sum(0,290) src emission=10165491181124488 fee=26002800000 | dst emission=10165491181124488 fee=26002800000 | equal=True
+[H..v17] template height 290: FCMP-branch reserved_offset=289, privacy-patch reserved_offset=289, blob len 461 / 461
+additional keys: X 5 Y 5
+substituted random miner key D and vout[0] from Y into X
+blob sizes X 461 Y 461; DIFFERENT at byte 1
+coinbase extra (Y): 016a587a10b493991820c4c404b57807112ae5991e785a636af9439b4d25f1233b020800000000000000000405729aa5a669b8c9133678d33fdc093f629f1f602d6a48fc63b4c9f49b2c4794576a587a10b493991820c4c404b57807112ae5991e785a636af9439b4d25f1233b6a587a10b493991820c4c404b57807112ae5991e785a636af9439b4d25f1233b6a587a10b493991820c4c404b57807112ae5991e785a636af9439b4d25f1233b6a587a10b493991820c4c404b57807112ae5991e785a636af9439b4d25f1233b
+  FCMP-branch template recomputed by FCMP-branch rules: validate_veylorah_funding PASS
+  privacy-patch template recomputed by FCMP-branch rules: validate_veylorah_funding PASS
+[H..v17 (rerun with vote byte reported)] template height 290: FCMP-branch reserved_offset=289, privacy-patch reserved_offset=289, blob len 461 / 461
+header major_version X 16 Y 16; minor_version (fork vote) X 18 Y 16
+additional keys: X 5 Y 5
+substituted random miner key D and vout[0] from Y into X
+coinbase tx (after substituting D/vout[0]) byte-identical: yes
+blob sizes X 461 Y 461; IDENTICAL
+coinbase extra (Y): 016a587a10b493991820c4c404b57807112ae5991e785a636af9439b4d25f1233b020800000000000000000405729aa5a669b8c9133678d33fdc093f629f1f602d6a48fc63b4c9f49b2c4794576a587a10b493991820c4c404b57807112ae5991e785a636af9439b4d25f1233b6a587a10b493991820c4c404b57807112ae5991e785a636af9439b4d25f1233b6a587a10b493991820c4c404b57807112ae5991e785a636af9439b4d25f1233b6a587a10b493991820c4c404b57807112ae5991e785a636af9439b4d25f1233b
+  FCMP-branch template recomputed by FCMP-branch rules: validate_veylorah_funding PASS
+  privacy-patch template recomputed by FCMP-branch rules: validate_veylorah_funding PASS

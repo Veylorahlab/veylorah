@@ -1,0 +1,27 @@
+reserve_size=0 height=335 reserved_offset=0 miner_output_index=4 blob_len=543
+reserve_size=8 height=335 reserved_offset=508 miner_output_index=1 blob_len=551
+-- after writing 8 pool bytes at reserved_offset: inspect rc=0
+height 335 major_version 18 outputs 5 total 35161964845075 fee 0
+main_tx_pubkey none additional_pubkeys 5
+expected_split miner 28129571876060 funds 4022528778276 1160344839887 836854763312 1012664587540
+  out[0] amount 4022528778276 type carrot_v1 key 592e5a8299e76697bea35c91548cb86a1b6016fed0b2026da5a6ba46cb6ec18d fund0(K_o,vt,anchor_enc,D_e,amount match)
+  out[1] amount 28129571876060 type carrot_v1 key 59925ff0ef16bf833b8933b14e57ca5a12c4a861bf901fa4a33f0cf9ded78843 miner?
+  out[2] amount 1012664587540 type carrot_v1 key 77bbc21b40b83f26bf458400c754fc82a7879f993a13515d1afecb54b62a0989 fund3(K_o,vt,anchor_enc,D_e,amount match)
+  out[3] amount 836854763312 type carrot_v1 key 7cbf3e373de3b427265533ed57c862bbb139c7f0c5b7f7976969e8e1402a13a8 fund2(K_o,vt,anchor_enc,D_e,amount match)
+  out[4] amount 1160344839887 type carrot_v1 key ae21e363728e436da5408c327b10bcdccc309ee90efc0786552bed2fdacfa4f1 fund1(K_o,vt,anchor_enc,D_e,amount match)
+miner_output_index 1
+validate_veylorah_funding PASS
+submit_block(pool-modified template) -> {"block_id": "a483d581c876f4d9ee621ea8015a34fbbbb7b1c4af8edf6cb5df6ce99c818191", "status": "OK"} ; height now 336
+reserve_size=60 height=336 reserved_offset=508 miner_output_index=2 blob_len=603
+-- after writing 60 pool bytes at reserved_offset: inspect rc=0
+height 336 major_version 18 outputs 5 total 35161897778949 fee 0
+main_tx_pubkey none additional_pubkeys 5
+expected_split miner 28129518223160 funds 4022521105911 1160342626705 836853167138 1012662656035
+  out[0] amount 1012662656035 type carrot_v1 key 084c842a9d5df7b1da82f0c4d4c3e038b1aba9377c284a9934a67a8b5197c81c fund3(K_o,vt,anchor_enc,D_e,amount match)
+  out[1] amount 1160342626705 type carrot_v1 key 2e46e877412bddd365187a664e82bdfb9f1db8b5849723646b239f152b834ea5 fund1(K_o,vt,anchor_enc,D_e,amount match)
+  out[2] amount 28129518223160 type carrot_v1 key 615aa24700e2df87c51845d5c8e95b6d4dcf1d5fc9739e8f5999b5e2bf809524 miner?
+  out[3] amount 4022521105911 type carrot_v1 key c23280c087a8f021e84fa5dd85bd5a1c299875115f13456ebbb43f51eec42498 fund0(K_o,vt,anchor_enc,D_e,amount match)
+  out[4] amount 836853167138 type carrot_v1 key ee5151a7d635bbb9763c07f1309cfccb386a31dee91ec482d3d761660e756145 fund2(K_o,vt,anchor_enc,D_e,amount match)
+miner_output_index 2
+validate_veylorah_funding PASS
+submit_block(pool-modified template) -> {"block_id": "a4d74d9601c0713015149261c61c7394ebad1e0828f4bcdcffe24991d82ed1e7", "status": "OK"} ; height now 337

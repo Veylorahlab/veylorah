@@ -1,0 +1,9 @@
+757d0041afd1b136b69bc6298a67a4518b7d62b2ac7b2e7185803a107c53da22  privfix-bin/veylorah-wallet-rpc
+ad43cc4c53da2b0729239d20dad4f3a6097a58172a4a7b6326e48191adc0b962  privfix-bin/veylorah_release_check
+46cfd1a35ba2e9cf7f35c24fc3e0bc1a1011d0946eb008aa0b8058cdc7b7858f  privfix-bin/veylorahd
+Genesis: a1046e796bf5dc06dbc64ec4b22f93808bceca1666a6df30ad033b367ae7ad9f
+Genesis allocation: 0 atomic units, 0 outputs
+Miner privacy activation height (mainnet): 36000
+Miner privacy activation height (testnet): 100  ** QA OVERRIDE: NOT A RELEASE BUILD, DO NOT PUBLISH **
+testnet miner-privacy height overridden (QA build) cannot pass production verification
+source: /tmp/privfix/core-qa (veylorah_miner_privacy.h and cryptonote_tx_utils.cpp identical to /tmp/privfix/core-new = proposed-v2.patch), CMAKE_CXX_FLAGS=-DVEYLORAH_TESTNET_MINER_PRIVACY_HEIGHT=100

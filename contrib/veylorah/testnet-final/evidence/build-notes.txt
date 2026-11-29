@@ -1,0 +1,4 @@
+pubtest build attempt 1: wallet2.cpp compile killed by the kernel OOM killer (cc1plus 'Killed signal') while the unit-test build and the privacy-run nodes were running concurrently -> harness/resource failure, rebuilt
+pubtest build attempt 2: wallet2.cpp compile OOM-killed again while another engineer's build ran concurrently (-j2); attempt 3 with -j1
+pubtest build attempt 3 (-j1): wallet2.cpp compile OOM-killed again (other engineer's concurrent build; MemAvailable ~3.2 GB). Waiting for memory before retrying.
+pubtest build attempt 4 (-j1, after the concurrent build finished): BUILD_DONE rc=0

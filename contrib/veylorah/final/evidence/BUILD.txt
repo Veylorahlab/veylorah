@@ -1,0 +1,15 @@
+Final evidence for privacy-merge after the multisig/wallet-inputs merges, TWO PAYMENTS, zone 300000, heights target and the full rename.
+Test binaries: build/final at d4925e1 (cmake -DARCH=x86-64 -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTS=ON -DBUILD_SHARED_LIBS=OFF -DUSE_LTO=false; RUSTFLAGS unset; 424/424 compile commands -march=x86-64).
+cba75dd changed only non-compiled files (faucet.py, package scripts/docs, mc.py); the package binaries were relinked at cba75dd (version string) and re-checked: packages/.
+AVX-512 instructions (objdump, %zmm or opmask): 0 in veylorahd, veylorah-wallet-cli, veylorah-wallet-rpc, veylorah_release_check, veylorah_coinbase_tool, veylorah-blockchain-import, veylorah-blockchain-export, unit_tests_fcmp, veylorah_tests.
+Runs (offline, 127.0.0.1 only; release testnet heights privacy 2000 / v17 2100 / v18 2120 unless noted):
+  unit_tests_fcmp.txt, veylorah_tests.txt
+  release_check_production.txt      python3 mainnet/verify-release.py --binary build/final/bin/veylorah_release_check
+  release_check_offline_mainnet.txt contrib/veylorah/mainnet-candidate-package/release-check.py --bin build/final/bin
+  mixed_inputs.txt                  contrib/veylorah/testnet-wallet-inputs/mixed_inputs_test.py
+  msig/                             testnet-msig: msig_e2e.py all, msig_e2e_extra.py, rollback_attack.py, ki_check.py (V17=2100 V18=2120)
+  mainnet-candidate/                phase_a_refchain.py (v0.18 + privacy reference chain), phase_a2_harness.py, phase_a3_harness_fixes.py,
+                                    phase_a3b (import route redone on a fresh 2100-block v0.18 export; see phase_a3.txt note), phase_b_forks.py
+  packages/                         final package checks (cba75dd): mainnet candidate release-check and comparison with the H=10000 release;
+                                    public-testnet deploy/check/uninstall dry-runs (stubbed ss/df/systemctl, labelled), faucet end to end, qemu
+  rebrand_report.txt, rebrand_remaining.tsv   rebrand.py report at the final commit

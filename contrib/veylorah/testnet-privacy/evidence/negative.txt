@@ -1,0 +1,87 @@
+=== pre-fork template h=200 (expect legacy 5-output layout)
+height 200 major_version 16 outputs 5 total 35171019946421 fee 0
+main_tx_pubkey a42f91ddc1ef45c464ecf253b228747a49f7c6ec5ddb6d063436876a22bb74c3 additional_pubkeys 5
+expected_split miner 28136815957137 funds 4023564681870 1160643658231 837070274724 1012925374459
+  out[0] amount 28136815957137 type tagged_key key b552d9dc8fc0aa802fff3aebfd88dc6eda81f4b9fecd2273e602d0dfa0f04ebf miner(legacy position 0)
+  out[1] amount 4023564681870 type tagged_key key adb873f7055d4246bca223948a30a5bacc12d1d491a19720178f1b28a7c0a63f fund0(legacy position)
+  out[2] amount 1160643658231 type tagged_key key 0185da8b2bd0504aa3889be79f3e16662e5c169bea5d555f4e6bbaa74503f009 fund1(legacy position)
+  out[3] amount 837070274724 type tagged_key key 4f7a820304ac502e3d43a61aaa4fcabcdf00ff91fa0a6b5869abc08948d09066 fund2(legacy position)
+  out[4] amount 1012925374459 type tagged_key key 36482fbc4a2283ff9290b745dd891de1eed396e7968f0c3094c6b2d1afd1e167 fund3(legacy position)
+miner_output_index 0
+validate_veylorah_funding PASS
+legacy-amount (fund0 -1, miner +1): submit_block -> {"code": -7, "message": "Block not accepted"}
+priv-oldlayout (h=200, miner-privacy range): submit_block -> {"code": -7, "message": "Block not accepted"} ; height 200 -> 200
+priv-dreuse (h=200, miner-privacy range): submit_block -> {"code": -7, "message": "Block not accepted"} ; height 200 -> 200
+priv-slot (h=200, miner-privacy range): submit_block -> {"code": -7, "message": "Block not accepted"} ; height 200 -> 200
+priv-identity (h=200, miner-privacy range): submit_block -> {"code": -7, "message": "Block not accepted"} ; height 200 -> 200
+priv-fourkeys (h=200, miner-privacy range): submit_block -> {"code": -7, "message": "Block not accepted"} ; height 200 -> 200
+control (honest template h=200): submit_block -> {"block_id": "8efe4d3e61c7bfc8416eacdeb12976ff953a732fb5bd820c918b6c8639369245", "status": "OK"}
+=== post-fork mode=amount template_height=337 height_before=337 height_after=337 submit_block -> {"code": -7, "message": "Block not accepted"}
+-- tampered coinbase as seen by independent recomputation (inspect rc=3):
+height 337 major_version 18 outputs 5 total 35161830712952 fee 0
+main_tx_pubkey none additional_pubkeys 5
+expected_split miner 28129464570362 funds 4022513433561 1160340413527 836851570968 1012660724534
+  out[0] amount 4022513433560 type carrot_v1 key ab61b9eb011441e8d696ae482f580123615b8647e70be33bc037a1547a7ba5a7 miner?
+  out[1] amount 1012660724534 type carrot_v1 key caf858d5841b3f02f2bf9080ff65e8e75eab27c4c5b83b8363be33e4d33d7572 fund3(K_o,vt,anchor_enc,D_e,amount match)
+  out[2] amount 1160340413527 type carrot_v1 key e00094900ffeedb2ae814b2039f482adea5840e2b896855a1a26afcdf93c45d7 fund1(K_o,vt,anchor_enc,D_e,amount match)
+  out[3] amount 836851570968 type carrot_v1 key ef6496742ba5d7a86264972f8de1a7f510648eec3ab92c1d9474a50f78bb1452 fund2(K_o,vt,anchor_enc,D_e,amount match)
+  out[4] amount 28129464570363 type carrot_v1 key f7a6155beeceed8529c72b6026199cffc0122a4abf10b738faec8085d734daa9 miner?
+miner_output_index 4
+validate_veylorah_funding FAIL
+=== post-fork mode=destination template_height=337 height_before=337 height_after=337 submit_block -> {"code": -7, "message": "Block not accepted"}
+-- tampered coinbase as seen by independent recomputation (inspect rc=3):
+height 337 major_version 18 outputs 5 total 35161830712952 fee 0
+main_tx_pubkey none additional_pubkeys 5
+expected_split miner 28129464570362 funds 4022513433561 1160340413527 836851570968 1012660724534
+  out[0] amount 28129464570362 type carrot_v1 key 04ecebbcc999a81bdd8aaae4d849646a2ceeebc00be325b1cfcf9b208aeb0222 miner?
+  out[1] amount 4022513433561 type carrot_v1 key 0d65fce8d902cd61a090bd6cab21dda11739f8ff7368611a3cb8461ad1859996 miner?
+  out[2] amount 1012660724534 type carrot_v1 key caf858d5841b3f02f2bf9080ff65e8e75eab27c4c5b83b8363be33e4d33d7572 fund3(K_o,vt,anchor_enc,D_e,amount match)
+  out[3] amount 1160340413527 type carrot_v1 key e00094900ffeedb2ae814b2039f482adea5840e2b896855a1a26afcdf93c45d7 fund1(K_o,vt,anchor_enc,D_e,amount match)
+  out[4] amount 836851570968 type carrot_v1 key ef6496742ba5d7a86264972f8de1a7f510648eec3ab92c1d9474a50f78bb1452 fund2(K_o,vt,anchor_enc,D_e,amount match)
+validate_veylorah_funding FAIL
+=== post-fork mode=anchor template_height=337 height_before=337 height_after=337 submit_block -> {"code": -7, "message": "Block not accepted"}
+-- tampered coinbase as seen by independent recomputation (inspect rc=3):
+height 337 major_version 18 outputs 5 total 35161830712952 fee 0
+main_tx_pubkey none additional_pubkeys 5
+expected_split miner 28129464570362 funds 4022513433561 1160340413527 836851570968 1012660724534
+  out[0] amount 28129464570362 type carrot_v1 key 04ecebbcc999a81bdd8aaae4d849646a2ceeebc00be325b1cfcf9b208aeb0222 miner?
+  out[1] amount 4022513433561 type carrot_v1 key 54ae58793090a4d50cd8d45525021b2c8367c48f7a0420a14076e1d2c038b7b9 miner?
+  out[2] amount 1012660724534 type carrot_v1 key caf858d5841b3f02f2bf9080ff65e8e75eab27c4c5b83b8363be33e4d33d7572 fund3(K_o,vt,anchor_enc,D_e,amount match)
+  out[3] amount 1160340413527 type carrot_v1 key e00094900ffeedb2ae814b2039f482adea5840e2b896855a1a26afcdf93c45d7 fund1(K_o,vt,anchor_enc,D_e,amount match)
+  out[4] amount 836851570968 type carrot_v1 key ef6496742ba5d7a86264972f8de1a7f510648eec3ab92c1d9474a50f78bb1452 fund2(K_o,vt,anchor_enc,D_e,amount match)
+validate_veylorah_funding FAIL
+=== post-fork mode=ephemeral template_height=337 height_before=337 height_after=337 submit_block -> {"code": -7, "message": "Block not accepted"}
+-- tampered coinbase as seen by independent recomputation (inspect rc=3):
+height 337 major_version 18 outputs 5 total 35161830712952 fee 0
+main_tx_pubkey none additional_pubkeys 5
+expected_split miner 28129464570362 funds 4022513433561 1160340413527 836851570968 1012660724534
+  out[0] amount 28129464570362 type carrot_v1 key 04ecebbcc999a81bdd8aaae4d849646a2ceeebc00be325b1cfcf9b208aeb0222 miner?
+  out[1] amount 4022513433561 type carrot_v1 key b20da358330a8bb84031386b0c1c1ee96c118f8289fdfaa0e2d6b531b6422c90 miner?
+  out[2] amount 1012660724534 type carrot_v1 key caf858d5841b3f02f2bf9080ff65e8e75eab27c4c5b83b8363be33e4d33d7572 fund3(K_o,vt,anchor_enc,D_e,amount match)
+  out[3] amount 1160340413527 type carrot_v1 key e00094900ffeedb2ae814b2039f482adea5840e2b896855a1a26afcdf93c45d7 fund1(K_o,vt,anchor_enc,D_e,amount match)
+  out[4] amount 836851570968 type carrot_v1 key ef6496742ba5d7a86264972f8de1a7f510648eec3ab92c1d9474a50f78bb1452 fund2(K_o,vt,anchor_enc,D_e,amount match)
+validate_veylorah_funding FAIL
+=== post-fork mode=extra-output template_height=337 height_before=337 height_after=337 submit_block -> {"code": -7, "message": "Block not accepted"}
+-- tampered coinbase as seen by independent recomputation (inspect rc=3):
+height 337 major_version 18 outputs 6 total 35161830712952 fee 0
+main_tx_pubkey none additional_pubkeys 6
+expected_split miner 28129464570362 funds 4022513433561 1160340413527 836851570968 1012660724534
+  out[0] amount 1 type carrot_v1 key 162c19567187b86e895e90475fac6d9b81617b232b2b90cf9aad44063d538aa9 miner?
+  out[1] amount 28129464570361 type carrot_v1 key 5bafcb013cf381e6fb3577e3c7ee02d498d55a199163152620b9427227e1a850 miner?
+  out[2] amount 4022513433561 type carrot_v1 key b20da358330a8bb84031386b0c1c1ee96c118f8289fdfaa0e2d6b531b6422c90 fund0(K_o,vt,anchor_enc,D_e,amount match)
+  out[3] amount 1012660724534 type carrot_v1 key caf858d5841b3f02f2bf9080ff65e8e75eab27c4c5b83b8363be33e4d33d7572 fund3(K_o,vt,anchor_enc,D_e,amount match)
+  out[4] amount 1160340413527 type carrot_v1 key e00094900ffeedb2ae814b2039f482adea5840e2b896855a1a26afcdf93c45d7 fund1(K_o,vt,anchor_enc,D_e,amount match)
+  out[5] amount 836851570968 type carrot_v1 key ef6496742ba5d7a86264972f8de1a7f510648eec3ab92c1d9474a50f78bb1452 fund2(K_o,vt,anchor_enc,D_e,amount match)
+validate_veylorah_funding FAIL
+=== post-fork mode=none template_height=337 height_before=337 height_after=338 submit_block -> {"block_id": "59f67b9f414f3bad48ce4afc94b6ca0fd3b0b7627f21df6818c5465138086410", "status": "OK"}
+-- tampered coinbase as seen by independent recomputation (inspect rc=0):
+height 337 major_version 18 outputs 5 total 35161830712952 fee 0
+main_tx_pubkey none additional_pubkeys 5
+expected_split miner 28129464570362 funds 4022513433561 1160340413527 836851570968 1012660724534
+  out[0] amount 28129464570362 type carrot_v1 key 04ecebbcc999a81bdd8aaae4d849646a2ceeebc00be325b1cfcf9b208aeb0222 miner?
+  out[1] amount 4022513433561 type carrot_v1 key b20da358330a8bb84031386b0c1c1ee96c118f8289fdfaa0e2d6b531b6422c90 fund0(K_o,vt,anchor_enc,D_e,amount match)
+  out[2] amount 1012660724534 type carrot_v1 key caf858d5841b3f02f2bf9080ff65e8e75eab27c4c5b83b8363be33e4d33d7572 fund3(K_o,vt,anchor_enc,D_e,amount match)
+  out[3] amount 1160340413527 type carrot_v1 key e00094900ffeedb2ae814b2039f482adea5840e2b896855a1a26afcdf93c45d7 fund1(K_o,vt,anchor_enc,D_e,amount match)
+  out[4] amount 836851570968 type carrot_v1 key ef6496742ba5d7a86264972f8de1a7f510648eec3ab92c1d9474a50f78bb1452 fund2(K_o,vt,anchor_enc,D_e,amount match)
+miner_output_index 0
+validate_veylorah_funding PASS

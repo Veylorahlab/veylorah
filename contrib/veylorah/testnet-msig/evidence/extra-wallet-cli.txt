@@ -1,0 +1,5 @@
+cli A sign_multisig rc=0: Loaded 1 transactions, for 4.000000000000, fee 0.000040009200, sending 0.333333333333 to MMgY2yCc6Yy32bKtfyDZvQ1K6mrM8edJSjKU3JZWdnCuAqYagSQUkoCJCyMuYL7cq653iTpP44eEH1mdyZkvVYF5Jg1Lx83, 3.666626657467 change to MHmnTFsdcdPj7a2aVk13JdYWbhemchz1NWvPntZfsZhsRCerm17CPV7YhQScPPq7ac9cnCNtAvxeZPCv6VpdgiNTS
+cli B sign_multisig rc=0: Loaded 1 transactions, for 4.000000000000, fee 0.000040009200, sending 0.333333333333 to MMgY2yCc6Yy32bKtfyDZvQ1K6mrM8edJSjKU3JZWdnCuAqYagSQUkoCJCyMuYL7cq653iTpP44eEH1mdyZkvVYF5Jg1Lx83, 3.666626657467 change to MHmnTFsdcdPj7a2aVk13JdYWbhemchz1NWvPntZfsZhsRCerm17CPV7YhQScPPq7ac9cnCNtAvxeZPCv6VpdgiNTS
+cli A submit_multisig: Transaction successfully submitted, transaction <2ea0739334629e1a7bcbaf1946fc9ff4b458e79140388e82d6775915ebd49e3c>
+PASS wallet-cli sign_multisig x2 + submit_multisig (FCMP++ set, 2-of-3 pre-fork wallet) :: tx 2ea0739334629e1a7bcbaf1946fc9ff4b458e79140388e82d6775915ebd49e3c height 1119 rct_type 7 inputs 2
+EXTRA SUMMARY: 1 passed, 0 failed: []

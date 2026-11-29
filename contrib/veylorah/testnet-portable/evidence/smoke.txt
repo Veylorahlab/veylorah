@@ -1,0 +1,13 @@
+binary Veylorah 'Mainnet Candidate' (v0.19.0.0-beta.3.1-b36d7ad2a)
+PUBLIC FCMP++ TESTNET build: runs with --testnet only, refuses mainnet ; genesis 23b3d324b6e2f23541d3d6af0686acfaff7bb44ac98442d5f8ccd17952746ebc
+height 59 hard fork 16 top 9db004b304384524
+height 61 hard fork 16 top 633493bce4c344bd
+height 119 hard fork 16 top f98d180568d5d9e5
+height 121 hard fork 17 top 63cabbaa81dc336c
+height 139 hard fork 17 top 2fec8ab3217e5c76
+height 141 hard fork 18 top 99b2874f321c6c67
+height 215 hard fork 18 top 0f1b0032c7e5cd05
+FCMP++ transfer W1->W2: tx eaa7ace79cdb44ac0f9e915336a2c3708c0fd25c42704370452aa4438243012b inputs 1 outputs 2 rct_type 7 build+prove 1.1s
+W2 balance 3000000000000 unlocked 3000000000000 (expected 3000000000000)
+node2 synced from genesis over loopback P2P: height 226 in 13.8s, top equal True ; non-loopback testnet-port connections: none
+emission node1/node2 [7914792756755341, 7914792756755341] equal=True

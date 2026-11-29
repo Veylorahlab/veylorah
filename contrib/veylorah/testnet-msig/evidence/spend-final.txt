@@ -1,0 +1,40 @@
+=== phase spend (height 596) ===
+M3 topped up post-fork (receive after sweep): 6000000000000
+PASS multisig wallet A ready after reopen
+PASS multisig wallet B ready after reopen
+PASS multisig wallet C ready after reopen
+PASS multisig wallet D ready after reopen
+PASS multisig wallet E ready after reopen
+PASS multisig wallet E1b ready after reopen
+PASS multisig wallet E1s ready after reopen
+PASS multisig wallet E1a ready after reopen
+PASS multisig wallet E2b ready after reopen
+PASS multisig wallet E2s ready after reopen
+PASS multisig wallet E2a ready after reopen
+PASS multisig wallet E3b ready after reopen
+PASS multisig wallet E3s ready after reopen
+PASS multisig wallet E3a ready after reopen
+M3 balance before post-fork spends: 6000000000000 unlocked 6000000000000
+PASS M3 2-of-3 spend proposer=A cosigner=B :: tx be5d0688e8f8411e6625c62a4df7c9d818eca516ba75c984b967db2eaae655da height 610 rct_type 7 inputs 2
+PASS M3 2-of-3 spend proposer=A cosigner=C :: tx d5c763b7e3cdc50c62dc209bb122029159dbaf5f85e4e43911642ce4f0a50ae6 height 621 rct_type 7 inputs 2
+PASS M3 2-of-3 spend proposer=B cosigner=A :: tx bb20f852ddefb7fc2cf9274277f823a16697bd4ce4ff6a03f08529cc8e011cae height 632 rct_type 7 inputs 1
+PASS M3 2-of-3 spend proposer=B cosigner=C :: tx e76bf8fdc15bb9e9e785ab6c249fcbc968be77453bd307038cb1becfac4adc12 height 643 rct_type 7 inputs 1
+PASS M3 2-of-3 spend proposer=C cosigner=A :: tx 21b15869dd974a7a77d9e353149576b639ac1b05f1da11d12d31f0f0cf748ed6 height 654 rct_type 7 inputs 1
+PASS M3 2-of-3 spend proposer=C cosigner=B :: tx 03998081d903922aee2e00b89e1cf5de985192a118172cf616f9da0ba6d51fd4 height 665 rct_type 7 inputs 1
+M3 balance seen by A: 3299785341600 unlocked 3299785341600
+M3 balance seen by B: 3299785341600 unlocked 3299785341600
+M3 balance seen by C: 3299785341600 unlocked 3299785341600
+PASS M3 all signers agree on balance
+PASS co-signer refuses to sign the same set twice :: sign_multisig: Failed to sign multisig tx: Transaction already signed by this signer
+PASS third signer refused once 2 commitments exist :: sign_multisig: Failed to sign multisig tx: Transaction already has commitments from enough signers; this signer is not part of the signing set
+PASS tampered tx set refused :: sign_multisig: Failed to parse multisig tx data.
+PASS tampered tx set refused by describe_transfer :: describe_transfer: cannot load multisig_txset
+PASS proposer nonce is single use (second aggregation refused) :: sign_multisig: Failed to sign multisig tx: The nonce this signer committed to for this transaction is not available (already used, or the wallet was restored): 
+PASS M2 2-of-2 spend proposer=D cosigner=E :: tx ab6ed46ba2cb87ec91a7d39882e555895b4333abea1e839af374a6300c72dd92 height 687
+PASS M2 2-of-2 spend proposer=E cosigner=D :: tx 3e75ec528f707023bf57418fa1e7ce1f6ae382d82717b7350aeaac48ccef65fd height 698
+PASS escrow E1 payout to buyer (seller creates, buyer co-signs) (proposer E1s, co-signer E1b) :: tx 5c0affb2273a0ef15b181e3d706022acd999bb9236137d3eb679b83697bc4153 fee 34636800 escrow left [0, 0, 0]
+PASS escrow E2 payout to seller (buyer creates, seller co-signs) (proposer E2b, co-signer E2s) :: tx be24fd7b4458ccd113e59e20d562b4aea44789625e7536552bf93c75a4923339 fee 34636800 escrow left [0, 0, 0]
+PASS escrow E3 dispute payout (arbitrator creates, winner co-signs, 80/20 award) (proposer E3a, co-signer E3b) :: tx 927ab32811dfd28e4b26d0d5f6d2cb9e44bc108b790b0ffaf957f3735c26693d fee 34636800 escrow left [0, 0, 0]
+PASS pre-fork 2-of-3 wallet sweep_all after v18 :: txs ['99fa8d0a336e8d1108ef9df229a641b68dff903f334f7572c648611510138f8b'] balances [(0, 0), (0, 0), (0, 0)]
+PASS single-signer transfer after fork :: tx ae5f8f1be26c0924a5f5e183dab134182f85e9a97897399ff72ec88f2e1bb369 height 753
+SUMMARY: 33 passed, 0 failed: []

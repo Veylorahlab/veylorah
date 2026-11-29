@@ -1,0 +1,5 @@
+{
+  "network": "veylorah-mainnet-v1",
+  "funding_addresses": ["FOUNDER_PUBLIC_ADDRESS", "INVESTOR_RESERVE_PUBLIC_ADDRESS", "COMPANY_RESERVE_PUBLIC_ADDRESS", "COMMUNITY_PUBLIC_ADDRESS"],
+  "seed_nodes": ["SEED1_HOST:58080", "SEED2_HOST:58080"]
+}

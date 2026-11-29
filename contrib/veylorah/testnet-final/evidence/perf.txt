@@ -1,0 +1,7 @@
+P1: 1 inputs 2 outputs, tx blob 5593 bytes, weight 7650; wallet sweep (select+prove+sign) 0.86s; wallet-rpc VmHWM:	   96672 kB; daemon send_raw_transaction (full verification incl. FCMP++) 0.035s status OK
+P2: 2 inputs 2 outputs, tx blob 6972 bytes, weight 9093; wallet sweep (select+prove+sign) 1.61s; wallet-rpc VmHWM:	   99140 kB; daemon send_raw_transaction (full verification incl. FCMP++) 0.046s status OK
+P8: 8 inputs 2 outputs, tx blob 13006 bytes, weight 17239; wallet sweep (select+prove+sign) 5.49s; wallet-rpc VmHWM:	  108528 kB; daemon send_raw_transaction (full verification incl. FCMP++) 0.119s status OK
+P16: 16 inputs 2 outputs, tx blob 19558 bytes, weight 27887; wallet sweep (select+prove+sign) 11.13s; wallet-rpc VmHWM:	  127804 kB; daemon send_raw_transaction (full verification incl. FCMP++) 0.221s status OK
+node1 VmHWM:	   24796 kB
+node2 VmHWM:	  626504 kB
+node3 VmHWM:	  357696 kB

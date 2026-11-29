@@ -1,0 +1,24 @@
+reference node up: height 2060 top b4ce756eb7b720f7e40b82c2c780a23b6498e34ff5858b1b966b1c1c98e8636c
+NEGATIVE data dir in use by the reference: rc=1 ['FAIL: data dir is in use by running veylorahd pid 9093', 'RESULT: FAIL']
+alt chain (candidate, separate) height 40 top 5ffa9608c09ad7049fa29fb6a6166aaec9b4680b632b6f57231fb7773c7e99d3
+NEGATIVE compare reference vs separate chain: rc=1 ['DIFFERENT at height 1: hash reference=c3e8894c04f255df81e40b47098da4325effedb4b5021aad837320532329c839 candidate=85b8dfe22473d86fc42cdf371161ed8282549f07319eef4bec4ea2147a1231a9']
+NEGATIVE data dir holds a foreign chain: rc=1 ['FAIL: /build/forge/t6/mc-run/alt holds a chain this script did not create (live data?)', 'RESULT: FAIL']
+HARNESS RUN (P2P route): rc=0
+  range [0,2060) = 2060 blocks; terminal block 2059 b4ce756eb7b720f7e40b82c2c780a23b6498e34ff5858b1b966b1c1c98e8636c
+  coinbase_tx_sum emission 72302623550374147 fee 18327600000 (both nodes)
+  IDENTICAL
+  range [0,2060) terminal block 2059 b4ce756eb7b720f7e40b82c2c780a23b6498e34ff5858b1b966b1c1c98e8636c (testnet)
+  model: emission 72302623550374147 fees 18327600000 (v2-v3 clamped blocks 2, above-zone blocks 0); per-block header.reward mismatches 0
+  daemon get_coinbase_tx_sum(0,2060): emission 72302623550374147 fees 18327600000
+  ISSUANCE MODEL MATCHES FROM GENESIS
+  range [0,2060) terminal block 2059 b4ce756eb7b720f7e40b82c2c780a23b6498e34ff5858b1b966b1c1c98e8636c (testnet)
+  model: emission 72302623550374147 fees 18327600000 (v2-v3 clamped blocks 2, above-zone blocks 0); per-block header.reward mismatches 0
+  daemon get_coinbase_tx_sum(0,2060): emission 72302623550374147 fees 18327600000
+  ISSUANCE MODEL MATCHES FROM GENESIS
+  IDENTICAL [0,2060)
+  ISSUANCE MODEL MATCHES
+  RESULT: PASS
+reference export rc=0 size 655116
+HARNESS RUN (verified import route): rc=1
+  FAIL: import rejected a block (verification failed)
+  RESULT: FAIL

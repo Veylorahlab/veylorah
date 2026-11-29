@@ -1,0 +1,31 @@
+reference node up: height 2060 top 6aead88e193b8502bfa70de2b61c8efe31f5b3db0a54144c882db59a4c123d06
+NEGATIVE data dir in use by the reference: rc=1 ['FAIL: data dir is in use by running veylorahd pid 1338', 'RESULT: FAIL']
+alt chain (candidate, separate) height 40 top 7ab9eaa9c52918487ce2b81424a9ea7cfce3d2bc7bd1af0ab9f3bb22f72d4589
+NEGATIVE compare reference vs separate chain: rc=1 ['DIFFERENT at height 1: hash reference=890310c3dbf3c72390e1a00cfbdfed7c3b6a645779c3ca44f207deae839991a4 candidate=7e0a060c0e23ec59c5662c978114dde858f6c6330c64230eea9e70438a7c69eb']
+NEGATIVE data dir holds a foreign chain: rc=0 ['range [0,2060) = 2060 blocks; terminal block 2059 6aead88e193b8502bfa70de2b61c8efe31f5b3db0a54144c882db59a4c123d06', 'coinbase_tx_sum emission 72302623550374147 fee 18321600000 (both nodes)', 'IDENTICAL', 'range [0,2060) terminal block 2059 6aead88e193b8502bfa70de2b61c8efe31f5b3db0a54144c882db59a4c123d06 (testnet)', 'model: emission 72302623550374147 fees 18321600000 (v2-v3 clamped blocks 2, above-zone blocks 0); per-block header.reward mismatches 0', 'daemon get_coinbase_tx_sum(0,2060): emission 72302623550374147 fees 18321600000', 'ISSUANCE MODEL MATCHES FROM GENESIS', 'IDENTICAL [0,2060)', 'ISSUANCE MODEL MATCHES', 'RESULT: PASS']
+HARNESS RUN (P2P route): rc=0
+  range [0,2060) = 2060 blocks; terminal block 2059 6aead88e193b8502bfa70de2b61c8efe31f5b3db0a54144c882db59a4c123d06
+  coinbase_tx_sum emission 72302623550374147 fee 18321600000 (both nodes)
+  IDENTICAL
+  range [0,2060) terminal block 2059 6aead88e193b8502bfa70de2b61c8efe31f5b3db0a54144c882db59a4c123d06 (testnet)
+  model: emission 72302623550374147 fees 18321600000 (v2-v3 clamped blocks 2, above-zone blocks 0); per-block header.reward mismatches 0
+  daemon get_coinbase_tx_sum(0,2060): emission 72302623550374147 fees 18321600000
+  ISSUANCE MODEL MATCHES FROM GENESIS
+  range [0,2060) terminal block 2059 6aead88e193b8502bfa70de2b61c8efe31f5b3db0a54144c882db59a4c123d06 (testnet)
+  model: emission 72302623550374147 fees 18321600000 (v2-v3 clamped blocks 2, above-zone blocks 0); per-block header.reward mismatches 0
+  daemon get_coinbase_tx_sum(0,2060): emission 72302623550374147 fees 18321600000
+  ISSUANCE MODEL MATCHES FROM GENESIS
+  IDENTICAL [0,2060)
+  ISSUANCE MODEL MATCHES
+  RESULT: PASS
+reference export rc=0 size 655331
+HARNESS RUN (verified import route): rc=1
+  FAIL: candidate stalled at 3 (reference 2060)
+  RESULT: FAIL
+NOTE (added after the run): two harness defects found here, both fixed in commit 304f391 and re-tested in phase_a3.txt:
+  1. "NEGATIVE data dir holds a foreign chain" did NOT refuse (rc=0): the check looked only for <dir>/lmdb, but a
+     testnet chain lives in <dir>/testnet/lmdb. The harness then synced that dir to the reference chain. Mainnet
+     layout (<dir>/lmdb) was covered. Fix: refuse any non-empty dir the script did not create.
+  2. The import route failed as a "stall": the private chain was mined at --fixed-difficulty 1 and the import ran
+     without it; the import tool exits 0 even when it rejects a block. Fix: --import-arg passthrough, and an
+     explicit FAIL when the import log reports a verification failure.

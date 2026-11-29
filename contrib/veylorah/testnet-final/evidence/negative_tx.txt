@@ -1,0 +1,11 @@
+proof-flip: rct type 7 inputs 2 fcmp_pp proof bytes 5952 fee 40009200 -> send_raw_transaction status=Failed reason='' flags={'invalid_input': True}
+fee: rct type 7 inputs 2 fcmp_pp proof bytes 5952 fee 40009200 -> send_raw_transaction status=Failed reason='' flags={'invalid_input': True}
+outpk: rct type 7 inputs 2 fcmp_pp proof bytes 5952 fee 40009200 -> send_raw_transaction status=Failed reason='' flags={'invalid_input': True}
+keyimage: rct type 7 inputs 2 fcmp_pp proof bytes 5952 fee 40009200 -> send_raw_transaction status=Failed reason='' flags={'invalid_input': True}
+truncated blob (-32 bytes): status=Failed reason='Sanity check failed'
+double spend in mempool: tx1 b17676c6a253866f -> OK ; tx2 8d26ae5e7a3580eb (same key images) -> status=Failed double_spend=True
+after tx1 mined: tx2 resubmitted -> status=Failed double_spend=True ; tx1 resubmitted -> status=OK reason='Not relayed'
+[verify log] proof-flip -> Failed ; daemon: Failed to verify input FCMP++ signatures for tx <ce382805a54bdc42b569ad892f6be274ae3163a0476fc5d032fe6cf94779c565>
+[verify log] fee -> Failed ; daemon: rct signature semantics check failed: simple-style batch verification failed
+[verify log] outpk -> Failed ; daemon: rct signature semantics check failed: simple-style batch verification failed
+[verify log] keyimage -> Failed ; daemon: transaction has unsorted inputs

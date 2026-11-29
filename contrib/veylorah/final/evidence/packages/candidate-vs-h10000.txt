@@ -1,0 +1,26 @@
+## veylorah_release_check --production: H=10000 release (left) vs candidate (right)
+4a5,6
+> FCMP++ v17/v18 heights (mainnet): 400000000 / 400000720  (PLACEHOLDER, not activated)
+> FCMP++ v17/v18 heights (testnet): 2100 / 2120
+## offline mainnet start: genesis, height, hard-fork earliest heights v1..v18
+genesis  h10000=a1046e796bf5dc06dbc64ec4b22f93808bceca1666a6df30ad033b367ae7ad9f candidate=a1046e796bf5dc06dbc64ec4b22f93808bceca1666a6df30ad033b367ae7ad9f same
+height   h10000=1            candidate=1            same
+nettype  h10000=mainnet      candidate=mainnet      same
+1        h10000=1            candidate=1            same
+2        h10000=2            candidate=2            same
+3        h10000=3            candidate=3            same
+4        h10000=4            candidate=4            same
+5        h10000=5            candidate=5            same
+6        h10000=6            candidate=6            same
+7        h10000=7            candidate=7            same
+8        h10000=8            candidate=8            same
+9        h10000=9            candidate=9            same
+10       h10000=10           candidate=10           same
+11       h10000=11           candidate=11           same
+12       h10000=12           candidate=12           same
+13       h10000=13           candidate=13           same
+14       h10000=14           candidate=14           same
+15       h10000=15           candidate=15           same
+16       h10000=16           candidate=16           same
+17       h10000=18446744073709551615 candidate=400000000    DIFF
+18       h10000=18446744073709551615 candidate=400000720    DIFF

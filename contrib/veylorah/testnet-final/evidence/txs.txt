@@ -1,0 +1,7 @@
+pre-v17 transfer W1->W2 5: tx 2b4bb8f76395072b26c40d9e22dd47bfb67f0f79a33fc678e62361ac4ddaaa00 fee 2599200000 inputs 2
+fund P1 with 1 outputs: tx 29136a60cc6fcafe65bf3d6e257a477bcd8f103146dd57835967cabfae2e33e0
+fund P2 with 2 outputs: tx 81838685300e74d30dbc87f0829c8c128b8b6980b483bd06885902207b1cc730
+fund P8 with 8 outputs: tx 5f335303d3b89fa8715fde762f56a2908a69f7b033b151c31140dd876bd04480
+fund P16 with 8 outputs: tx 87d732295ef4b9113661339979ce9f96e61d5e8d5431c7bc086be2862e698ca3
+fund P16 with 8 outputs: tx 4f71d6857a2611f2b8c48f9a4bfb9fe7512f229b49a8aa9e2b796cd0ae6c46f4
+1-in/2-out FCMP++ transfer W2->W1: tx 809b690e7fe108ad8d86a8c575d3715d206c57b820f951297732ca78b486763d inputs 1 outputs 2 rct_type 7 weight 7650 fee 33660000 build+prove 0.8s

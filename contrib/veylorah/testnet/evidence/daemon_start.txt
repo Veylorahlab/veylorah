@@ -1,0 +1,4 @@
+Veylorah testnet. Disposable coins only.
+[0;36m2026-11-23 09:37:26.424	I [0;36mVeylorah 'Mainnet Candidate' (v0.19.0.0-beta.3.1-dcf1e57f0)
+[0m[0;36m2026-11-23 09:37:26.424	I [0;36mMoving from main() into the daemonize now.
+[0mForking to background...

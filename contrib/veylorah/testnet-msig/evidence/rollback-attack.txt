@@ -1,0 +1,31 @@
+before-fix S1: first aggregation txid ['82a2351f92283572a5a1193969903f28175026445dce1034a16f34c3fa60e0b5']
+before-fix S1: second aggregation after restore: SUCCEEDED ['340b2c9b7eee86d2ea2383fe19d7799de38172c8c9648207c5c80f141cb47806']
+before-fix S1: RESULT no nonce reuse
+before-fix S2: first aggregation txid ['43aa2ac1532224493e03350cc0762032368681024af5063b3d75b8b2b87661bb']
+before-fix S2: tx1 broadcast (in pool, not mined)
+before-fix S2: second aggregation after restore: SUCCEEDED ['fe7a61ca7fe529da990a19b43674e997bb138be701983337b3134af8d56965e1']
+before-fix S2: RESULT no nonce reuse
+before-fix S1: fingerprint input=fad17094bf786d2e own_commitment=bb33c1f69b9c41b9 sal_proof=5831603c81df0074
+before-fix S1: fingerprint input=fad17094bf786d2e own_commitment=bb33c1f69b9c41b9 sal_proof=3a8356f070af9247
+before-fix S1: RESULT NONCE REUSED (two different SA/L proofs under one commitment): key share leak
+before-fix S2: fingerprint input=fad17094bf786d2e own_commitment=1f2e1b22e0942442 sal_proof=d505a5aedd94acaa
+before-fix S2: fingerprint input=fad17094bf786d2e own_commitment=1f2e1b22e0942442 sal_proof=e17e1be75531c907
+before-fix S2: RESULT NONCE REUSED (two different SA/L proofs under one commitment): key share leak
+after-fix S1: first aggregation txid ['04ccc988dad566cb0caf50e379688ff9b66013f7047538a332ad854b89e3702d']
+after-fix S1: second aggregation after restore: REFUSED: sign_multisig: Failed to sign multisig tx: FCMP++ multisig: this nonce was already used according to the nonce journal (the wallet appears to have been restored from a backup); refusing to sign again. Create a new transf
+after-fix S1: fingerprint input=49abe18347f00e98 own_commitment=a97039fe5943656c sal_proof=6f596fc3c8add779
+after-fix S1: fingerprint input=1befa807e5c26b9e own_commitment=b2b4ba3bb7c340dd sal_proof=b7b3eabded13f9ca
+after-fix S1: RESULT no nonce reuse
+after-fix S2: first aggregation txid ['7338dd9acc0cbcf3ee50cbdfcb51dd4e0e7669b6faccc5b9de6c3c6e64af3092']
+after-fix S2: tx1 broadcast (in pool, not mined)
+after-fix S2: wallet-side journal removed (simulates restoring the whole wallet directory)
+after-fix S2: second aggregation after restore: REFUSED: sign_multisig: Failed to sign multisig tx: FCMP++ multisig: an input of this transaction is already pending in the transaction pool; refusing to use a stored nonce (was the wallet restored from a backup?). Create a new t
+after-fix S2: fingerprint input=1befa807e5c26b9e own_commitment=f2bd65f18e8bea4f sal_proof=90e736e4b4bd1e93
+after-fix S2: RESULT no nonce reuse
+after-fix S3: first aggregation txid ['39ad4b74a5f9e35ab3bd64f8016aede8a76d4b433788a53186c6c0d2a398d8ae']
+after-fix S3: tx1 broadcast (in pool, not mined)
+after-fix S3: wallet-side journal removed (simulates restoring the whole wallet directory)
+after-fix S3: per-user journal removed as well (worst case: both journals lost)
+after-fix S3: second aggregation after restore: REFUSED: sign_multisig: Failed to sign multisig tx: FCMP++ multisig: an input of this transaction is already pending in the transaction pool; refusing to use a stored nonce (was the wallet restored from a backup?). Create a new t
+after-fix S3: fingerprint input=49abe18347f00e98 own_commitment=9826a6a031a16fe1 sal_proof=db55bcc8f94f5b90
+after-fix S3: RESULT no nonce reuse

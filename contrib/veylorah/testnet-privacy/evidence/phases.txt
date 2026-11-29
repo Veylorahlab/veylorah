@@ -1,0 +1,10 @@
+fork rc=0
+rpc_template rc=0
+negative rc=0
+link rc=0
+rescan rc=0
+spend(resumed after machine restart) rc=0
+confirm rc=0
+privrange rc=0
+emission rc=0
+audit_funding rc=0

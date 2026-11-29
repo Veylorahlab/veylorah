@@ -1,0 +1,23 @@
+== 1. veylorah_release_check --production (frozen launch manifest)
+    Genesis: a1046e796bf5dc06dbc64ec4b22f93808bceca1666a6df30ad033b367ae7ad9f
+    Genesis allocation: 0 atomic units, 0 outputs
+    Miner privacy activation height (mainnet): 10000
+    Miner privacy activation height (testnet): 2000
+    FCMP++ v17/v18 heights (mainnet): 400000000 / 400000720  (PLACEHOLDER, not activated)
+    FCMP++ v17/v18 heights (testnet): 2100 / 2120
+    PASS: PRODUCTION identity and funding verification
+  [PASS] production identity and funding verification
+  [PASS] mainnet genesis a1046e79...ad9f
+  [PASS] miner-privacy height 10000 (as the H=10000 release)
+  [PASS] mainnet v17/v18 are the guarded placeholders (FCMP++ not active)
+== 2. offline mainnet start (throw-away data dir, 127.0.0.1:58281/58280, --offline)
+  [PASS] offline mainnet node answers RPC
+    nettype mainnet, height 1, genesis a1046e796bf5dc06dbc64ec4b22f93808bceca1666a6df30ad033b367ae7ad9f
+  [PASS] nettype mainnet
+  [PASS] genesis block hash
+  [PASS] height 1 (genesis only)
+    hard_fork_info: current version 1; v17 earliest height 400000000; v18 earliest height 400000720
+  [PASS] current fork version below 17
+  [PASS] v17/v18 earliest heights 400000000 / 400000720 (no v17 reachable)
+  [PASS] --fixed-difficulty refused on mainnet (exit 1)
+RESULT: PASS

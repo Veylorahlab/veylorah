@@ -1,0 +1,14 @@
+NEGATIVE non-empty data dir not created by the script (testnet layout): rc=1 ['FAIL: /build/forge/mc-run/alt2 holds a chain this script did not create (live data?)', 'RESULT: FAIL']
+NEGATIVE import without --fixed-difficulty (chain was mined at difficulty 1): rc=1 ['FAIL: import rejected a block (verification failed)', 'RESULT: FAIL']
+HARNESS RUN (verified import route, v0.18 export -> candidate import): rc=0
+  range [0,2060) = 2060 blocks; terminal block 2059 6aead88e193b8502bfa70de2b61c8efe31f5b3db0a54144c882db59a4c123d06
+  IDENTICAL
+  range [0,2060) terminal block 2059 6aead88e193b8502bfa70de2b61c8efe31f5b3db0a54144c882db59a4c123d06 (testnet)
+  model: emission 72302623550374147 fees 18321600000 (v2-v3 clamped blocks 2, above-zone blocks 0); per-block header.reward mismatches 0
+  ISSUANCE MODEL MATCHES FROM GENESIS
+  range [0,2060) terminal block 2059 6aead88e193b8502bfa70de2b61c8efe31f5b3db0a54144c882db59a4c123d06 (testnet)
+  model: emission 72302623550374147 fees 18321600000 (v2-v3 clamped blocks 2, above-zone blocks 0); per-block header.reward mismatches 0
+  ISSUANCE MODEL MATCHES FROM GENESIS
+  IDENTICAL [0,2060)
+  ISSUANCE MODEL MATCHES
+  RESULT: PASS

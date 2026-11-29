@@ -1,0 +1,21 @@
+nonce 00000000 xmrig-patched-light raw a8b553e93aea567c.. result 1466059ee33ae608.. node v2 a8b553e93aea567c.. commit 1466059ee33ae608.. MATCH
+nonce 01000000 xmrig-patched-light raw 8dcc9f6c09a7a413.. result 1eca15105b3f1154.. node v2 8dcc9f6c09a7a413.. commit 1eca15105b3f1154.. MATCH
+nonce 04000000 xmrig-patched-light raw 9a112071711b8f3e.. result 9b8c47546e3dc8dc.. node v2 9a112071711b8f3e.. commit 9b8c47546e3dc8dc.. MATCH
+nonce 05000000 xmrig-patched-light raw 3298c69d3758ab0f.. result 9e892563e4f58a3f.. node v2 3298c69d3758ab0f.. commit 9e892563e4f58a3f.. MATCH
+nonce 08000000 xmrig-patched-light raw 4fbb926591cd110a.. result cccc3493771021ad.. node v2 4fbb926591cd110a.. commit cccc3493771021ad.. MATCH
+nonce 0b000000 xmrig-patched-light raw 17409707b46f44b5.. result 41585f2670c4c63b.. node v2 17409707b46f44b5.. commit 41585f2670c4c63b.. MATCH
+nonce 11000000 xmrig-patched-light raw 704bc2c16d2597fe.. result a5f6bf9469037f76.. node v2 704bc2c16d2597fe.. commit a5f6bf9469037f76.. MATCH
+nonce 12000000 xmrig-patched-light raw fe0e8e3e70c4ac25.. result f440e7540523f123.. node v2 fe0e8e3e70c4ac25.. commit f440e7540523f123.. MATCH
+nonce 16000000 xmrig-patched-light raw f2d27c348796c943.. result 7c3035bb30eeb1e7.. node v2 f2d27c348796c943.. commit 7c3035bb30eeb1e7.. MATCH
+nonce 17000000 xmrig-patched-light raw d0cf3a5fd93b80a4.. result d4f4dd8f69a6f388.. node v2 d0cf3a5fd93b80a4.. commit d4f4dd8f69a6f388.. MATCH
+nonce 1b000000 xmrig-patched-light raw bc3d7ea83d74f95b.. result b1c95412c540b4ad.. node v2 bc3d7ea83d74f95b.. commit b1c95412c540b4ad.. MATCH
+nonce 1f000000 xmrig-patched-light raw b2da59421a8fad94.. result ad0e04d729658396.. node v2 b2da59421a8fad94.. commit ad0e04d729658396.. MATCH
+nonce 20000000 xmrig-patched-light raw 932b3d59b0824403.. result 3d00c13b9e702731.. node v2 932b3d59b0824403.. commit 3d00c13b9e702731.. MATCH
+nonce 22000000 xmrig-patched-light raw b96668870f2856d3.. result 3e4bc921b9866fc3.. node v2 b96668870f2856d3.. commit 3e4bc921b9866fc3.. MATCH
+nonce 24000000 xmrig-patched-light raw 8904b64bf2ec77e4.. result 2e8947035b19f690.. node v2 8904b64bf2ec77e4.. commit 2e8947035b19f690.. MATCH
+nonce 27000000 xmrig-patched-light raw 1002877a8ae70f2a.. result 6fca794e0ac9f851.. node v2 1002877a8ae70f2a.. commit 6fca794e0ac9f851.. MATCH
+nonce 2a000000 xmrig-patched-light raw fe9370e65e403caa.. result 3a14832ca65e15a1.. node v2 fe9370e65e403caa.. commit 3a14832ca65e15a1.. MATCH
+nonce 2b000000 xmrig-patched-light raw 9917cd38d969c1a4.. result f8ccce7cc27c84bd.. node v2 9917cd38d969c1a4.. commit f8ccce7cc27c84bd.. MATCH
+nonce 2c000000 xmrig-patched-light raw fb8cffa213c675dc.. result e9efd945e776dbfa.. node v2 fb8cffa213c675dc.. commit e9efd945e776dbfa.. MATCH
+nonce 30000000 xmrig-patched-light raw 07fe9fb110ccb863.. result 0f2a3cf3f0d5c2f2.. node v2 07fe9fb110ccb863.. commit 0f2a3cf3f0d5c2f2.. MATCH
+patched XMRig light vs node: 20/20 match

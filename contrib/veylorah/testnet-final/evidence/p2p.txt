@@ -1,0 +1,3 @@
+node2 (fresh, genesis) synced to height 260 in 11.6s; node3 reorganised from its own branch to node1 chain: top 6ef86ee7c8183d00 == 6ef86ee7c8183d00 : True
+non-loopback TCP connections on testnet ports during sync: none ; all established TCP remotes: ['0100007F', '0A684FA0']
+block hash mismatches node1 vs node2 over 0..259: 0 ; emission node1/2/3 [9110510503470990, 9110510503470990, 9110510503470990] equal=True

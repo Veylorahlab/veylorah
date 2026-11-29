@@ -1,0 +1,6 @@
+[FAIL] 'ss' (iproute2) is required for the port collision checks
+Nothing was changed after this point.
+
+================ SUMMARY ================
+  FAIL 'ss' (iproute2) is required for the port collision checks
+RESULT: FAIL

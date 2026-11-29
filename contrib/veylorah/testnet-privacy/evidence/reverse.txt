@@ -1,0 +1,25 @@
+replay privacy-patch blocks 1..59 into FCMP-branch node:
+replayed 59 blocks (1..59)
+block hashes 0..59 identical on both nodes: True (mismatches 0)
+get_coinbase_tx_sum(0,60) src emission=2075763074513747 fee=0 | dst emission=2075763074513747 fee=0 | equal=True
+[pre-H, height 60] template height 60/60 reserved_offset 286/286
+header major_version X 16 Y 16; minor_version (fork vote) X 18 Y 16
+additional keys: X 0 Y 0
+coinbase tx (after substituting D/vout[0]) byte-identical: yes
+blob sizes X 296 Y 296; IDENTICAL
+coinbase extra (Y): 01a09f88b8a49fca093499f3e8f9765c34e53d89a8e0bbdf0071d153707fa9f71502080000000000000000
+priv-early (new layout at h=60 < H) on FCMP-branch node: submit_block -> {"code": -7, "message": "Block not accepted"}
+priv-early (new layout at h=60 < H) on privacy-patch node: submit_block -> {"code": -7, "message": "Block not accepted"}
+privacy-patch wallet transfer LA->LB 40: tx da085904c821625ba6cfd8a04ca0d6fd05fa9849a2f8893e50e329ba8e5dad84
+replay privacy-patch blocks 60..159 into FCMP-branch node:
+replayed 100 blocks (60..159)
+block hashes 0..159 identical on both nodes: True (mismatches 0)
+get_coinbase_tx_sum(0,160) src emission=5593472232208523 fee=2599200000 | dst emission=5593472232208523 fee=2599200000 | equal=True
+[[H, v17), height 160] template height 160/160 reserved_offset 289/289
+header major_version X 16 Y 16; minor_version (fork vote) X 18 Y 16
+additional keys: X 5 Y 5
+substituted random miner key D and vout[0] from Y into X
+coinbase tx (after substituting D/vout[0]) byte-identical: yes
+blob sizes X 461 Y 461; IDENTICAL
+coinbase extra (Y): 013d1681a0bdebf40d543a2b8d696b8df434deb4cbfc0a8ecdc47712bb212d3d7c02080000000000000000040574bd3e99e1d3efff79cac9e2dc61268aea429cba981563abd595816b2a722fc13d1681a0bdebf40d543a2b8d696b8df434deb4cbfc0a8ecdc47712bb212d3d7c3d1681a0bdebf40d543a2b8d696b8df434deb4cbfc0a8ecdc47712bb212d3d7c3d1681a0bdebf40d543a2b8d696b8df434deb4cbfc0a8ecdc47712bb212d3d7c3d1681a0bdebf40d543a2b8d696b8df434deb4cbfc0a8ecdc47712bb212d3d7c
+privacy-patch chain height 160

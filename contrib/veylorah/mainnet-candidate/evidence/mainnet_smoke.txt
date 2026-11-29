@@ -1,0 +1,6 @@
+== --fixed-difficulty on mainnet:
+[0m[0;31m2026-11-25 12:48:22.396	E [0;31mFixed difficulty is forbidden in production mainnet builds
+== offline mainnet start: nettype mainnet height 1 genesis a1046e796bf5dc06dbc64ec4b22f93808bceca1666a6df30ad033b367ae7ad9f reward 0
+hard_fork_info version 16 {'credits': 0, 'earliest_height': 16, 'enabled': False, 'state': 2, 'status': 'OK', 'threshold': 0, 'top_hash': '', 'version': 1, 'votes': 0, 'voting': 18, 'window': 1}
+hard_fork_info version 17 {'credits': 0, 'earliest_height': 400000000, 'enabled': False, 'state': 2, 'status': 'OK', 'threshold': 0, 'top_hash': '', 'version': 1, 'votes': 0, 'voting': 18, 'window': 1}
+hard_fork_info version 18 {'credits': 0, 'earliest_height': 400000720, 'enabled': False, 'state': 2, 'status': 'OK', 'threshold': 0, 'top_hash': '', 'version': 1, 'votes': 0, 'voting': 18, 'window': 1}

@@ -1,0 +1,28 @@
+== candidate: Veylorah 'Mainnet Candidate' (v0.19.0.0-beta.3.1-62662d338)
+== reference RPC 127.0.0.1:51081; nettype testnet; data dir /build/forge/mc-run/cand
+   12:31:00 candidate 1 / reference 2060
+   12:31:11 candidate 101 / reference 2060
+   12:31:22 candidate 401 / reference 2060
+   12:31:32 candidate 701 / reference 2060
+   12:31:43 candidate 1001 / reference 2060
+   12:31:54 candidate 1301 / reference 2060
+   12:32:05 candidate 1601 / reference 2060
+   12:32:17 candidate 1901 / reference 2060
+   12:32:27 candidate 2060 / reference 2060
+== replay_compare [0,2060)
+range [0,2060) = 2060 blocks; terminal block 2059 6aead88e193b8502bfa70de2b61c8efe31f5b3db0a54144c882db59a4c123d06
+coinbase_tx_sum emission 72302623550374147 fee 18321600000 (both nodes)
+IDENTICAL
+== issuance model on the candidate
+range [0,2060) terminal block 2059 6aead88e193b8502bfa70de2b61c8efe31f5b3db0a54144c882db59a4c123d06 (testnet)
+model: emission 72302623550374147 fees 18321600000 (v2-v3 clamped blocks 2, above-zone blocks 0); per-block header.reward mismatches 0
+daemon get_coinbase_tx_sum(0,2060): emission 72302623550374147 fees 18321600000
+ISSUANCE MODEL MATCHES FROM GENESIS
+== issuance model on the reference
+range [0,2060) terminal block 2059 6aead88e193b8502bfa70de2b61c8efe31f5b3db0a54144c882db59a4c123d06 (testnet)
+model: emission 72302623550374147 fees 18321600000 (v2-v3 clamped blocks 2, above-zone blocks 0); per-block header.reward mismatches 0
+daemon get_coinbase_tx_sum(0,2060): emission 72302623550374147 fees 18321600000
+ISSUANCE MODEL MATCHES FROM GENESIS
+IDENTICAL [0,2060)
+ISSUANCE MODEL MATCHES
+RESULT: PASS

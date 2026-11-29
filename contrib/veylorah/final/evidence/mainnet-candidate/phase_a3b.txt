@@ -1,0 +1,14 @@
+v0.18 export of the reference chain (stopped node, 2100 blocks incl. the 40 candidate blocks it accepted): rc=0 size 676267
+reference height 2100
+HARNESS RUN (verified import route, v0.18 export -> candidate import): rc=0
+  range [0,2100) = 2100 blocks; terminal block 2099 65fd9ad6239b57f577a79980a152699d4cedc02413efe372e023283aa041eb15
+  IDENTICAL
+  range [0,2100) terminal block 2099 65fd9ad6239b57f577a79980a152699d4cedc02413efe372e023283aa041eb15 (testnet)
+  model: emission 73704430043033666 fees 20954400000 (v2-v3 clamped blocks 2, above-zone blocks 0); per-block header.reward mismatches 0
+  ISSUANCE MODEL MATCHES FROM GENESIS
+  range [0,2100) terminal block 2099 65fd9ad6239b57f577a79980a152699d4cedc02413efe372e023283aa041eb15 (testnet)
+  model: emission 73704430043033666 fees 20954400000 (v2-v3 clamped blocks 2, above-zone blocks 0); per-block header.reward mismatches 0
+  ISSUANCE MODEL MATCHES FROM GENESIS
+  IDENTICAL [0,2100)
+  ISSUANCE MODEL MATCHES
+  RESULT: PASS

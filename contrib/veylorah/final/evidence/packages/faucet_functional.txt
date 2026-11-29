@@ -1,0 +1,7 @@
+package faucet.py (cba75dd) against the package wallet RPC, local offline testnet (fixed difficulty; faucet wallet made as faucet-setup.sh does; 80 blocks mined to it)
+login file: veylorah-wallet-rpc.48083.login
+balance 2339.589632 unlocked 679.045638
+2026-11-25T18:31:29Z sent 2.000000 to <tester M address> tx 318d9237c84603f85749e54b7f7ab48c378dbc8bb975a6a3bb255a66ca68cd64 fee 2599200000
+legacy login file name: balance 2337.587033 unlocked 615.715044
+amount must be in (0, 10]
+faucet.log lines: 1

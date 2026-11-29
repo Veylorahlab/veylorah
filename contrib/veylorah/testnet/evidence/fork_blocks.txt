@@ -1,0 +1,77 @@
+=== block 298 major_version=16 reward=35164446381650 hash=b88fa7f47bd5b7db72021d3f282aac77cdd33c409f7a040e558dd937a6750760
+height 298 major_version 16 outputs 5 total 35164446381650 fee 0
+main_tx_pubkey 5fc5ee253717e0a2e62048564082937f769fcfddd784072121ab4f2cbaced44d additional_pubkeys 0
+expected_split miner 28131557105320 funds 4022812666060 1160426730594 836913823883 1012736055793
+  out[0] amount 28131557105320 type tagged_key key d09d2de2e82823eafc1fad0936f33bbf5cf7ba1493c6a9ba81e22f113253b1b4 miner(legacy position 0)
+  out[1] amount 4022812666060 type tagged_key key 7ded0f87af2302c979dc5143422a4a92eaf13ee0b007d2b33cdb7ed9a5c5e153 fund0(legacy position)
+  out[2] amount 1160426730594 type tagged_key key 288fbe0f272fe2887ca68272e317c3fcf054962358f66af6761d6353ac81426e fund1(legacy position)
+  out[3] amount 836913823883 type tagged_key key 6d2572e99346af486057a3076b69af7c3227223fff3d0e85b7d5751e152fc61d fund2(legacy position)
+  out[4] amount 1012736055793 type tagged_key key 93314d4940c071fc5159bd0945eb048cf34a1b1b243a54d2d5b421437b22fba6 fund3(legacy position)
+miner_output_index 0
+validate_veylorah_funding PASS
+=== block 299 major_version=16 reward=35164379310791 hash=47b1e76441f27a4d8e13f4191b833c7a051d1c98d45ab426161a714d8f8ba922
+height 299 major_version 16 outputs 5 total 35164379310791 fee 0
+main_tx_pubkey ac558b780d7e305e73943d4eee85fca4cb1976650c5e5685697fb11e6a76e248 additional_pubkeys 0
+expected_split miner 28131503448633 funds 4022804993154 1160424517256 836912227596 1012734124152
+  out[0] amount 28131503448633 type tagged_key key 4bf5ea1f214277db2bb212cfead1e8cc142883b10ef2ca1ca90d8ac04e132069 miner(legacy position 0)
+  out[1] amount 4022804993154 type tagged_key key 03dabf5b34405d3d870cabac8c2ab7a90fa972409f68c2f22e9847129656c868 fund0(legacy position)
+  out[2] amount 1160424517256 type tagged_key key fa1d88f99e00cdb662866239e43430377261828ed154fe2ad3556a4683011c35 fund1(legacy position)
+  out[3] amount 836912227596 type tagged_key key 6791724c9d83b3d8ddfafbe786cbb5b8f67371d2d80106df6ca838e6f8f10fc2 fund2(legacy position)
+  out[4] amount 1012734124152 type tagged_key key 49e02f925abf17e1147aa4254656e21448edca3a3d2476cb2564ec6f7d156390 fund3(legacy position)
+miner_output_index 0
+validate_veylorah_funding PASS
+=== block 300 major_version=17 reward=35164312240061 hash=ef77e03a4a14893f0afa953eb16febc1daae54648f7b64b560f24b0b9b9fd0bf
+height 300 major_version 17 outputs 5 total 35164312240061 fee 0
+main_tx_pubkey none additional_pubkeys 5
+expected_split miner 28131449792049 funds 4022797320262 1160422303921 836910631313 1012732192516
+  out[0] amount 1012732192516 type carrot_v1 key 64e6bf906aea5e9bb63fe7e588b49a551109449e0617b9093e57ce25be737f9b fund3(K_o,vt,anchor_enc,D_e,amount match)
+  out[1] amount 28131449792049 type carrot_v1 key 6dbec7bfd8a30c5426913ab00db953e4ee77d78271842c6b47b6d9f6721490c6 miner?
+  out[2] amount 836910631313 type carrot_v1 key c47651b974356ee08dd363e8b30ed986f26dcffb6a455387bc0f5f702ca61ef3 fund2(K_o,vt,anchor_enc,D_e,amount match)
+  out[3] amount 4022797320262 type carrot_v1 key e35f1d8f60d73ff4f8d6207d0dcbece6e88ba8a15f4b7fe4d6c3df7e0ef5a008 fund0(K_o,vt,anchor_enc,D_e,amount match)
+  out[4] amount 1160422303921 type carrot_v1 key fb46822b7c79b9d0e4d1fa483812c8eb25b6e46c000e0f61b000484822b15e2d fund1(K_o,vt,anchor_enc,D_e,amount match)
+miner_output_index 1
+validate_veylorah_funding PASS
+=== block 301 major_version=17 reward=35164245169458 hash=ddc23373d82394752e0af8822880e4bb21522748b0a0cffeac4a105b2f5499ae
+height 301 major_version 17 outputs 5 total 35164245169458 fee 0
+main_tx_pubkey none additional_pubkeys 5
+expected_split miner 28131396135567 funds 4022789647385 1160420090592 836909035033 1012730260881
+  out[0] amount 1160420090592 type carrot_v1 key 46f232d03351bbd0400f1db88955eb3d53422e379250f0f66ad0c8179c0052bf fund1(K_o,vt,anchor_enc,D_e,amount match)
+  out[1] amount 28131396135567 type carrot_v1 key 6de5d3a14216919d3fbb0974231286c255ade90f691699de1749831abe92dfb3 miner?
+  out[2] amount 4022789647385 type carrot_v1 key 88cf82843d58b95dff8388e8f56c2884cc8b4c42ef56fb6c34d3adc1bbcb4afc fund0(K_o,vt,anchor_enc,D_e,amount match)
+  out[3] amount 836909035033 type carrot_v1 key a4b39461b480b2f720c11e67d5c9143dd4caaba5d779918cf2626e45f86af17a fund2(K_o,vt,anchor_enc,D_e,amount match)
+  out[4] amount 1012730260881 type carrot_v1 key ea322ce632516ae50dec5327290343427dc701d99a8a861b1fa716835b589c34 fund3(K_o,vt,anchor_enc,D_e,amount match)
+miner_output_index 1
+validate_veylorah_funding PASS
+=== block 319 major_version=17 reward=35163037920481 hash=d77fed7eb73a4db244f5c2d2d38a577e147d406b5d474ac66dc3cbebdecb9176
+height 319 major_version 17 outputs 5 total 35163037920481 fee 0
+main_tx_pubkey none additional_pubkeys 5
+expected_split miner 28130430336385 funds 4022651538102 1160380251375 836880302507 1012695492112
+  out[0] amount 836880302507 type carrot_v1 key 4504a9e950059680eca1f43662210a6afa93f9e725393193e2e31f394c96e4ad fund2(K_o,vt,anchor_enc,D_e,amount match)
+  out[1] amount 1160380251375 type carrot_v1 key 7d722a40bfb6da086f8ea23f933167e53fdeacf568375611ecc23c0a54c97b82 fund1(K_o,vt,anchor_enc,D_e,amount match)
+  out[2] amount 4022651538102 type carrot_v1 key c9de230e3a0f4b6afba6e8901db21ea04f4a16ba9e1c93c337a6e8d819ae912c fund0(K_o,vt,anchor_enc,D_e,amount match)
+  out[3] amount 28130430336385 type carrot_v1 key de890502c088aa31add7b4537b74ed60e2e8ef87cbca81e3f68d80817623477c miner?
+  out[4] amount 1012695492112 type carrot_v1 key e0963952b90aaf768e8a40e6004ed57e87d291b21997744d6c088d599a2d0df0 fund3(K_o,vt,anchor_enc,D_e,amount match)
+miner_output_index 3
+validate_veylorah_funding PASS
+=== block 320 major_version=18 reward=35162970852309 hash=f013b414b0b7bda872456f4d1ee64f92019b1b87341dfb579446ab35d426140b
+height 320 major_version 18 outputs 5 total 35162970852309 fee 0
+main_tx_pubkey none additional_pubkeys 5
+expected_split miner 28130376681848 funds 4022643865503 1160378038126 836878706284 1012693560548
+  out[0] amount 836878706284 type carrot_v1 key 285472e7d0e4b69e2dbe03a96b1c4a33fa1ab4e9f38e80f2db9103463082881c fund2(K_o,vt,anchor_enc,D_e,amount match)
+  out[1] amount 1160378038126 type carrot_v1 key 7f8c23d22293de67b7e01c743243c93eb1f00b065faf20a87cd9adb4f74c4ffe fund1(K_o,vt,anchor_enc,D_e,amount match)
+  out[2] amount 4022643865503 type carrot_v1 key 802d0684267cbbb430c8920def3b7d6e5551dca81ce3c74715679150cfde015d fund0(K_o,vt,anchor_enc,D_e,amount match)
+  out[3] amount 1012693560548 type carrot_v1 key b4abcfc4f5d561f5e6757479f192f2cf5840afaa384cda7d060552890efbebf6 fund3(K_o,vt,anchor_enc,D_e,amount match)
+  out[4] amount 28130376681848 type carrot_v1 key f679950077ff692f0296941ca7eb83b5f3501ff38d35adea0ff4a32a5a279a48 miner?
+miner_output_index 4
+validate_veylorah_funding PASS
+=== block 321 major_version=18 reward=35162903784265 hash=73d7051eeae3b227ab84a6cc9d7742c7258bdeb034beb42794e3f8a6d2a7a9b0
+height 321 major_version 18 outputs 5 total 35162903784265 fee 0
+main_tx_pubkey none additional_pubkeys 5
+expected_split miner 28130323027412 funds 4022636192919 1160375824880 836877110065 1012691628989
+  out[0] amount 4022636192919 type carrot_v1 key 1c01ccf181343011c61d59d2a45915544eafda0cd6f1a203327a17d0a1c128d9 fund0(K_o,vt,anchor_enc,D_e,amount match)
+  out[1] amount 28130323027412 type carrot_v1 key 38b733c3a73d4169c2ce94df4fe84690a0c932db2e92fa968442cbc08f82c19b miner?
+  out[2] amount 836877110065 type carrot_v1 key 3f487d227afa8a8a4b09269cb713984b4118590d8944bcbb984ae002eede1739 fund2(K_o,vt,anchor_enc,D_e,amount match)
+  out[3] amount 1012691628989 type carrot_v1 key c3120212a2a1fa826ceba62652659da2c94899d2a20aade9b1a873f704bd307b fund3(K_o,vt,anchor_enc,D_e,amount match)
+  out[4] amount 1160375824880 type carrot_v1 key c6f3f89ec19ef3df8d06989ef021721cf532f528469f33c620d7eb45cec5d62d fund1(K_o,vt,anchor_enc,D_e,amount match)
+miner_output_index 1
+validate_veylorah_funding PASS

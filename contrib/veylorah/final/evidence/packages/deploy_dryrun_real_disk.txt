@@ -1,0 +1,17 @@
+[ OK ] glibc 2.39 >= 2.38
+[FAIL] resources too small: 2 CPU, 7519 MB, 15 GB (need 2 CPU, 4000 MB, 20 GB)
+---- host CPU (for the report) ----
+model name	: Intel(R) Xeon(R) Processor @ 2.10GHz
+flags: pclmulqdq ssse3 sse4_2 aes avx bmi1 avx2 bmi2 avx512f adx sha_ni vaes 
+package arch: x86-64 (CMake ARCH; C/C++ -march=x86-64 )
+package portability (evidence of the earlier fe61c4e build; same configuration): build: CMake ARCH=x86-64 (C/C++ -march=x86-64, -maes with runtime AES selection; -mavx2/-mssse3 only on RandomX argon2 files chosen at run time); Rust default target-cpu x86-64, no RUSTFLAGS
+package portability (evidence of the earlier fe61c4e build; same configuration): qemu-x86_64 -cpu qemu64, Nehalem, Westmere, EPYC-Rome: every shipped binary --version OK; veylorahd --testnet --offline start answers get_info (genesis 23b3d324...); wallet-cli offline wallet generation OK (qemu64, Nehalem); release_check crypto checks OK (qemu64, Nehalem)
+package portability (evidence of the earlier fe61c4e build; same configuration): AVX-512 scan: 0 AVX-512 instructions in all Veylorah-built binaries; only libcrypto.so.3 and libsodium.so.23 (stock Ubuntu) contain CPUID-dispatched AVX-512 paths, unused on CPUs without AVX-512
+package portability (evidence of the earlier fe61c4e build; same configuration): superseded native build: 919 AVX-512 instructions in veylorahd -> SIGILL on AMD EPYC-Rome
+package portability (evidence of the earlier fe61c4e build; same configuration): details: contrib/veylorah/testnet-portable/evidence/portability_qemu.txt, portability_scan.txt
+No further changes were made. If a partial install exists, remove it with: sudo bash uninstall-testnet.sh
+
+================ SUMMARY ================
+  ok   glibc 2.39 >= 2.38
+  FAIL resources too small: 2 CPU, 7519 MB, 15 GB (need 2 CPU, 4000 MB, 20 GB)
+RESULT: FAIL

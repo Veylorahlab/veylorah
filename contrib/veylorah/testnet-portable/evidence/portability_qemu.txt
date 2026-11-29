@@ -1,0 +1,22 @@
+cpu=qemu64 veylorahd --version -> output: PUBLIC FCMP++ TESTNET build: runs with --testnet only, refuses mainnet
+cpu=qemu64 veylorah-wallet-cli --version -> output: Veylorah 'Mainnet Candidate' (v0.19.0.0-beta.3.1-b36d7ad2a)
+cpu=qemu64 veylorah-wallet-rpc --version -> output: Veylorah 'Mainnet Candidate' (v0.19.0.0-beta.3.1-b36d7ad2a)
+cpu=qemu64 veylorah_release_check --qa x -> output: QA mode requires a validation-only build
+cpu=Nehalem veylorahd --version -> output: PUBLIC FCMP++ TESTNET build: runs with --testnet only, refuses mainnet
+cpu=Nehalem veylorah-wallet-cli --version -> output: Veylorah 'Mainnet Candidate' (v0.19.0.0-beta.3.1-b36d7ad2a)
+cpu=Nehalem veylorah-wallet-rpc --version -> output: Veylorah 'Mainnet Candidate' (v0.19.0.0-beta.3.1-b36d7ad2a)
+cpu=Nehalem veylorah_release_check --qa x -> output: QA mode requires a validation-only build
+cpu=Westmere veylorahd --version -> output: PUBLIC FCMP++ TESTNET build: runs with --testnet only, refuses mainnet
+cpu=Westmere veylorah-wallet-cli --version -> output: Veylorah 'Mainnet Candidate' (v0.19.0.0-beta.3.1-b36d7ad2a)
+cpu=Westmere veylorah-wallet-rpc --version -> output: Veylorah 'Mainnet Candidate' (v0.19.0.0-beta.3.1-b36d7ad2a)
+cpu=Westmere veylorah_release_check --qa x -> output: QA mode requires a validation-only build
+cpu=qemu64 veylorah_release_check --production (genesis hash, 8 mainnet funded coinbases built+validated incl. privacy layout) rc=1 (1 expected: QA override refusal at the end) :: Genesis: a1046e796bf5dc06dbc64ec4b22f93808bceca1666a6df30ad033b367ae7ad9f Genesis allocation: 0 atomic units, 0 outputs Miner privacy activation height (mainnet): 10000 Miner privacy activation height (testnet): 60  ** QA OVERRIDE: NOT A RELEASE BUILD, DO NOT PUBLISH ** FCMP++ v17/v18 heights (mainnet): 400000000 / 400000720  (PLACEHOLDER, not activated) FCMP++ v17/v18 heights (testnet): 120 / 140
+cpu=Nehalem veylorah_release_check --production (genesis hash, 8 mainnet funded coinbases built+validated incl. privacy layout) rc=1 (1 expected: QA override refusal at the end) :: Genesis: a1046e796bf5dc06dbc64ec4b22f93808bceca1666a6df30ad033b367ae7ad9f Genesis allocation: 0 atomic units, 0 outputs Miner privacy activation height (mainnet): 10000 Miner privacy activation height (testnet): 60  ** QA OVERRIDE: NOT A RELEASE BUILD, DO NOT PUBLISH ** FCMP++ v17/v18 heights (mainnet): 400000000 / 400000720  (PLACEHOLDER, not activated) FCMP++ v17/v18 heights (testnet): 120 / 140
+cpu=qemu64 veylorahd --testnet --offline start: get_info -> 1 testnet 23b3d324b6e2f235 ; SIGILL in output: 0
+cpu=qemu64 veylorah-wallet-cli --testnet --offline generate wallet: rc=0 address MKLufLvvhMfGUvCs...
+cpu=Nehalem veylorahd --testnet --offline start: get_info -> 1 testnet 23b3d324b6e2f235 ; SIGILL in output: 0
+cpu=Nehalem veylorah-wallet-cli --testnet --offline generate wallet: rc=0 address MMophCpzM9sPeXJs...
+cpu=EPYC-Rome veylorahd --testnet --offline start: get_info -> 1 testnet 23b3d324b6e2f235 ; SIGILL lines: 0
+cpu=EPYC-Rome veylorahd --version -> Veylorah 'Mainnet Candidate' (v0.19.0.0-beta.3.1-b36d7ad2a) PUBLIC FCMP++ TESTNET build: runs with --testnet only, refuses mainnet  (qemu prints TCG warnings for unsupported cosmetic CPUID bits on stderr)
+cpu=EPYC-Rome veylorah-wallet-cli --version -> Veylorah 'Mainnet Candidate' (v0.19.0.0-beta.3.1-b36d7ad2a)  (qemu prints TCG warnings for unsupported cosmetic CPUID bits on stderr)
+cpu=EPYC-Rome veylorah-wallet-rpc --version -> Veylorah 'Mainnet Candidate' (v0.19.0.0-beta.3.1-b36d7ad2a)  (qemu prints TCG warnings for unsupported cosmetic CPUID bits on stderr)

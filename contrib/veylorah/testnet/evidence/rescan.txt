@@ -1,0 +1,14 @@
+A: pre-fork outputs=296 found after rescan=296 missing=0 (post-fork total outputs=386)
+B: pre-fork outputs=7 found after rescan=7 missing=0 (post-fork total outputs=7)
+C: pre-fork outputs=7 found after rescan=7 missing=0 (post-fork total outputs=7)
+fund0: pre-fork outputs=274 found after rescan=274 missing=0 (post-fork total outputs=364)
+fund1: pre-fork outputs=274 found after rescan=274 missing=0 (post-fork total outputs=364)
+fund2: pre-fork outputs=274 found after rescan=274 missing=0 (post-fork total outputs=364)
+fund3: pre-fork outputs=274 found after rescan=274 missing=0 (post-fork total outputs=364)
+[corrected key (tx_hash, global_index, amount)] A: pre-fork outputs=310 (rows 310) found after rescan=310 missing=0 ; pre-fork rows that were locked coinbase at h=290: 59
+[corrected key (tx_hash, global_index, amount)] B: pre-fork outputs=7 (rows 7) found after rescan=7 missing=0 ; pre-fork rows that were locked coinbase at h=290: 0
+[corrected key (tx_hash, global_index, amount)] C: pre-fork outputs=7 (rows 7) found after rescan=7 missing=0 ; pre-fork rows that were locked coinbase at h=290: 0
+[corrected key (tx_hash, global_index, amount)] fund0: pre-fork outputs=274 (rows 274) found after rescan=274 missing=0 ; pre-fork rows that were locked coinbase at h=290: 59
+[corrected key (tx_hash, global_index, amount)] fund1: pre-fork outputs=274 (rows 274) found after rescan=274 missing=0 ; pre-fork rows that were locked coinbase at h=290: 59
+[corrected key (tx_hash, global_index, amount)] fund2: pre-fork outputs=274 (rows 274) found after rescan=274 missing=0 ; pre-fork rows that were locked coinbase at h=290: 59
+[corrected key (tx_hash, global_index, amount)] fund3: pre-fork outputs=274 (rows 274) found after rescan=274 missing=0 ; pre-fork rows that were locked coinbase at h=290: 59

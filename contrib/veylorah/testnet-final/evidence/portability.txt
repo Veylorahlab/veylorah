@@ -1,0 +1,5 @@
+build: CMake ARCH=x86-64 (C/C++ -march=x86-64, -maes with runtime AES selection; -mavx2/-mssse3 only on RandomX argon2 files chosen at run time); Rust default target-cpu x86-64, no RUSTFLAGS
+qemu-x86_64 -cpu qemu64, Nehalem, Westmere, EPYC-Rome: every shipped binary --version OK; veylorahd --testnet --offline start answers get_info (genesis 23b3d324...); wallet-cli offline wallet generation OK (qemu64, Nehalem); release_check crypto checks OK (qemu64, Nehalem)
+AVX-512 scan: 0 AVX-512 instructions in all Veylorah-built binaries; only libcrypto.so.3 and libsodium.so.23 (stock Ubuntu) contain CPUID-dispatched AVX-512 paths, unused on CPUs without AVX-512
+superseded native build: 919 AVX-512 instructions in veylorahd -> SIGILL on AMD EPYC-Rome
+details: contrib/veylorah/testnet-portable/evidence/portability_qemu.txt, portability_scan.txt

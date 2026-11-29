@@ -1,0 +1,19 @@
+merged S1: first aggregation txid ['c842774a594e4097eedde8dca529a4f0f32ff26871f2a968767475fbaf5d79c9']
+merged S1: second aggregation after restore: REFUSED: sign_multisig: Failed to sign multisig tx: FCMP++ multisig: this nonce was already used according to the nonce journal (the wallet appears to have been restored from a backup); refusing to sign again. Create a new transf
+merged S1: fingerprint input=67850c9d63d8c619 own_commitment=058b5daef0efa93d sal_proof=fae2f3c8df746839
+merged S1: RESULT no nonce reuse
+merged S2: first aggregation txid ['d093693f84d2e25e076c08c04c284795656c345e694950175da8771e7ae2f8a7']
+merged S2: tx1 broadcast (in pool, not mined)
+merged S2: wallet-side journal removed (simulates restoring the whole wallet directory)
+merged S2: second aggregation after restore: REFUSED: sign_multisig: Failed to sign multisig tx: FCMP++ multisig: an input of this transaction is already pending in the transaction pool; refusing to use a stored nonce (was the wallet restored from a backup?). Create a new t
+merged S2: fingerprint input=67850c9d63d8c619 own_commitment=b26fc09cb09ef581 sal_proof=f378edc0ce1f88d9
+merged S2: RESULT no nonce reuse
+merged S3: first aggregation txid ['b547db994b6f230e1615b5b304acc8fc2875d24ab2dee19f2fe41b8b9961fd03']
+merged S3: tx1 broadcast (in pool, not mined)
+merged S3: wallet-side journal removed (simulates restoring the whole wallet directory)
+merged S3: per-user journal removed as well (worst case: both journals lost)
+merged S3: second aggregation after restore: REFUSED: sign_multisig: Failed to sign multisig tx: FCMP++ multisig tx spends an already spent output
+merged S3: fingerprint input=5031e8d29eab8d2a own_commitment=cf39263a727eb7a2 sal_proof=ec1f3c8c22bfa63a
+merged S3: fingerprint input=85927edd26adf4b5 own_commitment=fe1b9f0186dfa717 sal_proof=1c6501ed6115762f
+merged S3: RESULT no nonce reuse
+RB_RC=0

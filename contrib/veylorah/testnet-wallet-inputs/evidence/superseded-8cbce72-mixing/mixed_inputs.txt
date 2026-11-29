@@ -1,0 +1,50 @@
+# mixed-input regression, 2026-11-25 08:05:01 UTC
+# before: /build/breaker/bin-before
+# after:  /build/breaker/bin-after
+wallets: A (v17 transfer test), D (v18 transfer_split test), E (v18 sweep_all test), B (recipient), C (filler miner)
+v16 height 104: A ring self-send 10 VEY: tx e75510d148f55db636159822a0ca72cdf353c73de572f395e69f4e7db49f5edb rct_type 6, 2 inputs, ring size 16
+v16 height 104: D ring self-send 10 VEY: tx 7501e39b079dfd7eac8ce190e550d27228b2602038755b99966b42ad71c36093 rct_type 6, 2 inputs, ring size 16
+height 120: hard fork v17
+v17 height 146: A -> B 1 VEY: tx f384d43f952ebc7f436f0cf1e9650bd766d96c0ca482d5f75750464c8c0058bf rct_type 7, 2 inputs, 2 outputs (Carrot change to A)
+v17 height 146: D -> B 1 VEY: tx 0f4d21d09a2eb9c1c650610568775d0e76418b6668630a9b4651b6f570c0b552 rct_type 7, 2 inputs, 2 outputs (Carrot change to D)
+
+== transfer from A at height 205 (hard fork v17)
+unlocked 931.305256, balance 931.305256; groups: pre-carrot 33 outputs 643.896446, carrot 11 outputs 287.408810
+amount 903.366000 (97% of unlocked); largest single group 643.896446 -> needs inputs from both groups: True
+UNFIXED wallet-rpc (privacy-merge): REFUSED: No single allowed subset of candidates had enough money to fund payment proposals and fees for inputs
+FIXED wallet-rpc (wallet-inputs): accepted in 1 transaction(s) (27.8 s build+prove): 8f1c3137014052f85b429b0699c56cec0093e53e8f33a43f7b7c13836798246f
+  tx 8f1c3137014052f85b429b0699c56cec0093e53e8f33a43f7b7c13836798246f: version 2, rct_type 7, 32 inputs, 2 outputs
+  A: outputs spent by the transaction: pre-carrot 22 (623.527946), carrot 10 (281.408681)
+    pre-Carrot heights [1, 1, 1, 1, 2, 3, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 104]; Carrot heights [120, 121, 122, 123, 124, 125, 126, 127, 128, 129]
+  tx 8f1c3137014052f85b429b0699c56cec0093e53e8f33a43f7b7c13836798246f in block 205 (in_pool=False)
+  B received 903.366000 in 8f1c3137014052f8
+
+height 222: hard fork v18
+
+== transfer_split from D at height 222 (hard fork v18)
+unlocked 843.318953, balance 843.318953; groups: pre-carrot 18 outputs 506.622993, carrot 11 outputs 336.695960
+amount 818.019300 (97% of unlocked); largest single group 506.622993 -> needs inputs from both groups: True
+UNFIXED wallet-rpc (privacy-merge): REFUSED: No single allowed subset of candidates had enough money to fund payment proposals and fees for inputs
+FIXED wallet-rpc (wallet-inputs): accepted in 1 transaction(s) (19.0 s build+prove): e909984850e78b271770ffef2c921995b08becfe53e131ae8e8203861338fd3f
+  tx e909984850e78b271770ffef2c921995b08becfe53e131ae8e8203861338fd3f: version 2, rct_type 7, 28 inputs, 2 outputs
+
+== sweep_all from E at height 222 (hard fork v18)
+unlocked 422.150731, balance 422.150731; groups: pre-carrot 10 outputs 281.451087, carrot 5 outputs 140.699644
+amount 409.486200 (97% of unlocked); largest single group 281.451087 -> needs inputs from both groups: True
+UNFIXED wallet-rpc (privacy-merge): accepted in 1 transaction(s) (9.3 s build+prove): 61ab3e270646c6fb04e19e832713979c5c77430215dbc7b71c59a8eb386f4b13
+  tx 61ab3e270646c6fb04e19e832713979c5c77430215dbc7b71c59a8eb386f4b13: version 2, rct_type 7, 15 inputs, 2 outputs
+  D: outputs spent by the transaction: pre-carrot 17 (496.622993), carrot 11 (336.695960)
+    pre-Carrot heights [24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 104]; Carrot heights [130, 131, 132, 133, 134, 135, 136, 137, 138, 139, 146]
+  tx e909984850e78b271770ffef2c921995b08becfe53e131ae8e8203861338fd3f in block 222 (in_pool=False)
+  B received 818.019300 in e909984850e78b27
+  E: outputs spent by the transaction: pre-carrot 10 (281.451087), carrot 5 (140.699644)
+    pre-Carrot heights [41, 42, 43, 44, 45, 46, 47, 48, 49, 50]; Carrot heights [140, 141, 142, 143, 144]
+  tx 61ab3e270646c6fb04e19e832713979c5c77430215dbc7b71c59a8eb386f4b13 in block 222 (in_pool=False)
+  B received 422.150614 in 61ab3e270646c6fb
+  (sweep_all already combines all inputs in the unfixed wallet: make_carrot_transaction_proposals_wallet2_sweep_all does not partition)
+
+# summary
+v17 transfer A         unfixed: refused  fixed: accepted (1 tx)
+v18 transfer_split D   unfixed: refused  fixed: accepted (1 tx)
+v18 sweep_all E        unfixed: accepted fixed: n/a (unfixed already sent)
+RESULT: PASS

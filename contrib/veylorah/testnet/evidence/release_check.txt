@@ -1,0 +1,4 @@
+Genesis: a1046e796bf5dc06dbc64ec4b22f93808bceca1666a6df30ad033b367ae7ad9f
+Genesis allocation: 0 atomic units, 0 outputs
+PASS: PRODUCTION identity and funding verification
+rc=0

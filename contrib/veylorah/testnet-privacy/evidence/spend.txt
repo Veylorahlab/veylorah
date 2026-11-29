@@ -1,0 +1,39 @@
+A: balance=10447027199059316 unlocked=8787429939679258 -> sweep_all to B: 3 txs, amounts=[3146506369356255, 3601881673095715, 2039039912281688] fees=[772428800, 772428800, 440088000] (294.0s)
+   tx d226a63c68e43809741e89a9125f8b7dec9acc5370c0ee1c6b733106c31e88ba version=2 rct_type=7 inputs=128 outputs=2 in_pool=True
+   tx 269551986cb9f4c6b939f8f932adc558aa7933e1c4ee63ba0df183d088500e5a version=2 rct_type=7 inputs=128 outputs=2 in_pool=True
+   tx 8978c510574b219358cf8b58710eca912a3df137583878cddbd44ac7e731080a version=2 rct_type=7 inputs=71 outputs=2 in_pool=True
+B: balance=8954422525933658 unlocked=166994571200000 -> sweep_all to C: 1 txs, amounts=[166994519055600] fees=[52144400] (5.0s)
+   tx 8231f77a1731daefa0253dc98c3ad2d089f7b2b2904a52f07d0c740a0f179645 version=2 rct_type=7 inputs=4 outputs=2 in_pool=True
+C: balance=304989089055600 unlocked=137994570000000 -> sweep_all to A: 1 txs, amounts=[137994517855600] fees=[52144400] (4.9s)
+   tx a98b3fb4b04ab085e23e92b13c016a0e9495458a24872f52e1d92995da5d19d8 version=2 rct_type=7 inputs=4 outputs=2 in_pool=True
+fund0: balance=1488717543431332 unlocked=1251397851266499 -> sweep_all to A: 3 txs, amounts=[514954117005331, 515079853881919, 221361987728049] fees=[772428800, 772428800, 347793600] (356.8s)
+   tx bcf103e4425be7664a730586a89388c3c99a87bd7e071c94d1720bf6d5859f21 version=2 rct_type=7 inputs=128 outputs=2 in_pool=True
+   tx 7d9be6421f54a9cf10984331486a2729a3d8e9151d3da8e97e65497856f032ad version=2 rct_type=7 inputs=128 outputs=2 in_pool=True
+   tx 3e9b9bebee63e53af518e3530a20dc68a5c46ce4806f54b766218bf9e16dffd2 version=2 rct_type=7 inputs=55 outputs=2 in_pool=True
+fund1: balance=431758214645746 unlocked=363300872281463 -> sweep_all to A: 3 txs, amounts=[148543340563169, 148579610677676, 66176016254218] fees=[772428800, 772428800, 359928800] (364.4s)
+   tx a1b20a218c525153050f0b51dd86dceb2c19c7dddfc53e56a96a5c828b971bbe version=2 rct_type=7 inputs=128 outputs=2 in_pool=True
+   tx b3bbc317ac4992a116530cddf150a4d0720e1c065cc731506e446b42ca62b49b version=2 rct_type=7 inputs=128 outputs=2 in_pool=True
+   tx e0c12b25f76e06c39fe6ef96e182b38e2277c8f712ff73ff61c812d3973ca050 version=2 rct_type=7 inputs=57 outputs=2 in_pool=True
+fund2: balance=313062796579938 unlocked=263690719820925 -> sweep_all to B: 3 txs, amounts=[107130633720643, 107156792067070, 49401377111612] fees=[772428800, 772428800, 372064000] (486.9s)
+   tx 3f236139e359617a74630577ff15f5d403d5bea828ae110dc443293aa5bce64e version=2 rct_type=7 inputs=128 outputs=2 in_pool=True
+   tx 0122db8406ef809e0ed069470b1bcfcf1395d686efd7d69fb5d0a4e742e94c77 version=2 rct_type=7 inputs=128 outputs=2 in_pool=True
+   tx bd03962f8fd6bea7ef3492d3580647c9623564a679d263487fe3529bc97cd60c version=2 rct_type=7 inputs=59 outputs=2 in_pool=True
+fund3: balance=380857406449792 unlocked=321113272563682 -> sweep_all to C: 3 txs, amounts=[129636737122213, 129668390798807, 61806215585862] fees=[772428800, 772428800, 384199200] (404.8s)
+   tx db4848ef1e0e952eb42c249b6d8fdbd120a2a5c58a2f08115d3de31895adbb7a version=2 rct_type=7 inputs=128 outputs=2 in_pool=True
+   tx 7a80d0e4f550976ff35df42828d569664bed8e373bac6c716ece4bd05b9d8061 version=2 rct_type=7 inputs=128 outputs=2 in_pool=True
+   tx 3ae0c085e32059f0e79380f5a6d337e078dd2604a05b5f728b2583946fa527e6 version=2 rct_type=7 inputs=61 outputs=2 in_pool=True
+A: 3/3 sweep txs confirmed in blocks
+B: 1/1 sweep txs confirmed in blocks
+C: 1/1 sweep txs confirmed in blocks
+fund0: 3/3 sweep txs confirmed in blocks
+fund1: 3/3 sweep txs confirmed in blocks
+fund2: 3/3 sweep txs confirmed in blocks
+fund3: 3/3 sweep txs confirmed in blocks
+tx pool size after confirmation blocks: 0
+A: pre-fork outputs=310 now spent=310 unspent=0
+B: pre-fork outputs=7 now spent=7 unspent=0
+C: pre-fork outputs=7 now spent=7 unspent=0
+fund0: pre-fork outputs=274 now spent=274 unspent=0
+fund1: pre-fork outputs=274 now spent=274 unspent=0
+fund2: pre-fork outputs=274 now spent=274 unspent=0
+fund3: pre-fork outputs=274 now spent=274 unspent=0

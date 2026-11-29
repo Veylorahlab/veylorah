@@ -1,0 +1,13 @@
+3-of-5 F created at height 2334 (after v18): MEufzTajipPBSEQb
+PASS 3-of-5 post-fork wallet, proposer F1, co-signers F2,F3, submitted by co-signer F2 :: tx 1d6e0616023bd2534a749baabeb5990ddc3682051b17bbdca9c5e5218b578830 height 2349 rct_type 7 inputs 2
+PASS 3-of-5 post-fork wallet, proposer F3, co-signers F5,F1, submitted by co-signer F1 :: tx 7449089db2a7008772d77596c9eeb9d464963973da553b3fd81d75332b1854d4 height 2360 rct_type 7 inputs 1
+PASS 3-of-5 post-fork wallet, proposer F5, co-signers F4,F2, submitted by co-signer F4 :: tx 0ddb0391897ef5e0564ee52d6ec3577babd7a2b85b2eef04fd7bb97aa7791980 height 2371 rct_type 7 inputs 1
+PASS 3-of-5 post-fork wallet, proposer F2, co-signers F4,F5, submitted by co-signer F5 :: tx 7f9e8ef30fc5d18ca15e2f176c7e57bf6893d40bde5f3aa448e3fe46bb16a7db height 2382 rct_type 7 inputs 2
+PASS 3-of-5 all five signers agree on balance :: {'F1': 7035918600000, 'F2': 7035918600000, 'F3': 7035918600000, 'F4': 7035918600000, 'F5': 7035918600000}
+PASS 2-of-3 pre-fork wallet, proposer A, co-signer C submits :: tx 54ec535ad91de9d4d76a9cddcbdb18dbc9e83b37537eef84c0efaf936687bb42 height 2405 rct_type 7 inputs 1
+cli A sign_multisig rc=0: Loaded 1 transactions, for 2.629181666667, fee 0.037485000000, sending 0.333333333333 to MFNkErGG9PaDtFBgjb4N12isUozi1yMG8SH2Qq3Qig8HMAuoNQuR9jV2Ew9CPoABsDQzqEu76xVQ8P59sJQPwoj8SHemEmU, 2.258363333334 change to MHNwUvRyp8nRE5vLkoWecxdPvinnfF5ef1V9UCUyxrAwfXyVsiWL7z9C8n9n8rKG7s2R6i9MFqodpRq7G7iVStq3U
+cli B sign_multisig rc=0: Loaded 1 transactions, for 2.629181666667, fee 0.037485000000, sending 0.333333333333 to MFNkErGG9PaDtFBgjb4N12isUozi1yMG8SH2Qq3Qig8HMAuoNQuR9jV2Ew9CPoABsDQzqEu76xVQ8P59sJQPwoj8SHemEmU, 2.258363333334 change to MHNwUvRyp8nRE5vLkoWecxdPvinnfF5ef1V9UCUyxrAwfXyVsiWL7z9C8n9n8rKG7s2R6i9MFqodpRq7G7iVStq3U
+cli A submit_multisig: Transaction successfully submitted, transaction <c69c499e7485db295dabf9a75b16053f6d926d2aa7644d130b5d99a6f7b599d4>
+PASS wallet-cli sign_multisig x2 + submit_multisig (FCMP++ set, 2-of-3 pre-fork wallet) :: tx c69c499e7485db295dabf9a75b16053f6d926d2aa7644d130b5d99a6f7b599d4 height 2417 rct_type 7 inputs 1
+EXTRA SUMMARY: 7 passed, 0 failed: []
+EXTRA_RC=0

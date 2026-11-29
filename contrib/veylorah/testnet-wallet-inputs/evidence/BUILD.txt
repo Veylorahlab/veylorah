@@ -1,0 +1,8 @@
+TWO PAYMENTS run (owner decision 25 Nov 2026), commit 55a4fca (code: da81b51), build dir build/final:
+cmake -DARCH=x86-64 -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTS=ON -DBUILD_SHARED_LIBS=OFF -DUSE_LTO=false   (RUSTFLAGS unset)
+Release testnet heights (no QA override): miner privacy 2000, v17 2100, v18 2120.
+Run: python3 -I mixed_inputs_test.py build/final/bin WORKDIR   (offline testnet, 127.0.0.1:49480/49481/49490)
+Result: evidence/mixed_inputs.txt (RESULT: PASS, 0 failed checks); wallet-cli transcripts cli-transfer-v17-A.txt, cli-transfer-v18-G.txt.
+Pool v3 (binary e86d6bac..., unchanged) against a mock wallet that pays one batch in two transactions:
+  pool/run_pool_multi.py build/final/bin WORKDIR -> evidence/pool-multi-tx.txt (RESULT: PASS).
+superseded-8cbce72-mixing/: the earlier run of the mixing policy (one tx spending both groups), kept as history.

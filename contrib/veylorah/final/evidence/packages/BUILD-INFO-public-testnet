@@ -1,0 +1,43 @@
+source-commit: cba75ddf5371b26b5c634549c65f62aa1bfcf906
+arch: x86-64 (CMake ARCH; C/C++ -march=x86-64 )
+extra-isa-flags:     299 -maes       1 -mavx2       1 -mssse3  (-mavx2/-mssse3 only on RandomX argon2 files selected at runtime; AES selected at runtime)
+rust: rustc 1.97.0 (2d8144b78 2026-07-07); RUSTFLAGS empty, no cargo config: target-cpu = rustc default (x86-64)
+public-testnet: VEYLORAH_PUBLIC_FCMP_TESTNET=ON (H=60, v17=120, v18=140)
+avx512-scan (this package): veylorah-wallet-cli 0
+avx512-scan (this package): veylorah-wallet-rpc 0
+avx512-scan (this package): veylorah_release_check 0
+avx512-scan (this package): veylorahd 0
+avx512-scan (this package): libboost_chrono.so.1.83.0 0
+avx512-scan (this package): libboost_filesystem.so.1.83.0 0
+avx512-scan (this package): libboost_program_options.so.1.83.0 0
+avx512-scan (this package): libboost_serialization.so.1.83.0 0
+avx512-scan (this package): libboost_thread.so.1.83.0 0
+avx512-scan (this package): libbsd.so.0 0
+avx512-scan (this package): libcap.so.2 0
+avx512-scan (this package): libcom_err.so.2 0
+avx512-scan (this package): libcrypto.so.3 74737
+avx512-scan (this package): libevent-2.1.so.7 0
+avx512-scan (this package): libgcc_s.so.1 0
+avx512-scan (this package): libgssapi_krb5.so.2 0
+avx512-scan (this package): libhidapi-libusb.so.0 0
+avx512-scan (this package): libk5crypto.so.3 0
+avx512-scan (this package): libkeyutils.so.1 0
+avx512-scan (this package): libkrb5.so.3 0
+avx512-scan (this package): libkrb5support.so.0 0
+avx512-scan (this package): libmd.so.0 0
+avx512-scan (this package): libnorm.so.1 0
+avx512-scan (this package): libpgm-5.3.so.0 0
+avx512-scan (this package): libreadline.so.8 0
+avx512-scan (this package): libsodium.so.23 631
+avx512-scan (this package): libssl.so.3 0
+avx512-scan (this package): libstdc++.so.6 0
+avx512-scan (this package): libtinfo.so.6 0
+avx512-scan (this package): libudev.so.1 0
+avx512-scan (this package): libunbound.so.8 0
+avx512-scan (this package): libusb-1.0.so.0 0
+avx512-scan (this package): libzmq.so.5 0
+portability (evidence of the earlier fe61c4e build; same configuration): build: CMake ARCH=x86-64 (C/C++ -march=x86-64, -maes with runtime AES selection; -mavx2/-mssse3 only on RandomX argon2 files chosen at run time); Rust default target-cpu x86-64, no RUSTFLAGS
+portability (evidence of the earlier fe61c4e build; same configuration): qemu-x86_64 -cpu qemu64, Nehalem, Westmere, EPYC-Rome: every shipped binary --version OK; veylorahd --testnet --offline start answers get_info (genesis 23b3d324...); wallet-cli offline wallet generation OK (qemu64, Nehalem); release_check crypto checks OK (qemu64, Nehalem)
+portability (evidence of the earlier fe61c4e build; same configuration): AVX-512 scan: 0 AVX-512 instructions in all Veylorah-built binaries; only libcrypto.so.3 and libsodium.so.23 (stock Ubuntu) contain CPUID-dispatched AVX-512 paths, unused on CPUs without AVX-512
+portability (evidence of the earlier fe61c4e build; same configuration): superseded native build: 919 AVX-512 instructions in veylorahd -> SIGILL on AMD EPYC-Rome
+portability (evidence of the earlier fe61c4e build; same configuration): details: contrib/veylorah/testnet-portable/evidence/portability_qemu.txt, portability_scan.txt

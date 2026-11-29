@@ -1,0 +1,2 @@
+heights 16..129: funding outputs (amount, key, view tag), deterministic tx pubkey, unlock_time, version identical between LIVE-built and NEW-built coinbases: 114 identical, 0 different
+(output 0 is the miner output; the two chains were mined to different miner wallets, so it differs by design)

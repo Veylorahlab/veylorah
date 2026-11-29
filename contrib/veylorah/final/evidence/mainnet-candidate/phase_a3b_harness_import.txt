@@ -1,0 +1,21 @@
+== candidate: Veylorah 'Mainnet Candidate' (v0.19.0.0-beta.3.1-d4925e183)
+== reference RPC 127.0.0.1:51081; nettype testnet; data dir /build/forge/t6/mc-run/cand-import4
+== importing /build/forge/t6/mc-run/chain2100.raw (verification on)
+   18:27:54 candidate 2100 / reference 2100
+== replay_compare [0,2100)
+range [0,2100) = 2100 blocks; terminal block 2099 65fd9ad6239b57f577a79980a152699d4cedc02413efe372e023283aa041eb15
+coinbase_tx_sum emission 73704430043033666 fee 20954400000 (both nodes)
+IDENTICAL
+== issuance model on the candidate
+range [0,2100) terminal block 2099 65fd9ad6239b57f577a79980a152699d4cedc02413efe372e023283aa041eb15 (testnet)
+model: emission 73704430043033666 fees 20954400000 (v2-v3 clamped blocks 2, above-zone blocks 0); per-block header.reward mismatches 0
+daemon get_coinbase_tx_sum(0,2100): emission 73704430043033666 fees 20954400000
+ISSUANCE MODEL MATCHES FROM GENESIS
+== issuance model on the reference
+range [0,2100) terminal block 2099 65fd9ad6239b57f577a79980a152699d4cedc02413efe372e023283aa041eb15 (testnet)
+model: emission 73704430043033666 fees 20954400000 (v2-v3 clamped blocks 2, above-zone blocks 0); per-block header.reward mismatches 0
+daemon get_coinbase_tx_sum(0,2100): emission 73704430043033666 fees 20954400000
+ISSUANCE MODEL MATCHES FROM GENESIS
+IDENTICAL [0,2100)
+ISSUANCE MODEL MATCHES
+RESULT: PASS

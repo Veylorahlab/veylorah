@@ -1,0 +1,15 @@
+test msig::tests::identical_retry_is_deterministic ... ok
+test msig::tests::nonce_reuse_with_other_set_changes_share ... ok
+test msig::tests::preprocess_size_constant ... ok
+test msig::tests::reject_bad_key_conversion_inputs ... ok
+test msig::tests::reject_bad_share_and_blame_signer ... ok
+test msig::tests::reject_replayed_nonce_for_other_transaction ... ok
+test msig::tests::reject_signing_set_errors ... ok
+test msig::tests::reject_tampered_proposal ... ok
+test msig::tests::reject_wrong_key_image_offset ... ok
+test msig::tests::reject_wrong_key_image_share_and_blame_signer ... ok
+test msig::tests::sign_2_of_2_all_orders ... ok
+test msig::tests::sign_2_of_3_every_subset_and_finaliser ... ok
+test msig::tests::keys_conversion_matches_group_key ... ok
+test msig::tests::sign_3_of_5_every_subset_and_finaliser ... ok
+test result: ok. 14 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.89s

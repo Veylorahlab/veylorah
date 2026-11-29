@@ -1,0 +1,24 @@
+build dir build/mainnet-candidate, commit 62662d3 (no compiled source changed after it)
+ARCH:UNINITIALIZED=x86-64
+BUILD_TESTS:BOOL=ON
+CCACHE:FILEPATH=/usr/bin/ccache
+CMAKE_BUILD_TYPE:STRING=Release
+compile_commands -march:     420 march=x86-64 
+RUSTFLAGS='' (unset: Rust default x86-64 target CPU)
+veylorahd: AVX-512 instructions 0; sha256 baab3aa53cd9b466
+veylorah-wallet-rpc: AVX-512 instructions 0; sha256 b21a835ed7f56a6f
+veylorah-wallet-cli: AVX-512 instructions 0; sha256 c2c9215e07f25caf
+veylorah_release_check: AVX-512 instructions 0; sha256 5c86c46f51fa2cd1
+veylorah_coinbase_tool: AVX-512 instructions 0; sha256 7c2e6f2574a8772f
+veylorah-blockchain-import: AVX-512 instructions 0; sha256 2d087120ceb1a512
+veylorah-blockchain-export: AVX-512 instructions 0; sha256 edae55f3f789e710
+unit_tests_fcmp: AVX-512 instructions 0; sha256 354fe70f0afe1f0f
+TARGET_OK daemon Wed Nov 25 08:17:30 UTC 2026
+TARGET_OK wallet_rpc_server Wed Nov 25 12:26:50 UTC 2026
+TARGET_OK unit_tests_fcmp Wed Nov 25 12:30:18 UTC 2026
+TARGET_OK veylorah_release_check Wed Nov 25 12:30:27 UTC 2026
+TARGET_OK veylorah_coinbase_tool Wed Nov 25 12:30:39 UTC 2026
+TARGET_OK blockchain_import Wed Nov 25 12:31:31 UTC 2026
+TARGET_OK blockchain_export Wed Nov 25 12:31:52 UTC 2026
+TARGET_OK simplewallet Wed Nov 25 12:33:00 UTC 2026
+BUILD_DONE Wed Nov 25 12:33:00 UTC 2026

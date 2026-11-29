@@ -1,0 +1,19 @@
+final S1: first aggregation txid ['3c12b3f2228e270292a443a501964df4b87075c4fc12d98f6757bb01470946d2']
+final S1: second aggregation after restore: REFUSED: sign_multisig: Failed to sign multisig tx: FCMP++ multisig: this nonce was already used according to the nonce journal (the wallet appears to have been restored from a backup); refusing to sign again. Create a new transf
+final S1: fingerprint input=f499be954f8976fa own_commitment=6007428ce9718e76 sal_proof=1efa39daeff411f0
+final S1: fingerprint input=4220acf9519155b6 own_commitment=5e320667ab7d9f4d sal_proof=4c13bc240e01b2fb
+final S1: RESULT no nonce reuse
+final S2: first aggregation txid ['5535b364f00e2cc013bfc0f088f597339f91360fc0a44a3a366f7df174567d5b']
+final S2: tx1 broadcast (in pool, not mined)
+final S2: wallet-side journal removed (simulates restoring the whole wallet directory)
+final S2: second aggregation after restore: REFUSED: sign_multisig: Failed to sign multisig tx: FCMP++ multisig: an input of this transaction is already pending in the transaction pool; refusing to use a stored nonce (was the wallet restored from a backup?). Create a new t
+final S2: fingerprint input=4220acf9519155b6 own_commitment=43c6b05bd995022e sal_proof=66097c5db4264441
+final S2: RESULT no nonce reuse
+final S3: first aggregation txid ['a6fe464e40a1d7e10df5e9d2f92564d8a6ffffbedede03ecdbef30560c3d3bc7']
+final S3: tx1 broadcast (in pool, not mined)
+final S3: wallet-side journal removed (simulates restoring the whole wallet directory)
+final S3: per-user journal removed as well (worst case: both journals lost)
+final S3: second aggregation after restore: REFUSED: sign_multisig: Failed to sign multisig tx: FCMP++ multisig: an input of this transaction is already pending in the transaction pool; refusing to use a stored nonce (was the wallet restored from a backup?). Create a new t
+final S3: fingerprint input=f499be954f8976fa own_commitment=8532b9f5f41b2a9e sal_proof=21c6cb7000f95aab
+final S3: fingerprint input=dc143e10fd1b1d83 own_commitment=8b394ff7890693a9 sal_proof=aafead25501a3d4a
+final S3: RESULT no nonce reuse

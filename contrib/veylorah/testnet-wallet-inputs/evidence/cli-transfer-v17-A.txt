@@ -1,0 +1,25 @@
+This is the Veylorah command-line wallet. Offline mode supports local wallet creation.
+Sending payments and synchronizing require a Veylorah daemon.
+WARNING: Generate fresh wallet keys for Veylorah. Reusing keys from other blockchains can harm your privacy.
+
+Veylorah 'Mainnet Candidate' (v0.19.0.0-beta.3.1-6d8283586)
+Logging to /build/forge/mixed2/wallets/cli.log
+Opened wallet: MGrmCph58Aza5HYG7KTzoagZUjVY6C5e8QFnhVepBLapSRBZ4RHwsGHMxhoHgTAkTgGz9bF7jrKHMN7UqSjgKda9DEimWNG
+**********************************************************************
+Use the "help" command to see a simplified list of available commands.
+Use "help all" to see the list of all available commands.
+Use "help <command>" to see a command's documentation.
+**********************************************************************
+
+Transaction 1/2:
+Sends 462.412845530143, fee 0.147338100000, spends only pre-v17 outputs
+Spending from address index 0
+
+Transaction 2/2:
+Sends 305.333854469857, fee 0.037485000000, spends only Carrot outputs
+Spending from address index 0
+Sending 767.746700000000.  This payment is sent as 2 transactions to the same destination(s), because pre-v17 and Carrot outputs are never spent in the same transaction. Together they send 767.746700000000, for a total fee of 0.184823100000
+Is this okay? [y/N]: Transaction successfully submitted, transaction <9ef4b33ce73dafadac7369eba24bf7a6da56d2274318c4914dd3bc493ee4ff15>
+You can check its status by using the `show_transfers` command.
+Transaction successfully submitted, transaction <2bf56b98b8b68ee9d9e84e22ab0c7c8922ca0129e3259d9388b619ed63def94f>
+You can check its status by using the `show_transfers` command.

@@ -1,0 +1,9 @@
+node3 replay 1..99 from node1:
+replayed 99 blocks (1..99)
+block hashes 0..99 identical on both nodes: True (mismatches 0)
+get_coinbase_tx_sum(0,100) src emission=3482927252153307 fee=0 | dst emission=3482927252153307 fee=0 | equal=True
+node3 own branch from 100 to 180 (crosses v17=120 and v18=140), top 205cba62c34c86fb ; node1 height 260 top 6ef86ee7c8183d00
+node1 log lines mentioning reorganize: 0
+node3 log lines mentioning reorganize: 2
+node3 log: 2026-11-24 02:25:04.593	[P2P8]	INFO	global	src/cryptonote_core/blockchain.cpp:2353	###### REORGANIZE on height: 100 of 179 with cum_difficulty 180
+2026-11-24 02:25:11.863	[P2P8]	INFO	global	src/cryptonote_core/blockchain.cpp:1358	REORGANIZE SUCCESS! on height: 100, new blockchain size: 181

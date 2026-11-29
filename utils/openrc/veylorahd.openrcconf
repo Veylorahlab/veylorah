@@ -1,0 +1,7 @@
+VEYLORAHD_USER="veylorah"
+VEYLORAHD_GROUP="veylorah"
+
+VEYLORAHD_DATA_DIR="/var/lib/veylorah"
+VEYLORAHD_CONFIG="/etc/veylorahd.conf"
+
+VEYLORAHD_OPTS="--data-dir ${VEYLORAHD_DATA_DIR}"

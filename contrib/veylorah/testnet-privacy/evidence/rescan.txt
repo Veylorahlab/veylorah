@@ -1,0 +1,7 @@
+A: pre-fork outputs=310 found after rescan=310 missing=0 (post-fork total outputs=400)
+B: pre-fork outputs=7 found after rescan=7 missing=0 (post-fork total outputs=7)
+C: pre-fork outputs=7 found after rescan=7 missing=0 (post-fork total outputs=7)
+fund0: pre-fork outputs=274 found after rescan=274 missing=0 (post-fork total outputs=364)
+fund1: pre-fork outputs=274 found after rescan=274 missing=0 (post-fork total outputs=364)
+fund2: pre-fork outputs=274 found after rescan=274 missing=0 (post-fork total outputs=364)
+fund3: pre-fork outputs=274 found after rescan=274 missing=0 (post-fork total outputs=364)

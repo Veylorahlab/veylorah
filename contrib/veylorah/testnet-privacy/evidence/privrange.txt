@@ -1,0 +1,8 @@
+A: coinbase miner outputs from heights 16-99 (funded, before H (public miner key)): 86 found, 86 spent
+A: coinbase miner outputs from heights 100-299 ([H, v17) miner-privacy layout): 201 found, 201 spent
+A: coinbase miner outputs from heights 300-346 (v17+ Carrot (unlocked before sweep)): 47 found, 21 spent
+A: [H,290) outputs in pre-fork snapshot 193, found again after post-fork hard rescan 193
+fund0: funding outputs from heights 100-299: 200 found, 200 spent
+fund1: funding outputs from heights 100-299: 200 found, 200 spent
+fund2: funding outputs from heights 100-299: 200 found, 200 spent
+fund3: funding outputs from heights 100-299: 200 found, 200 spent

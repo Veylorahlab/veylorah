@@ -1,0 +1,35 @@
+#!/sbin/openrc-run
+
+name="Veylorah Daemon"
+description="Veylorah cryptocurrency node"
+
+command="/usr/bin/veylorahd"
+
+command_args="--non-interactive ${VEYLORAHD_OPTS}"
+if [ -n "${VEYLORAHD_CONFIG}" ] && [ -f "${VEYLORAHD_CONFIG}" ]; then
+    command_args="${command_args} --config-file ${VEYLORAHD_CONFIG}"
+fi
+
+command_user="${VEYLORAHD_USER}:${VEYLORAHD_GROUP}"
+
+supervisor="supervise-daemon"
+
+respawn_delay=10
+respawn_max=0
+
+depend() {
+    need net
+    use dns
+}
+
+start_pre() {
+    checkpath \
+        --directory \
+        --owner "${VEYLORAHD_USER}:${VEYLORAHD_GROUP}" \
+        --mode 0750 \
+        "${VEYLORAHD_DATA_DIR}"
+
+    if [ -n "${VEYLORAHD_CONFIG}" ] && [ ! -f "${VEYLORAHD_CONFIG}" ]; then
+        ewarn "Config file not found: ${VEYLORAHD_CONFIG}"
+    fi
+}

@@ -1,0 +1,142 @@
+From c2863becab6b474d993617360c9dbf0dcbf4ac31 Mon Sep 17 00:00:00 2001
+From: Veylorah Engineering <engineering@veylorah.invalid>
+Date: Wed, 25 Nov 2026 07:51:31 +0000
+Subject: [PATCH] RandomX x86 JIT: apply the RandomX v2 prefetch tweak in light
+ mode
+
+generateProgramLight() always emitted the v1 sshash_init block (swap ma/mx,
+then xor into mx). RandomX v2 xors the read-register mix into ma before the
+swap (reference: tevador/RandomX v2.0.1, program_read_dataset_sshash_init_v2.inc).
+Fast mode already used program_read_dataset_v2, so only light (cache-only)
+mode produced wrong rx/2 hashes. Add the v2 light init block and select it
+with Tweak_V2_PREFETCH, as the ARM64 and RISC-V JITs already do.
+
+---
+ .../asm/program_read_dataset_sshash_init_v2.inc | 17 +++++++++++++++++
+ src/crypto/randomx/jit_compiler_x86.cpp         | 11 +++++++++--
+ src/crypto/randomx/jit_compiler_x86_static.S    |  4 ++++
+ src/crypto/randomx/jit_compiler_x86_static.asm  |  5 +++++
+ src/crypto/randomx/jit_compiler_x86_static.hpp  |  1 +
+ 5 files changed, 36 insertions(+), 2 deletions(-)
+ create mode 100644 src/crypto/randomx/asm/program_read_dataset_sshash_init_v2.inc
+
+diff --git a/src/crypto/randomx/asm/program_read_dataset_sshash_init_v2.inc b/src/crypto/randomx/asm/program_read_dataset_sshash_init_v2.inc
+new file mode 100644
+index 0000000..3c9fe7c
+--- /dev/null
++++ b/src/crypto/randomx/asm/program_read_dataset_sshash_init_v2.inc
+@@ -0,0 +1,17 @@
++	sub rsp, 200
++	mov qword ptr [rsp+64], rbx
++	mov qword ptr [rsp+56], r8
++	mov qword ptr [rsp+48], r9
++	mov qword ptr [rsp+40], r10
++	mov qword ptr [rsp+32], r11
++	mov qword ptr [rsp+24], r12
++	mov qword ptr [rsp+16], r13
++	mov qword ptr [rsp+8], r14
++	mov qword ptr [rsp+0], r15
++	mov ebx, ebp                       ;# ebx = ma
++	shr ebx, 6
++	and ebx, RANDOMX_DATASET_BASE_MASK / 64 ;# ebx = Dataset block number
++	xor rbp, rax                       ;# modify "ma" (RandomX v2 prefetch tweak)
++	ror rbp, 32                        ;# swap "ma" and "mx"
++	;# add ebx, datasetOffset / 64
++	;# call 32768
+\ No newline at end of file
+diff --git a/src/crypto/randomx/jit_compiler_x86.cpp b/src/crypto/randomx/jit_compiler_x86.cpp
+index 45cd4fa..776b663 100644
+--- a/src/crypto/randomx/jit_compiler_x86.cpp
++++ b/src/crypto/randomx/jit_compiler_x86.cpp
+@@ -119,6 +119,7 @@ namespace randomx {
+ 	#define codeReadDataset ADDR(randomx_program_read_dataset)
+ 	#define codeReadDatasetV2 ADDR(randomx_program_read_dataset_v2)
+ 	#define codeReadDatasetLightSshInit ADDR(randomx_program_read_dataset_sshash_init)
++	#define codeReadDatasetLightSshInitV2 ADDR(randomx_program_read_dataset_sshash_init_v2)
+ 	#define codeReadDatasetLightSshFin ADDR(randomx_program_read_dataset_sshash_fin)
+ 	#define codeDatasetInit ADDR(randomx_dataset_init)
+ 	#define codeDatasetInitAVX2Prologue ADDR(randomx_dataset_init_avx2_prologue)
+@@ -142,7 +143,8 @@ namespace randomx {
+ 	#define loopLoadXOPSize (codeProgramStart - codeLoopLoadXOP)
+ 	#define readDatasetSize (codeReadDatasetV2 - codeReadDataset)
+ 	#define readDatasetV2Size (codeReadDatasetLightSshInit - codeReadDatasetV2)
+-	#define readDatasetLightInitSize (codeReadDatasetLightSshFin - codeReadDatasetLightSshInit)
++	#define readDatasetLightInitSize (codeReadDatasetLightSshInitV2 - codeReadDatasetLightSshInit)
++	#define readDatasetLightInitV2Size (codeReadDatasetLightSshFin - codeReadDatasetLightSshInitV2)
+ 	#define readDatasetLightFinSize (codeLoopStore - codeReadDatasetLightSshFin)
+ 	#define loopStoreSize (codeLoopStoreHardAES - codeLoopStore)
+ 	#define loopStoreHardAESSize (codeLoopStoreSoftAES - codeLoopStoreHardAES)
+@@ -363,7 +365,12 @@ namespace randomx {
+ 
+ 	void JitCompilerX86::generateProgramLight(Program& prog, ProgramConfiguration& pcfg, uint32_t datasetOffset) {
+ 		generateProgramPrologue(prog, pcfg);
+-		emit(codeReadDatasetLightSshInit, readDatasetLightInitSize, code, codePos);
++		if (RandomX_CurrentConfig.Tweak_V2_PREFETCH) {
++			emit(codeReadDatasetLightSshInitV2, readDatasetLightInitV2Size, code, codePos);
++		}
++		else {
++			emit(codeReadDatasetLightSshInit, readDatasetLightInitSize, code, codePos);
++		}
+ 		*(uint32_t*)(code + codePos) = 0xc381;
+ 		codePos += 2;
+ 		emit32(datasetOffset / CacheLineSize, code, codePos);
+diff --git a/src/crypto/randomx/jit_compiler_x86_static.S b/src/crypto/randomx/jit_compiler_x86_static.S
+index 767f467..d453ed0 100644
+--- a/src/crypto/randomx/jit_compiler_x86_static.S
++++ b/src/crypto/randomx/jit_compiler_x86_static.S
+@@ -50,6 +50,7 @@
+ .global DECL(randomx_program_read_dataset)
+ .global DECL(randomx_program_read_dataset_v2)
+ .global DECL(randomx_program_read_dataset_sshash_init)
++.global DECL(randomx_program_read_dataset_sshash_init_v2)
+ .global DECL(randomx_program_read_dataset_sshash_fin)
+ .global DECL(randomx_program_loop_store)
+ .global DECL(randomx_program_loop_store_hard_aes)
+@@ -152,6 +153,9 @@ DECL(randomx_program_read_dataset_v2):
+ DECL(randomx_program_read_dataset_sshash_init):
+ 	#include "asm/program_read_dataset_sshash_init.inc"
+ 
++DECL(randomx_program_read_dataset_sshash_init_v2):
++	#include "asm/program_read_dataset_sshash_init_v2.inc"
++
+ DECL(randomx_program_read_dataset_sshash_fin):
+ 	#include "asm/program_read_dataset_sshash_fin.inc"
+ 
+diff --git a/src/crypto/randomx/jit_compiler_x86_static.asm b/src/crypto/randomx/jit_compiler_x86_static.asm
+index 8797cec..bf4d7d9 100644
+--- a/src/crypto/randomx/jit_compiler_x86_static.asm
++++ b/src/crypto/randomx/jit_compiler_x86_static.asm
+@@ -41,6 +41,7 @@ PUBLIC randomx_program_start
+ PUBLIC randomx_program_read_dataset
+ PUBLIC randomx_program_read_dataset_v2
+ PUBLIC randomx_program_read_dataset_sshash_init
++PUBLIC randomx_program_read_dataset_sshash_init_v2
+ PUBLIC randomx_program_read_dataset_sshash_fin
+ PUBLIC randomx_dataset_init
+ PUBLIC randomx_dataset_init_avx2_prologue
+@@ -150,6 +151,10 @@ randomx_program_read_dataset_sshash_init PROC
+ 	include asm/program_read_dataset_sshash_init.inc
+ randomx_program_read_dataset_sshash_init ENDP
+ 
++randomx_program_read_dataset_sshash_init_v2 PROC
++	include asm/program_read_dataset_sshash_init_v2.inc
++randomx_program_read_dataset_sshash_init_v2 ENDP
++
+ randomx_program_read_dataset_sshash_fin PROC
+ 	include asm/program_read_dataset_sshash_fin.inc
+ randomx_program_read_dataset_sshash_fin ENDP
+diff --git a/src/crypto/randomx/jit_compiler_x86_static.hpp b/src/crypto/randomx/jit_compiler_x86_static.hpp
+index de1b4df..9f99966 100644
+--- a/src/crypto/randomx/jit_compiler_x86_static.hpp
++++ b/src/crypto/randomx/jit_compiler_x86_static.hpp
+@@ -42,6 +42,7 @@ extern "C" {
+ 	void randomx_program_read_dataset();
+ 	void randomx_program_read_dataset_v2();
+ 	void randomx_program_read_dataset_sshash_init();
++	void randomx_program_read_dataset_sshash_init_v2();
+ 	void randomx_program_read_dataset_sshash_fin();
+ 	void randomx_program_loop_store();
+ 	void randomx_program_loop_store_hard_aes();
+-- 
+2.43.0
+

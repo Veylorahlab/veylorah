@@ -1,0 +1,1 @@
+genesis 23b3d324b6e2f23541d3d6af0686acfaff7bb44ac98442d5f8ccd17952746ebc ; hard_fork_info {"credits": 0, "earliest_height": 2, "enabled": false, "state": 0, "status": "OK", "threshold": 0, "top_hash": "", "version": 1, "votes": 0, "voting": 18, "window": 1}

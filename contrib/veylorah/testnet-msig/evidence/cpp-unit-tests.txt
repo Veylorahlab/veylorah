@@ -1,0 +1,25 @@
+[==========] Running 9 tests from 1 test suite.
+[----------] Global test environment set-up.
+[----------] 9 tests from veylorah_fcmp_multisig
+[ RUN      ] veylorah_fcmp_multisig.threshold_keys_from_real_kex
+[       OK ] veylorah_fcmp_multisig.threshold_keys_from_real_kex (6736 ms)
+[ RUN      ] veylorah_fcmp_multisig.share_announcement_roundtrip_and_tamper
+[       OK ] veylorah_fcmp_multisig.share_announcement_roundtrip_and_tamper (1843 ms)
+[ RUN      ] veylorah_fcmp_multisig.derive_rejects_bad_share_sets
+[       OK ] veylorah_fcmp_multisig.derive_rejects_bad_share_sets (3571 ms)
+[ RUN      ] veylorah_fcmp_multisig.composite_key_image_biased_and_unbiased
+[       OK ] veylorah_fcmp_multisig.composite_key_image_biased_and_unbiased (1348 ms)
+[ RUN      ] veylorah_fcmp_multisig.sal_every_subset_2of3_and_3of5
+[       OK ] veylorah_fcmp_multisig.sal_every_subset_2of3_and_3of5 (4903 ms)
+[ RUN      ] veylorah_fcmp_multisig.sal_refuses_wrong_offset_and_foreign_seed
+[       OK ] veylorah_fcmp_multisig.sal_refuses_wrong_offset_and_foreign_seed (1758 ms)
+[ RUN      ] veylorah_fcmp_multisig.nonce_journal_blocks_rollback
+[       OK ] veylorah_fcmp_multisig.nonce_journal_blocks_rollback (88 ms)
+[ RUN      ] veylorah_fcmp_multisig.stale_nonce_expiry
+[       OK ] veylorah_fcmp_multisig.stale_nonce_expiry (0 ms)
+[ RUN      ] veylorah_fcmp_multisig.tx_set_serialization
+[       OK ] veylorah_fcmp_multisig.tx_set_serialization (0 ms)
+[----------] 9 tests from veylorah_fcmp_multisig (20250 ms total)
+[----------] Global test environment tear-down
+[==========] 9 tests from 1 test suite ran. (20250 ms total)
+[  PASSED  ] 9 tests.

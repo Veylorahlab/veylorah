@@ -1,0 +1,3 @@
+[ OK ] no veylorah-testnet unit installed
+[ OK ] veylorah-node.service untouched (MainPID none)
+RESULT: PASS (dry run)

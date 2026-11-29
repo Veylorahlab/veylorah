@@ -1,0 +1,8 @@
+block 50 (miner address A tested): rc=10 legacy: K_o derived from PUBLIC funding-v1 tx key for candidate address = 55e16c2b3ea5d7750673fdf5e4904610c5e807ee198a9a6fd7bdd54fc3680268  -> MATCHES vout[0]: miner address LINKABLE
+block 99 (miner address A tested): rc=10 legacy: K_o derived from PUBLIC funding-v1 tx key for candidate address = 9aea28858c845a01de64ae95bc67cf94dc407d4b5730eacda1be8a820ac13052  -> MATCHES vout[0]: miner address LINKABLE
+block 100 (miner address A tested): rc=11 legacy: K_o derived from PUBLIC funding-v1 tx key for candidate address = 2d3676c32d7d3545820e897b5f3f15ce709c58f1a965c1b4b72da46d77054a6a  -> no match
+block 101 (miner address A tested): rc=11 legacy: K_o derived from PUBLIC funding-v1 tx key for candidate address = e30c9100e86fcc67398af4b456d36416bef75cd35bbdca33489a71f59824d693  -> no match
+block 250 (miner address A tested): rc=11 legacy: K_o derived from PUBLIC funding-v1 tx key for candidate address = f9eb8f206ab7e1742d6ce931ca96d1cbf525202df8aa2da1a19d9834545747f5  -> no match
+block 299 (miner address A tested): rc=11 legacy: K_o derived from PUBLIC funding-v1 tx key for candidate address = 192d2763ef590c41adfa414ed67fbe0581cb81d6c04af5c1de00e243e4871967  -> no match
+block 300 (miner address A tested): rc=11 carrot: candidate address tested against all outputs with all public anchors: no match (not linkable from public data)
+block 330 (miner address A tested): rc=11 carrot: candidate address tested against all outputs with all public anchors: no match (not linkable from public data)

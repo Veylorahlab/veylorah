@@ -1,0 +1,6 @@
+h=300 block REJECTED by destination: {'code': -6, 'message': 'Wrong block blob'}
+replayed 299 blocks (1..299)
+block hashes 0..299 identical on both nodes: True (mismatches 0)
+get_coinbase_tx_sum(0,300) src emission=10517137992436395 fee=26792400000 | dst emission=10517137992436395 fee=26792400000 | equal=True
+1:2026-11-23 14:21:58.672	    7ff49ee93a40	INFO	logging	contrib/epee/src/mlog.cpp:274	New log categories: *:WARNING,net:FATAL,net.http:FATAL,net.ssl:FATAL,net.p2p:FATAL,net.cn:FATAL,daemon.rpc:FATAL,global:INFO,verify:FATAL,serialization:FATAL,daemon.rpc.payment:ERROR,stacktrace:INFO,logging:INFO,msgwriter:INFO
+8321:2026-11-23 14:22:42.516	[RPC1]	ERROR	cn	src/cryptonote_basic/cryptonote_format_utils.cpp:1573	Failed to parse block from blob

@@ -1,0 +1,396 @@
+// Copyright (c) 2026, The Veylorah Project
+//
+// C++ unit tests for the wallet-side FCMP++ multisig paths (legacy-format multisig accounts):
+// share announcements, threshold key derivation from real cryptonote kex output, Carrot-aware key
+// images, the FROST SA/L wrappers, the anti-rollback nonce journal, stale nonce expiry and the
+// tx set serialization.
+
+#include "gtest/gtest.h"
+
+#include "crypto/crypto.h"
+#include "crypto/generators.h"
+#include "fcmp_pp/prove.h"
+#include "multisig/multisig_fcmp.h"
+#include "ringct/rctOps.h"
+#include "serialization/binary_utils.h"
+#include "wallet/fcmp_multisig_safety.h"
+#include "wallet/fcmp_multisig_types.h"
+#include "wallet/wallet2.h"
+
+#include <boost/filesystem.hpp>
+#include <algorithm>
+#include <fstream>
+#include <memory>
+#include <set>
+
+namespace
+{
+struct msig_group
+{
+  std::uint32_t t;
+  std::vector<std::unique_ptr<tools::wallet2>> wallets;
+  std::vector<cryptonote::account_keys> keys;
+  std::vector<crypto::public_key> signers;     // per wallet
+  std::vector<crypto::public_key> sorted_signers;
+  std::vector<multisig::fcmp::share_announcement> anns;
+  crypto::public_key spend_pubkey;
+  crypto::secret_key k_s;                       // sum of unique shares (test only)
+};
+
+std::unique_ptr<msig_group> make_group(const std::uint32_t t, const std::uint32_t n)
+{
+  auto g = std::make_unique<msig_group>();
+  g->t = t;
+  std::vector<std::string> infos;
+  for (std::uint32_t i = 0; i < n; ++i)
+  {
+    g->wallets.emplace_back(new tools::wallet2(cryptonote::TESTNET));
+    tools::wallet2 &w = *g->wallets.back();
+    w.init("", boost::none, "", 0, true, epee::net_utils::ssl_support_t::e_ssl_support_disabled);
+    w.set_subaddress_lookahead(1, 1);
+    w.generate("", "", rct::rct2sk(rct::skGen()), true, false);
+    w.enable_multisig(true);
+    w.decrypt_keys("");
+    infos.push_back(w.get_multisig_first_kex_msg());
+    w.encrypt_keys("");
+  }
+  std::vector<std::string> round;
+  for (auto &w : g->wallets)
+    round.push_back(w->make_multisig("", infos, t));
+  for (int guard = 0; guard < 10 && !g->wallets[0]->get_multisig_status().is_ready; ++guard)
+  {
+    std::vector<std::string> next;
+    for (auto &w : g->wallets)
+      next.push_back(w->exchange_multisig_keys("", round));
+    round = next;
+  }
+  EXPECT_TRUE(g->wallets[0]->get_multisig_status().is_ready);
+
+  std::vector<crypto::secret_key> unique;
+  for (auto &w : g->wallets)
+  {
+    w->decrypt_keys("");
+    g->keys.push_back(w->get_account().get_keys());
+    g->signers.push_back(w->get_multisig_signer_public_key());
+    w->encrypt_keys("");
+    for (const auto &k : g->keys.back().m_multisig_keys)
+      if (std::find(unique.begin(), unique.end(), k) == unique.end())
+        unique.push_back(k);
+  }
+  g->k_s = crypto::null_skey;
+  for (const auto &k : unique)
+    sc_add(to_bytes(g->k_s), to_bytes(g->k_s), to_bytes(k));
+  g->spend_pubkey = g->keys[0].m_account_address.m_spend_public_key;
+  g->sorted_signers = g->signers;
+  std::sort(g->sorted_signers.begin(), g->sorted_signers.end());
+  for (std::size_t i = 0; i < n; ++i)
+    g->anns.push_back(multisig::fcmp::make_share_announcement(g->keys[i], g->signers[i]));
+  return g;
+}
+
+epee::wipeable_string derive(const msig_group &g, std::size_t i, std::uint16_t &idx)
+{
+  epee::wipeable_string out;
+  std::string err;
+  EXPECT_TRUE(multisig::fcmp::derive_threshold_keys(g.keys[i], g.t, g.sorted_signers, g.signers[i], g.anns, out, err)) << err;
+  std::uint16_t t, n;
+  crypto::public_key gk;
+  EXPECT_TRUE(multisig::fcmp::threshold_keys_info(out, t, n, idx, gk));
+  EXPECT_EQ(gk, g.spend_pubkey);
+  return out;
+}
+
+crypto::key_image x_times_hp(const crypto::secret_key &x, const crypto::public_key &O, bool biased)
+{
+  return multisig::fcmp::partial_key_image(x, O, biased);
+}
+
+std::string fresh_dir()
+{
+  const auto p = boost::filesystem::temp_directory_path() / boost::filesystem::unique_path("vey-fcmp-msig-%%%%-%%%%");
+  boost::filesystem::create_directories(p);
+  return p.string();
+}
+} //namespace
+
+TEST(veylorah_fcmp_multisig, threshold_keys_from_real_kex)
+{
+  for (const auto &tn : std::vector<std::pair<int,int>>{{2, 2}, {2, 3}, {3, 5}})
+  {
+    auto g = make_group(tn.first, tn.second);
+    // the replicated shares sum to the account spend key
+    crypto::public_key pk;
+    ASSERT_TRUE(crypto::secret_key_to_public_key(g->k_s, pk));
+    EXPECT_EQ(pk, g->spend_pubkey);
+    std::set<std::uint16_t> indices;
+    for (std::size_t i = 0; i < g->wallets.size(); ++i)
+    {
+      std::uint16_t idx = 0;
+      derive(*g, i, idx);
+      indices.insert(idx);
+    }
+    EXPECT_EQ(indices.size(), g->wallets.size()) << tn.first << "-of-" << tn.second;
+  }
+}
+
+TEST(veylorah_fcmp_multisig, share_announcement_roundtrip_and_tamper)
+{
+  auto g = make_group(2, 3);
+  multisig::fcmp::share_announcement a = g->anns[0];
+  std::string blob, err;
+  ASSERT_TRUE(::serialization::dump_binary(a, blob));
+  multisig::fcmp::share_announcement b;
+  ASSERT_TRUE(::serialization::parse_binary(blob, b));   // vector<signature> sizing regression
+  EXPECT_EQ(b.share_pubkeys, a.share_pubkeys);
+  EXPECT_TRUE(multisig::fcmp::verify_share_announcement(b, g->spend_pubkey, err)) << err;
+  EXPECT_FALSE(::serialization::parse_binary(blob.substr(0, blob.size() - 1), b));
+
+  auto bad = a; bad.proofs[0].c.data[0] ^= 1;
+  EXPECT_FALSE(multisig::fcmp::verify_share_announcement(bad, g->spend_pubkey, err));
+  bad = a; bad.signer = g->signers[1];                       // proof bound to the signer
+  EXPECT_FALSE(multisig::fcmp::verify_share_announcement(bad, g->spend_pubkey, err));
+  EXPECT_FALSE(multisig::fcmp::verify_share_announcement(a, rct::rct2pk(rct::pkGen()), err)); // bound to account
+  bad = a; bad.share_pubkeys.push_back(a.share_pubkeys[0]); bad.proofs.push_back(a.proofs[0]);
+  EXPECT_FALSE(multisig::fcmp::verify_share_announcement(bad, g->spend_pubkey, err));        // duplicate
+}
+
+TEST(veylorah_fcmp_multisig, derive_rejects_bad_share_sets)
+{
+  auto g = make_group(2, 3);
+  epee::wipeable_string out;
+  std::string err;
+  auto anns = g->anns; anns.pop_back();
+  EXPECT_FALSE(multisig::fcmp::derive_threshold_keys(g->keys[0], 2, g->sorted_signers, g->signers[0], anns, out, err));
+  // a signer announces an extra (validly proven) key it does not share with anyone
+  anns = g->anns;
+  cryptonote::account_keys fake = g->keys[1];
+  fake.m_multisig_keys.push_back(rct::rct2sk(rct::skGen()));
+  anns[1] = multisig::fcmp::make_share_announcement(fake, g->signers[1]);
+  EXPECT_FALSE(multisig::fcmp::derive_threshold_keys(g->keys[0], 2, g->sorted_signers, g->signers[0], anns, out, err));
+  // announcements from another multisig account
+  auto other = make_group(2, 3);
+  EXPECT_FALSE(multisig::fcmp::derive_threshold_keys(g->keys[0], 2, g->sorted_signers, g->signers[0], other->anns, out, err));
+}
+
+TEST(veylorah_fcmp_multisig, composite_key_image_biased_and_unbiased)
+{
+  auto g = make_group(2, 3);
+  const crypto::secret_key offset = rct::rct2sk(rct::skGen());
+  crypto::secret_key x;
+  sc_add(to_bytes(x), to_bytes(g->k_s), to_bytes(offset));
+  const crypto::public_key O = rct::rct2pk(rct::pkGen());
+  for (const bool biased : {true, false})
+  {
+    std::vector<crypto::key_image> pkis;
+    for (const auto &k : g->keys)
+      for (const auto &s : k.m_multisig_keys)
+        pkis.push_back(multisig::fcmp::partial_key_image(s, O, biased));  // shares held twice: deduplicated
+    EXPECT_EQ(multisig::fcmp::composite_key_image(offset, O, biased, pkis), x_times_hp(x, O, biased));
+  }
+  // biased Hp equals the CLSAG-era key image
+  crypto::key_image legacy;
+  crypto::generate_key_image(O, x, legacy);
+  EXPECT_EQ(legacy, x_times_hp(x, O, true));
+}
+
+namespace
+{
+struct spend
+{
+  crypto::secret_key offset, y;
+  crypto::public_key O;
+  bool biased;
+  FcmpRerandomizedOutputCompressed rerand;
+  crypto::hash hash;
+  crypto::key_image expected_L;
+};
+
+spend make_spend(const msig_group &g, bool biased)
+{
+  spend s;
+  s.offset = rct::rct2sk(rct::skGen());
+  s.y = biased ? crypto::null_skey : rct::rct2sk(rct::skGen());
+  s.biased = biased;
+  crypto::secret_key x;
+  sc_add(to_bytes(x), to_bytes(g.k_s), to_bytes(s.offset));
+  rct::key O = rct::scalarmultBase(rct::sk2rct(x));
+  rct::addKeys(O, O, rct::scalarmultKey(rct::pk2rct(crypto::get_T()), rct::sk2rct(s.y)));
+  s.O = rct::rct2pk(O);
+  const crypto::ec_point C = rct::rct2pt(rct::pkGen());
+  s.rerand = fcmp_pp::rerandomize_output(s.O, C, biased);
+  s.hash = crypto::rand<crypto::hash>();
+  s.expected_L = x_times_hp(x, s.O, biased);
+  return s;
+}
+
+using others_t = std::vector<std::pair<std::uint16_t, std::string>>;
+} //namespace
+
+TEST(veylorah_fcmp_multisig, sal_every_subset_2of3_and_3of5)
+{
+  for (const auto &tn : std::vector<std::pair<int,int>>{{2, 3}, {3, 5}})
+  {
+    auto g = make_group(tn.first, tn.second);
+    const std::size_t n = g->wallets.size();
+    std::vector<epee::wipeable_string> keys(n);
+    std::vector<std::uint16_t> idx(n);
+    for (std::size_t i = 0; i < n; ++i)
+      keys[i] = derive(*g, i, idx[i]);
+    std::vector<bool> sel(n, false);
+    std::fill(sel.begin(), sel.begin() + tn.first, true);
+    int subsets = 0;
+    do
+    {
+      std::vector<std::size_t> S;
+      for (std::size_t i = 0; i < n; ++i) if (sel[i]) S.push_back(i);
+      const spend sp = make_spend(*g, subsets % 2 == 0);
+      std::vector<std::string> pre(n);
+      std::vector<crypto::secret_key> seed(n);
+      std::string err;
+      for (std::size_t i : S)
+      {
+        multisig::fcmp::sal_session_params p{&keys[i], sp.offset, sp.hash, sp.rerand, sp.y};
+        ASSERT_TRUE(multisig::fcmp::sal_preprocess(p, pre[i], seed[i], err)) << err;
+      }
+      auto others_of = [&](std::size_t me){ others_t o; for (std::size_t j : S) if (j != me) o.emplace_back(idx[j], pre[j]); return o; };
+      std::vector<rct::key> shares(n);
+      for (std::size_t k = 0; k + 1 < S.size(); ++k)
+      {
+        const std::size_t i = S[k];
+        multisig::fcmp::sal_session_params p{&keys[i], sp.offset, sp.hash, sp.rerand, sp.y};
+        ASSERT_TRUE(multisig::fcmp::sal_sign(p, seed[i], pre[i], others_of(i), shares[i], err)) << err;
+      }
+      const std::size_t fin = S.back();
+      multisig::fcmp::sal_session_params p{&keys[fin], sp.offset, sp.hash, sp.rerand, sp.y};
+      const others_t o = others_of(fin);
+      std::vector<rct::key> os;
+      for (const auto &e : o) for (std::size_t j : S) if (idx[j] == e.first) os.push_back(shares[j]);
+      fcmp_pp::FcmpPpSalProof proof;
+      crypto::key_image L;
+      std::uint16_t blamed = 0;
+      ASSERT_TRUE(multisig::fcmp::sal_complete(p, seed[fin], pre[fin], o, os, proof, L, blamed, err)) << err;
+      EXPECT_EQ(L, sp.expected_L);
+      EXPECT_TRUE(fcmp_pp::verify_sal(sp.hash, sp.rerand.input, L, proof));
+      // a tampered share is blamed on its signer
+      std::vector<rct::key> bad = os; bad[0].bytes[0] ^= 1;
+      EXPECT_FALSE(multisig::fcmp::sal_complete(p, seed[fin], pre[fin], o, bad, proof, L, blamed, err));
+      EXPECT_EQ(blamed, o[0].first);
+      ++subsets;
+    } while (std::prev_permutation(sel.begin(), sel.end()));
+    EXPECT_EQ(subsets, tn.second == 3 ? 3 : 10);
+  }
+}
+
+TEST(veylorah_fcmp_multisig, sal_refuses_wrong_offset_and_foreign_seed)
+{
+  auto g = make_group(2, 3);
+  std::uint16_t i0, i1;
+  auto k0 = derive(*g, 0, i0);
+  auto k1 = derive(*g, 1, i1);
+  spend sp = make_spend(*g, false);
+  std::string pre0, pre1, err;
+  crypto::secret_key s0, s1;
+  spend wrong = sp; sc_add(to_bytes(wrong.offset), to_bytes(wrong.offset), to_bytes(wrong.offset));
+  multisig::fcmp::sal_session_params pw{&k0, wrong.offset, sp.hash, sp.rerand, sp.y};
+  EXPECT_FALSE(multisig::fcmp::sal_preprocess(pw, pre0, s0, err));   // opening check: wrong key image
+  multisig::fcmp::sal_session_params p0{&k0, sp.offset, sp.hash, sp.rerand, sp.y};
+  multisig::fcmp::sal_session_params p1{&k1, sp.offset, sp.hash, sp.rerand, sp.y};
+  ASSERT_TRUE(multisig::fcmp::sal_preprocess(p0, pre0, s0, err));
+  ASSERT_TRUE(multisig::fcmp::sal_preprocess(p1, pre1, s1, err));
+  rct::key share;
+  // a stored seed replayed for another transaction hash
+  multisig::fcmp::sal_session_params other{&k0, sp.offset, crypto::rand<crypto::hash>(), sp.rerand, sp.y};
+  EXPECT_FALSE(multisig::fcmp::sal_sign(other, s0, pre0, {{i1, pre1}}, share, err));
+  // somebody else's seed with my commitment
+  EXPECT_FALSE(multisig::fcmp::sal_sign(p0, s1, pre0, {{i1, pre1}}, share, err));
+  EXPECT_TRUE(multisig::fcmp::sal_sign(p0, s0, pre0, {{i1, pre1}}, share, err)) << err;
+}
+
+TEST(veylorah_fcmp_multisig, nonce_journal_blocks_rollback)
+{
+  using namespace tools::wallet::fcmp_safety;
+  const std::string dir = fresh_dir();
+  const std::vector<std::string> paths{dir + "/wallet.fcmp-msig-journal", dir + "/user/abc.journal"};
+  const crypto::public_key signer = rct::rct2pk(rct::pkGen());
+  const crypto::hash h = crypto::rand<crypto::hash>();
+  const crypto::public_key ota = rct::rct2pk(rct::pkGen());
+  const std::string pre(256, '\x07');
+  const crypto::hash id = journal_entry_id(signer, h, ota, pre);
+  EXPECT_NE(id, journal_entry_id(signer, h, ota, std::string(256, '\x08')));
+  std::string err;
+
+  // the wallet holds a nonce record; a backup of it is taken
+  tools::wallet::fcmp_msig_state state;
+  tools::wallet::fcmp_msig_nonce_record rec{h, ota, pre, rct::rct2sk(rct::skGen()), 10};
+  state.nonces.push_back(rec);
+  const tools::wallet::fcmp_msig_state backup = state;
+
+  // first use: not in the journal, journal it, then consume
+  EXPECT_FALSE(journal_contains(paths, id, err)); EXPECT_TRUE(err.empty());
+  ASSERT_TRUE(journal_append(paths, {id}, err)) << err;
+  state.nonces.clear();
+
+  // the wallet is restored from the backup: the record is back, but the journal refuses it
+  state = backup;
+  ASSERT_EQ(state.nonces.size(), 1u);
+  EXPECT_TRUE(journal_contains(paths, journal_entry_id(signer, state.nonces[0].signable_tx_hash,
+    state.nonces[0].onetime_address, state.nonces[0].preprocess), err));
+  EXPECT_TRUE(err.empty());
+
+  // the wallet-side journal restored too (whole directory backup): the per-user journal still refuses
+  boost::filesystem::remove(paths[0]);
+  EXPECT_TRUE(journal_contains(paths, id, err));
+
+  // fail closed: unreadable / foreign journal, unwritable location
+  { std::ofstream f(dir + "/foreign"); f << "something else\n"; }
+  EXPECT_TRUE(journal_contains({dir + "/foreign"}, id, err));
+  EXPECT_FALSE(err.empty());
+  err.clear();
+  EXPECT_FALSE(journal_append({dir + "/foreign/sub/journal"}, {id}, err));   // parent is a regular file
+  EXPECT_FALSE(err.empty());
+  EXPECT_FALSE(journal_append({}, {id}, err));
+  boost::filesystem::remove_all(dir);
+}
+
+TEST(veylorah_fcmp_multisig, stale_nonce_expiry)
+{
+  using namespace tools::wallet::fcmp_safety;
+  tools::wallet::fcmp_msig_state state;
+  const crypto::public_key live = rct::rct2pk(rct::pkGen()), dead = rct::rct2pk(rct::pkGen());
+  auto rec = [&](const crypto::public_key &o, std::uint64_t h){
+    return tools::wallet::fcmp_msig_nonce_record{crypto::rand<crypto::hash>(), o, std::string(256, 'p'), rct::rct2sk(rct::skGen()), h}; };
+  state.nonces = {rec(live, 100), rec(live, 900), rec(dead, 950), rec(live, 1000)};
+  const auto is_live = [&](const crypto::public_key &o){ return o == live; };
+  EXPECT_EQ(purge_stale_nonces(state, 1000, NONCE_MAX_AGE_BLOCKS, is_live), 2u);  // too old + spent output
+  ASSERT_EQ(state.nonces.size(), 2u);
+  EXPECT_EQ(state.nonces[0].created_height, 900u);
+  EXPECT_EQ(state.nonces[1].created_height, 1000u);
+  EXPECT_EQ(purge_stale_nonces(state, 1000 + NONCE_MAX_AGE_BLOCKS, NONCE_MAX_AGE_BLOCKS, is_live), 1u);
+  EXPECT_EQ(purge_stale_nonces(state, 1000 + NONCE_MAX_AGE_BLOCKS + 1, NONCE_MAX_AGE_BLOCKS, is_live), 1u);
+  EXPECT_TRUE(state.nonces.empty());
+}
+
+TEST(veylorah_fcmp_multisig, tx_set_serialization)
+{
+  tools::wallet::fcmp_msig_tx_set set;
+  set.proposer = 2;
+  set.threshold = 2;
+  tools::wallet::fcmp_msig_tx tx;
+  tx.signable_tx_hash = crypto::rand<crypto::hash>();
+  tools::wallet::fcmp_msig_input in;
+  in.onetime_address = rct::rct2pk(rct::pkGen());
+  in.rerandomized_output = std::string(256, 'r');
+  in.preprocess_signers = {2};
+  in.preprocesses = {std::string(256, 'q')};
+  tx.inputs.push_back(in);
+  set.txs.push_back(tx);
+  std::string blob;
+  ASSERT_TRUE(::serialization::dump_binary(set, blob));
+  tools::wallet::fcmp_msig_tx_set back;
+  ASSERT_TRUE(::serialization::parse_binary(blob, back));
+  EXPECT_EQ(back.proposer, 2);
+  EXPECT_EQ(back.txs.at(0).inputs.at(0).preprocesses.at(0), std::string(256, 'q'));
+  EXPECT_FALSE(::serialization::parse_binary(blob.substr(0, blob.size() - 3), back));
+  std::string bad = blob; bad[1] ^= 1;                       // magic
+  EXPECT_FALSE(::serialization::parse_binary(bad, back));
+}

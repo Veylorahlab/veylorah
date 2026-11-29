@@ -1,0 +1,11 @@
+3-of-5 F created at height 898 (after v18): MLnExZRsq8W97uuE
+PASS 3-of-5 post-fork wallet, proposer F1, co-signers F2,F3, submitted by co-signer F2 :: tx d16302f29eadea2b5e96ca15439e417a6a754278c32a389f0990831c2cf9eb77 height 913 rct_type 7 inputs 1
+PASS 3-of-5 post-fork wallet, proposer F3, co-signers F5,F1, submitted by co-signer F1 :: tx 17041d4d444265c0b2e51d207238514bb744f7303d3e7b82fa2ef649df155508 height 924 rct_type 7 inputs 1
+PASS 3-of-5 post-fork wallet, proposer F5, co-signers F4,F2, submitted by co-signer F4 :: tx d1d35d31b94b1a290d4900423d4c501d36c894049a52a063bcdc8a24ec78f81b height 935 rct_type 7 inputs 2
+PASS 3-of-5 post-fork wallet, proposer F2, co-signers F4,F5, submitted by co-signer F5 :: tx f988f243bdbaa97571acedcbbdcd35c92226d625a3ec85b1695230a1a7b42f58 height 946 rct_type 7 inputs 2
+PASS 3-of-5 all five signers agree on balance :: {'F1': 7199852661600, 'F2': 7199852661600, 'F3': 7199852661600, 'F4': 7199852661600, 'F5': 7199852661600}
+PASS 2-of-3 pre-fork wallet, proposer A, co-signer C submits :: tx 2514285ba0988a811d333d946514773512a24151e0e21007ab1bc098245f41f3 height 969 rct_type 7 inputs 1
+cli A sign_multisig rc=0: 
+cli B sign_multisig rc=0: 
+FAIL wallet-cli sign_multisig x2 + submit_multisig (FCMP++ set, 2-of-3 pre-fork wallet) :: no txid in cli output: erm17CPV7YhQScPPq7ac9cnCNtAvxeZPCv6VpdgiNTScU2iWR
+EXTRA SUMMARY: 6 passed, 1 failed: ['wallet-cli sign_multisig x2 + submit_multisig (FCMP++ set, 2-of-3 pre-fork wallet)']

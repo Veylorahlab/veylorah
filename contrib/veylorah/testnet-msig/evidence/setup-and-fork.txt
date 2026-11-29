@@ -1,0 +1,44 @@
+=== phase setup (height -) ===
+=== phase kex (height 90) ===
+kex: M3 created at height 90: MHmnTFsdcdPj7a2a
+kex: M2 created at height 90: MPbtehAHxDHPyVJJ
+kex: E1 created at height 90: MHuLxDvy9tcSKA9p
+kex: E2 created at height 90: MHgtmUq7DV2LQvNx
+kex: E3 created at height 90: MKDDrUF6nQaLwkBe
+=== phase fund (height 90) ===
+fund pre-fork: miner -> M3 30 VEY tx d3a23e17dfde6827cef7ca6830e3c0ab32e5619dbc0239a0226e154cd6ac93ee (height 90)
+fund pre-fork: miner -> M2 12 VEY tx 95caef08883f816cca4c0766ff8850b2e49901f8140fc35d0660c6e41ba14499 (height 91)
+fund pre-fork: miner -> E1 4 VEY tx a6baf1ee15f1835d0b2abcb127f445a8c1c25d013f0badef90a845192c5885a9 (height 92)
+fund pre-fork: miner -> E2 4 VEY tx 43fc6b711f0f0b9ba014fe40bbea818c34864396239b2b28b43202b86a8d60be (height 93)
+fund pre-fork: miner -> E3 4 VEY tx 7d2ad129bbd7c625af739f91779e394b5fac8504234909b0c1e6c0f2360cc884 (height 94)
+fund pre-fork: coinbase at height 95 paid to M3
+fund pre-fork: coinbase at height 96 paid to M2
+pre-fork balance A: 58142451532148 (unlocked 30000000000000)
+pre-fork balance D: 40142397854681 (unlocked 12000000000000)
+pre-fork balance E1b: 4000000000000 (unlocked 4000000000000)
+pre-fork balance E2b: 4000000000000 (unlocked 4000000000000)
+pre-fork balance E3b: 4000000000000 (unlocked 4000000000000)
+=== phase fund (height -) ===
+fund: funding transfers already done (resume)
+=== phase fund (height 109) ===
+FINDING pre-fork CLSAG multisig transfer with this (beta-based) build fails: transfer: sanity_check_pending_tx: selected_transfers invalid size
+=== phase fork (height 109) ===
+crossed fork: height 322 hard_fork_info version 18
+fund post-fork (Carrot): miner -> M3 6 VEY tx 800da6ca36a3094240c4a7eac21a5a614aad4198cb6f2da1b975789df0b141e9
+fund post-fork (Carrot): miner -> M2 3 VEY tx 828ec03f2925b02ab1b8aea4eabe64d51d665527472dab081e5af5e48a6b9dee
+post-fork coinbase at height 324 paid to M3
+fork phase done at height 390
+=== phase spend (height 390) ===
+=== phase spend (height 487) ===
+=== phase spend (height 596) ===
+KI A: outputs=27 (pre-fork 2, post-fork 25) wallet-spent=27 daemon-spent=27 mismatches=0
+KI B: outputs=27 (pre-fork 2, post-fork 25) wallet-spent=27 daemon-spent=27 mismatches=0
+KI C: outputs=27 (pre-fork 2, post-fork 25) wallet-spent=27 daemon-spent=27 mismatches=0
+KI A: outputs=27 (pre-fork 2, post-fork 25) wallet-spent=27 daemon-spent=27 mismatches=0 not-yet-imported=0
+KI B: outputs=27 (pre-fork 2, post-fork 25) wallet-spent=27 daemon-spent=27 mismatches=0 not-yet-imported=0
+KI C: outputs=27 (pre-fork 2, post-fork 25) wallet-spent=27 daemon-spent=27 mismatches=0 not-yet-imported=0
+KI D: outputs=4 (pre-fork 2, post-fork 2) wallet-spent=2 daemon-spent=2 mismatches=0 not-yet-imported=1
+KI E: outputs=4 (pre-fork 2, post-fork 2) wallet-spent=2 daemon-spent=2 mismatches=0 not-yet-imported=1
+KI E1b: outputs=1 (pre-fork 1, post-fork 0) wallet-spent=1 daemon-spent=1 mismatches=0 not-yet-imported=0
+KI E2s: outputs=1 (pre-fork 1, post-fork 0) wallet-spent=1 daemon-spent=1 mismatches=0 not-yet-imported=0
+KI E3a: outputs=1 (pre-fork 1, post-fork 0) wallet-spent=1 daemon-spent=1 mismatches=0 not-yet-imported=0

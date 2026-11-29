@@ -1,0 +1,3 @@
+500c8b75aabcd75e5a4d6e433ccb5dd8c9b8a2c91aef4cf63ac288e979ca94d4  /build/vtest/live-bin/veylorah-wallet-rpc
+0dc4fe0b94011650c4135768cf9b76344c0d441cb2c005e8777b3decbcf8dfdb  /build/vtest/live-bin/veylorahd
+vey-core/src identical to live source

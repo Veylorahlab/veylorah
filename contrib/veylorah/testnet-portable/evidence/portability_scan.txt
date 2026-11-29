@@ -1,0 +1,57 @@
+native build (superseded) under qemu-x86_64 -cpu qemu64: qemu: uncaught target signal 4 (Illegal instruction) - core dumped
+== veylorahd: functions using ymm/zmm/AVX-512 registers: 8; zmm/AVX-512 uses: 0
+   1137 <_RNvNvNtNtNtNtNtCs8pFwZer8t6h_16curve25519_dalek7backend6vector10scalar_mul13variable_base9spec_avx23mul9__impl_mul>:
+   409 <_RNvXNvXsf_NtNtNtNtCs8pFwZer8t6h_16curve25519_dalek7backend6vector4avx25fieldRNtB8_18FieldElement2625x4NtNtNtCscI6d9CVNmLh_4core3ops5arith3Mul3mulB1c_NtB2_12___Impl_mul__9__impl_mul>:
+   405 <_RNvXNvXsj_NtNtNtNtCs8pFwZer8t6h_16curve25519_dalek7backend6vector4avx27edwardsINtNtBg_6window11LookupTableNtB8_11CachedPointEINtNtCscI6d9CVNmLh_4core7convert4FromRNtNtBg_7edwards12EdwardsPointE4fromB1e_NtB2_13___Impl_from__10__impl_from>:
+   271 <fill_block>:
+   149 <_loop20_init>:
+   35 <loop_bit_x>:
+   12 <_extract_init>:
+   1 <_bigloop>:
+== veylorah-wallet-rpc: functions using ymm/zmm/AVX-512 registers: 8; zmm/AVX-512 uses: 0
+   1137 <_RNvNvNtNtNtNtNtCs8pFwZer8t6h_16curve25519_dalek7backend6vector10scalar_mul13variable_base9spec_avx23mul9__impl_mul>:
+   409 <_RNvXNvXsf_NtNtNtNtCs8pFwZer8t6h_16curve25519_dalek7backend6vector4avx25fieldRNtB8_18FieldElement2625x4NtNtNtCscI6d9CVNmLh_4core3ops5arith3Mul3mulB1c_NtB2_12___Impl_mul__9__impl_mul>:
+   405 <_RNvXNvXsj_NtNtNtNtCs8pFwZer8t6h_16curve25519_dalek7backend6vector4avx27edwardsINtNtBg_6window11LookupTableNtB8_11CachedPointEINtNtCscI6d9CVNmLh_4core7convert4FromRNtNtBg_7edwards12EdwardsPointE4fromB1e_NtB2_13___Impl_from__10__impl_from>:
+   271 <fill_block>:
+   149 <_loop20_init>:
+   35 <loop_bit_x>:
+   12 <_extract_init>:
+   1 <_bigloop>:
+== AVX-512 scan (zmm registers, vpternlog, opmask k1-k7) of every shipped ELF file ==
+veylorah-wallet-cli: avx512-insns=0 ymm-insns=2419
+veylorah-wallet-rpc: avx512-insns=0 ymm-insns=2419
+veylorah_release_check: avx512-insns=0 ymm-insns=2419
+veylorahd: avx512-insns=0 ymm-insns=2419
+libboost_chrono.so.1.83.0: avx512-insns=0 ymm-insns=0
+libboost_filesystem.so.1.83.0: avx512-insns=0 ymm-insns=0
+libboost_program_options.so.1.83.0: avx512-insns=0 ymm-insns=0
+libboost_serialization.so.1.83.0: avx512-insns=0 ymm-insns=0
+libboost_thread.so.1.83.0: avx512-insns=0 ymm-insns=0
+libbsd.so.0: avx512-insns=0 ymm-insns=0
+libcap.so.2: avx512-insns=0 ymm-insns=0
+libcom_err.so.2: avx512-insns=0 ymm-insns=0
+libcrypto.so.3: avx512-insns=75091 ymm-insns=18524
+libevent-2.1.so.7: avx512-insns=0 ymm-insns=0
+libgcc_s.so.1: avx512-insns=0 ymm-insns=0
+libgssapi_krb5.so.2: avx512-insns=0 ymm-insns=0
+libhidapi-libusb.so.0: avx512-insns=0 ymm-insns=0
+libk5crypto.so.3: avx512-insns=0 ymm-insns=0
+libkeyutils.so.1: avx512-insns=0 ymm-insns=0
+libkrb5.so.3: avx512-insns=0 ymm-insns=0
+libkrb5support.so.0: avx512-insns=0 ymm-insns=0
+libmd.so.0: avx512-insns=0 ymm-insns=0
+libnorm.so.1: avx512-insns=0 ymm-insns=0
+libpgm-5.3.so.0: avx512-insns=0 ymm-insns=0
+libreadline.so.8: avx512-insns=0 ymm-insns=0
+libsodium.so.23: avx512-insns=631 ymm-insns=1845
+libssl.so.3: avx512-insns=0 ymm-insns=0
+libstdc++.so.6: avx512-insns=0 ymm-insns=0
+libtinfo.so.6: avx512-insns=0 ymm-insns=0
+libudev.so.1: avx512-insns=0 ymm-insns=0
+libunbound.so.8: avx512-insns=0 ymm-insns=0
+libusb-1.0.so.0: avx512-insns=0 ymm-insns=0
+libzmq.so.5: avx512-insns=0 ymm-insns=0
+
+libcrypto.so.3 (OpenSSL 3.0.13) and libsodium.so.23 contain AVX-512 code paths that are selected at run time by CPUID (OPENSSL_ia32cap / sodium_runtime_has_avx512f). They are the stock Ubuntu packages that run on every x86-64 CPU; on a CPU without AVX-512 (EPYC-Rome, qemu64, Nehalem) those paths are never taken. All Veylorah-built code (libexec/*) contains 0 AVX-512 instructions.
+superseded native build: veylorahd avx512-insns=919 (compiled with -march=native on an AVX-512 build host -> SIGILL on the AMD EPYC-Rome VPS)
+Veylorah-built code using ymm (AVX2): curve25519-dalek 'backend::vector::avx2' (selected at run time by the crate's cpufeatures check), RandomX argon2 fill_block (argon2_avx2.c, selected at run time by randomx_get_flags), mx25519 amd64 routines (selected by mx25519_select_impl(MX25519_TYPE_AUTO) via CPUID). Proven by runs under qemu64/Nehalem (no AVX, no BMI2/ADX) in portability_qemu.txt.
