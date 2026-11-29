@@ -22,6 +22,7 @@ Mainnet's schedule is unchanged by this package (mainnet v17 is still a far-futu
 |---|---|
 | Seed node (P2P) | `85.190.118.82:48080` (compiled in; also pass `--add-peer 85.190.118.82:48080`) |
 | Restricted public RPC | `http://85.190.118.82:48089` only if the operator enabled it (`deploy.sh --public-rpc`) |
+| Tor (onion) inbound | `vtctfkmoy2vdoafz4j7zqhwuli55aycz55xeyvj7n6heq4xlz54dyyad.onion:48085` (for nodes running with Tor; see README "Using Tor") |
 | Genesis hash | `23b3d324b6e2f23541d3d6af0686acfaff7bb44ac98442d5f8ccd17952746ebc` |
 | Network id | `7b0d4bc9-73e5-409a-98ac-4517fc3b1701` |
 
