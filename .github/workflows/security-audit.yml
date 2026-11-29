@@ -1,5 +1,5 @@
 # By Ashar
-name: Free security audit
+name: Security audit
 
 on:
   push:
@@ -27,7 +27,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: free-security-audit-${{ github.event_name }}-${{ github.ref }}-${{ inputs.target_ref }}
+  group: security-audit-${{ github.event_name }}-${{ github.ref }}-${{ inputs.target_ref }}
   cancel-in-progress: true
 
 defaults:
