@@ -1,0 +1,404 @@
+# By Ashar
+name: Security audit
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  schedule:
+    - cron: '23 4 * * 1'
+  workflow_dispatch:
+    inputs:
+      target_ref:
+        description: 'Optional full 40-character commit SHA. Blank scans the selected branch.'
+        required: false
+        default: ''
+        type: string
+      run_sanitizers:
+        description: 'Run optional C/C++ AddressSanitizer and UndefinedBehaviorSanitizer tests.'
+        required: false
+        default: false
+        type: boolean
+
+# CodeQL is configured separately through GitHub default setup.
+# The four scanner jobs only read source and lockfiles. The optional sanitizer job builds and tests code.
+permissions:
+  contents: read
+
+concurrency:
+  group: security-audit-${{ github.event_name }}-${{ github.ref }}-${{ inputs.target_ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  scan:
+    name: ${{ matrix.scanner }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        scanner: [gitleaks, cargo-audit, cppcheck, shellcheck]
+    env:
+      SCANNER: ${{ matrix.scanner }}
+      TARGET_REF: ${{ inputs.target_ref }}
+    steps:
+      - name: Validate optional commit SHA
+        run: |
+          if [[ -n "$TARGET_REF" && ! "$TARGET_REF" =~ ^[0-9a-fA-F]{40}$ ]]; then
+            printf '%s\n' 'target_ref must be a full 40-character commit SHA.' >&2
+            exit 2
+          fi
+          printf 'REPORT_DIR=%s/security-reports\n' "$RUNNER_TEMP" >> "$GITHUB_ENV"
+
+      - name: Check out audited source
+        id: checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.target_ref || github.sha }}
+          # Gitleaks needs ancestry. Other tools inspect the selected tree only.
+          fetch-depth: ${{ matrix.scanner == 'gitleaks' && '0' || '1' }}
+          persist-credentials: false
+          submodules: false
+
+      - name: Record source and scope
+        working-directory: ${{ runner.temp }}
+        run: |
+          mkdir -p "$REPORT_DIR" "$RUNNER_TEMP/bin"
+          commit=$(git -C "$GITHUB_WORKSPACE" rev-parse HEAD)
+          if [[ -n "$TARGET_REF" && "$commit" != "${TARGET_REF,,}" ]]; then
+            printf '%s\n' 'Checked-out commit does not match target_ref.' >&2
+            exit 2
+          fi
+          printf '%s\n' "$commit" > "$REPORT_DIR/commit.txt"
+          printf 'By Ashar\nScanner: %s\nCommit: %s\nUTC: %s\n' \
+            "$SCANNER" "$commit" "$(date -u +%FT%TZ)" > "$REPORT_DIR/metadata.txt"
+          printf '%s\n' \
+            'Only the checked-out repository and its recorded Git ancestry are scanned.' \
+            'Submodule contents are not fetched by these source-only jobs.' \
+            'Cppcheck uses source files without a compilation database. Generated code and build-specific configurations require a separate build-aware static scan.' \
+            'Findings and scanner errors fail their job. A successful scan does not validate consensus or cryptographic proofs.' \
+            > "$REPORT_DIR/scope.txt"
+          printf '%s\n' "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+
+      - name: Install scanner
+        working-directory: ${{ runner.temp }}
+        run: |
+          case "$SCANNER" in
+            gitleaks)
+              archive="$RUNNER_TEMP/gitleaks.tar.gz"
+              curl --fail --silent --show-error --location --retry 3 \
+                --proto '=https' --tlsv1.2 \
+                'https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz' \
+                --output "$archive"
+              printf '%s  %s\n' \
+                '551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb' \
+                "$archive" | sha256sum --check --strict
+              tar --extract --gzip --file "$archive" --directory "$RUNNER_TEMP/bin" \
+                --no-same-owner gitleaks
+              "$RUNNER_TEMP/bin/gitleaks" version > "$REPORT_DIR/tool-version.txt"
+              ;;
+            cargo-audit)
+              archive="$RUNNER_TEMP/cargo-audit.tgz"
+              curl --fail --silent --show-error --location --retry 3 \
+                --proto '=https' --tlsv1.2 \
+                'https://github.com/rustsec/rustsec/releases/download/cargo-audit/v0.23.0/cargo-audit-x86_64-unknown-linux-gnu-v0.23.0.tgz' \
+                --output "$archive"
+              printf '%s  %s\n' \
+                'b77993532b253fcbf550996d7716465ec3d734d4e74e7f87bfb65a19add0fb59' \
+                "$archive" | sha256sum --check --strict
+              tar --extract --gzip --file "$archive" --directory "$RUNNER_TEMP/bin" \
+                --no-same-owner --strip-components=1 \
+                cargo-audit-x86_64-unknown-linux-gnu-v0.23.0/cargo-audit
+              "$RUNNER_TEMP/bin/cargo-audit" --version > "$REPORT_DIR/tool-version.txt"
+              ;;
+            cppcheck|shellcheck)
+              # Signed Ubuntu packages supply these tools. Record the installed versions.
+              sudo apt-get update
+              sudo apt-get install --yes --no-install-recommends "$SCANNER"
+              "$SCANNER" --version > "$REPORT_DIR/tool-version.txt"
+              ;;
+          esac
+
+      - name: Run scanner
+        id: scan
+        working-directory: ${{ runner.temp }}
+        run: |
+          case "$SCANNER" in
+            gitleaks)
+              # Use the tool's default rules, not an unreviewed repository config.
+              printf '[extend]\nuseDefault = true\n' > "$RUNNER_TEMP/gitleaks.toml"
+              mkdir -p "$RUNNER_TEMP/private-gitleaks"
+              status=0
+              gitleaks git "$GITHUB_WORKSPACE" --log-opts=HEAD \
+                --config "$RUNNER_TEMP/gitleaks.toml" --ignore-gitleaks-allow \
+                --redact=100 --no-color --no-banner --timeout=1200 \
+                --report-format=json \
+                --report-path="$RUNNER_TEMP/private-gitleaks/results.json" \
+                > "$REPORT_DIR/gitleaks.log" 2>&1 || status=$?
+              printf '%s\n' "$status" > "$REPORT_DIR/exit-code.txt"
+              # Upload locations and rule IDs only. Never upload matched text or secrets.
+              python3 - <<'PY'
+          import json, os, pathlib
+          raw = pathlib.Path(os.environ['RUNNER_TEMP']) / 'private-gitleaks/results.json'
+          output = pathlib.Path(os.environ['REPORT_DIR']) / 'gitleaks-redacted.json'
+          if not raw.is_file():
+              output.write_text('{"error":"Gitleaks did not produce a report"}\n')
+              raise SystemExit(2)
+          findings = json.loads(raw.read_text())
+          fields = ('RuleID', 'Description', 'File', 'StartLine', 'EndLine', 'Commit', 'Fingerprint')
+          safe = [{key: finding[key] for key in fields if key in finding} for finding in findings]
+          output.write_text(json.dumps(safe, indent=2) + '\n')
+          print(f'Gitleaks reported {len(safe)} finding(s). Secret values are omitted.')
+          raw.unlink()
+          PY
+              exit "$status"
+              ;;
+            cargo-audit)
+              # Run the trusted binary outside the checkout. Do not invoke Cargo on project code.
+              status=0
+              for relative in \
+                src/fcmp_pp/fcmp_pp_rust/Cargo.lock \
+                external/monero-oxide-veylorah/Cargo.lock; do
+                name=${relative//\//-}
+                file_status=0
+                if [[ ! -f "$GITHUB_WORKSPACE/$relative" || -L "$GITHUB_WORKSPACE/$relative" ]]; then
+                  printf 'Missing or non-regular lockfile: %s\n' "$relative" \
+                    > "$REPORT_DIR/$name.log"
+                  file_status=2
+                else
+                  timeout 5m cargo-audit audit --file "$GITHUB_WORKSPACE/$relative" \
+                    --json --color=never > "$REPORT_DIR/$name.json" \
+                    2> "$REPORT_DIR/$name.log" || file_status=$?
+                fi
+                printf '%s\n' "$file_status" > "$REPORT_DIR/$name.exit-code.txt"
+                if [[ "$file_status" -ne 0 ]]; then
+                  status=$file_status
+                fi
+              done
+              printf '%s\n' "$status" > "$REPORT_DIR/exit-code.txt"
+              exit "$status"
+              ;;
+            cppcheck|shellcheck)
+              # Enumerate tracked regular files without following symlinks or executing scripts.
+              python3 - <<'PY'
+          import os, pathlib, re, subprocess
+          root = pathlib.Path(os.environ['GITHUB_WORKSPACE'])
+          report = pathlib.Path(os.environ['REPORT_DIR'])
+          scanner = os.environ['SCANNER']
+          tracked = subprocess.check_output(['git', '-C', str(root), 'ls-files', '-z'])
+          selected = []
+          for raw in tracked.split(b'\0'):
+              if not raw:
+                  continue
+              name = os.fsdecode(raw)
+              path = root / name
+              if not path.is_file() or path.is_symlink():
+                  continue
+              if '\n' in name or '\r' in name:
+                  raise SystemExit('A tracked filename contains a newline. Review it before scanning.')
+              if scanner == 'cppcheck':
+                  include = path.suffix.lower() in ('.c', '.cc', '.cpp', '.cxx')
+              else:
+                  with path.open('rb') as stream:
+                      first_line = stream.readline(1024)
+                  include = path.suffix.lower() in ('.sh', '.bash', '.ksh') or bool(
+                      re.match(rb'^#![^\r\n]*\b(?:sh|bash|dash|ksh)\b', first_line))
+              if include:
+                  selected.append(str(path))
+          if not selected:
+              raise SystemExit(f'No tracked files selected for {scanner}.')
+          (report / 'files.txt').write_text('\n'.join(selected) + '\n')
+          (pathlib.Path(os.environ['RUNNER_TEMP']) / 'scanner-files.nul').write_bytes(
+              b'\0'.join(os.fsencode(p) for p in selected) + b'\0')
+          print(f'{scanner}: selected {len(selected)} tracked files.')
+          PY
+              status=0
+              if [[ "$SCANNER" == 'cppcheck' ]]; then
+                timeout 20m cppcheck --enable=warning,performance,portability \
+                  --inconclusive --max-configs=12 --error-exitcode=1 -j 2 \
+                  --xml --xml-version=2 --file-list="$REPORT_DIR/files.txt" \
+                  -I "$GITHUB_WORKSPACE/src" \
+                  -I "$GITHUB_WORKSPACE/contrib/epee/include" \
+                  -I "$GITHUB_WORKSPACE/external" \
+                  > "$REPORT_DIR/cppcheck.log" 2> "$REPORT_DIR/cppcheck.xml" || status=$?
+              else
+                mapfile -d '' -t files < "$RUNNER_TEMP/scanner-files.nul"
+                timeout 5m shellcheck --norc --severity=warning --format=json1 \
+                  -- "${files[@]}" > "$REPORT_DIR/shellcheck.json" \
+                  2> "$REPORT_DIR/shellcheck.log" || status=$?
+              fi
+              printf '%s\n' "$status" > "$REPORT_DIR/exit-code.txt"
+              exit "$status"
+              ;;
+          esac
+
+      - name: Summarize scanner outcome
+        if: ${{ always() }}
+        working-directory: ${{ runner.temp }}
+        env:
+          SCAN_OUTCOME: ${{ steps.scan.outcome }}
+        run: |
+          printf '### %s\n\nScan step: %s\n\n' "$SCANNER" "$SCAN_OUTCOME" >> "$GITHUB_STEP_SUMMARY"
+          if [[ -f "$REPORT_DIR/commit.txt" ]]; then
+            printf 'Audited commit: ' >> "$GITHUB_STEP_SUMMARY"
+            cat "$REPORT_DIR/commit.txt" >> "$GITHUB_STEP_SUMMARY"
+          fi
+          printf '\nDownload the scanner artifact for scope, tool version, reports and exit codes.\n' \
+            >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload scanner reports
+        if: ${{ always() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: security-${{ matrix.scanner }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/security-reports/
+          retention-days: 7
+          if-no-files-found: warn
+          include-hidden-files: false
+
+  sanitizers:
+    name: C/C++ ASan and UBSan (manual)
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.run_sanitizers }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    permissions:
+      contents: read
+    defaults:
+      run:
+        shell: bash
+    env:
+      RUSTUP_TOOLCHAIN: '1.100.1'
+      RUSTC_WRAPPER: ''
+      RUSTC_WORKSPACE_WRAPPER: ''
+      CARGO_BUILD_RUSTC_WRAPPER: ''
+      CARGO_BUILD_RUSTC_WORKSPACE_WRAPPER: ''
+      CARGO_BUILD_JOBS: '2'
+      CMAKE_BUILD_PARALLEL_LEVEL: '2'
+      ASAN_OPTIONS: 'detect_leaks=1:halt_on_error=1'
+      UBSAN_OPTIONS: 'halt_on_error=1:print_stacktrace=1'
+      ASAN_SYMBOLIZER_PATH: '/usr/bin/llvm-symbolizer-18'
+      SANITIZER_TEST_FILTER: 'carrot_core.*:carrot_convergence.*:carrot_transcript_fixed.*:veylorah_v17_params.*:fcmp_pp.output_serialization:fcmp_pp.proof_size_table:fcmp_pp.max_tx_weight'
+    steps:
+      - name: Validate optional sanitizer commit SHA
+        env:
+          TARGET_REF: ${{ inputs.target_ref }}
+        run: |
+          set -euo pipefail
+          if [[ -n "$TARGET_REF" && ! "$TARGET_REF" =~ ^[0-9a-fA-F]{40}$ ]]; then
+            printf '%s\n' 'target_ref must be a full 40-character commit SHA.' >&2
+            exit 2
+          fi
+
+      - name: Check out requested revision and pinned submodules
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.target_ref || github.sha }}
+          fetch-depth: 1
+          submodules: recursive
+          persist-credentials: false
+
+      - name: Record sanitizer scope and revision
+        run: |
+          set -euo pipefail
+          mkdir -p reports/sanitizers
+          printf '%s\n' 'By Ashar' > reports/sanitizers/attribution.txt
+          git rev-parse HEAD | tee reports/sanitizers/commit.txt
+          git submodule status --recursive | tee reports/sanitizers/submodules.txt
+          printf '%s\n' \
+            'By Ashar' \
+            'C/C++ address and undefined-behaviour sanitizer checks.' \
+            'Rust is compiled with stable Rust 1.100.1 and is not sanitizer-instrumented.' \
+            'Selected Carrot, FCMP++ serialization and parameter tests, Veylorah multisig tests, and crypto vectors.' \
+            'This job does not run the full core suite or a fuzzing campaign.' \
+            | tee reports/sanitizers/scope.txt
+          cat reports/sanitizers/scope.txt >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Install native build dependencies
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install --no-install-recommends -y \
+            build-essential cmake ninja-build pkg-config clang-18 llvm-18 libclang-rt-18-dev \
+            libboost-all-dev libssl-dev libzmq3-dev libunbound-dev libsodium-dev \
+            libunwind-dev libreadline-dev libhidapi-dev libusb-1.0-0-dev \
+            libprotobuf-dev protobuf-compiler python3
+
+      - name: Install and pin stable Rust
+        run: |
+          set -euo pipefail
+          rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
+          VEYLORAH_AUDIT_RUSTC="$(rustup which --toolchain "$RUSTUP_TOOLCHAIN" rustc)"
+          VEYLORAH_AUDIT_CARGO="$(rustup which --toolchain "$RUSTUP_TOOLCHAIN" cargo)"
+          printf 'RUSTC=%s\n' "$VEYLORAH_AUDIT_RUSTC" >> "$GITHUB_ENV"
+          dirname "$VEYLORAH_AUDIT_CARGO" >> "$GITHUB_PATH"
+          "$VEYLORAH_AUDIT_RUSTC" -vV | tee reports/sanitizers/rustc.txt
+          "$VEYLORAH_AUDIT_CARGO" --version | tee reports/sanitizers/cargo.txt
+
+      - name: Configure C/C++ sanitizer build
+        run: |
+          set -euo pipefail
+          # Debug+SANITIZE selects an unpinned nightly Rust build in the audited main
+          # revision. RelWithDebInfo keeps the Rust dependency on its stable path.
+          cmake -S . -B build/security-sanitizers -G Ninja \
+            -DCMAKE_BUILD_TYPE=RelWithDebInfo \
+            -DCMAKE_C_COMPILER=clang-18 \
+            -DCMAKE_CXX_COMPILER=clang++-18 \
+            -DCMAKE_C_FLAGS='-fno-omit-frame-pointer -fno-sanitize-recover=all' \
+            -DCMAKE_CXX_FLAGS='-fno-omit-frame-pointer -fno-sanitize-recover=all' \
+            -DBUILD_TESTS=ON \
+            -DBUILD_GUI_DEPS=OFF \
+            -DENABLE_FUZZ_TEST=OFF \
+            -DSANITIZE=ON \
+            -DSTATIC=OFF \
+            -DUSE_LTO=OFF \
+            -DCOMPILER_CACHE=none \
+            -DARCH=default \
+            -DVEYLORAH_PARALLEL_COMPILE_JOBS=2 \
+            -DVEYLORAH_PARALLEL_LINK_JOBS=1 \
+            2>&1 | tee reports/sanitizers/configure.log
+
+      - name: Build focused test binaries
+        run: |
+          set -euo pipefail
+          cmake --build build/security-sanitizers --parallel 2 \
+            --target unit_tests_fcmp veylorah_tests cncrypto-tests \
+            2>&1 | tee reports/sanitizers/build.log
+
+      - name: Run focused Carrot and FCMP++ tests
+        run: |
+          set -euo pipefail
+          timeout --signal=TERM --kill-after=30s 15m \
+            build/security-sanitizers/tests/unit_tests/unit_tests_fcmp \
+            --data-dir "$GITHUB_WORKSPACE/build/security-sanitizers/tests/data" \
+            --gtest_filter="$SANITIZER_TEST_FILTER" \
+            --gtest_output="xml:$GITHUB_WORKSPACE/reports/sanitizers/fcmp-tests.xml" \
+            2>&1 | tee reports/sanitizers/fcmp-tests.log
+          python3 - <<'PY'
+          import xml.etree.ElementTree as ET
+          report = ET.parse('reports/sanitizers/fcmp-tests.xml').getroot()
+          if int(report.attrib.get('tests', '0')) == 0:
+              raise SystemExit('No focused tests ran.')
+          PY
+
+      - name: Run Veylorah multisig and crypto-vector tests
+        run: |
+          set -euo pipefail
+          ctest --test-dir build/security-sanitizers \
+            --output-on-failure --no-tests=error --parallel 1 --timeout 900 \
+            --output-junit "$GITHUB_WORKSPACE/reports/sanitizers/ctest.xml" \
+            -R '^(veylorah_tests|cncrypto)$' \
+            2>&1 | tee reports/sanitizers/ctest.log
+
+      - name: Preserve sanitizer reports
+        if: ${{ always() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: security-sanitizers-${{ github.run_id }}-${{ github.run_attempt }}
+          path: reports/sanitizers/
+          if-no-files-found: warn
+          retention-days: 7

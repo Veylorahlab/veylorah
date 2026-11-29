@@ -40,7 +40,7 @@ function tidy_for_language() {
 	RESULT="${RESULT_BASE}-${LANG}.txt"
 
 	mkdir -p "$DIR_BUILD" && pushd "$DIR_BUILD"
-	rm `find . -name "CMakeCache.txt"` || true
+	find . -name "CMakeCache.txt" -delete || true
 
 	cmake ../.. \
 	-DCMAKE_C_COMPILER=clang \

@@ -27,7 +27,7 @@
 # refuses busy ports; RPC and P2P listen on 127.0.0.1 only; no ZMQ, no IGD, exclusive peers only.
 set -u
 HERE=$(cd "$(dirname "$0")" && pwd)
-BIN= REF= DATA= IMPORT= NET=mainnet P2P=58180 RPC=58181 STALL=20 TIMEOUT=1440 KEEP=0 ISSREF=0
+BIN='' REF='' DATA='' IMPORT='' NET=mainnet P2P=58180 RPC=58181 STALL=20 TIMEOUT=1440 KEEP=0 ISSREF=0
 PEERS=() EXTRA=() IEXTRA=()
 while [ $# -gt 0 ]; do
   case "$1" in

@@ -49,7 +49,7 @@ else
 fi
 
 mkdir -p "$DIR_BUILD" && cd "$DIR_BUILD"
-rm `find . -name "CMakeCache.txt"` || true
+find . -name "CMakeCache.txt" -delete || true
 
 UWYU_COMMAND="$PROG;-Xiwyu;any;-Xiwyu;iwyu;-Xiwyu;args" # Copy-pasted from the user docs.
 	

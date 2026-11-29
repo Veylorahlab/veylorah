@@ -44,7 +44,7 @@ COMMIT=$(cd "$REPO" && git rev-parse HEAD)
   echo "Source of the Veylorah FCMP++ mainnet candidate"
   echo "  repository:      veylorah-fcmp, branch privacy-merge"
   echo "  commit:          $COMMIT"
-  echo "  git tree:        $(cd "$REPO" && git rev-parse HEAD^{tree})"
+  echo "  git tree:        $(cd "$REPO" && git rev-parse "HEAD^{tree}")"
   echo "  src/ tree:       $(cd "$REPO" && git rev-parse HEAD:src)"
   echo "  vendored crate:  external/monero-oxide-veylorah tree $(cd "$REPO" && git rev-parse HEAD:external/monero-oxide-veylorah) (monero-oxide 31c26d96)"
   echo "  launch manifest: mainnet/launch-manifest.json sha256 $(sha256sum "$REPO/mainnet/launch-manifest.json" | cut -c1-64)"

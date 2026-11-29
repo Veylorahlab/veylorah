@@ -182,7 +182,7 @@ fi
 
 # ---- 7. post-checks -------------------------------------------------------
 if [ $DRY = 0 ]; then
-  for i in $(seq 1 60); do curl -s --max-time 2 http://127.0.0.1:$RPC_PORT/get_info >/dev/null 2>&1 && break; sleep 2; done
+  for _ in $(seq 1 60); do curl -s --max-time 2 http://127.0.0.1:$RPC_PORT/get_info >/dev/null 2>&1 && break; sleep 2; done
   INFO=$(curl -s --max-time 5 http://127.0.0.1:$RPC_PORT/get_info || true)
   echo "$INFO" | grep -q '"nettype": "testnet"' && ok "testnet node answering on 127.0.0.1:$RPC_PORT ($(echo "$INFO" | grep -o '"height": [0-9]*'))" || bad "testnet node not answering on 127.0.0.1:$RPC_PORT (see $DATA/node/veylorahd.log)"
   [ -n "$(listeners $P2P_PORT)" ] && ok "P2P listening on $P2P_PORT" || bad "P2P port $P2P_PORT not listening"

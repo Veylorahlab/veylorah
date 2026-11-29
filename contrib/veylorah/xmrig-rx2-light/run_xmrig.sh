@@ -8,6 +8,6 @@ SEED=${SEED_OVERRIDE:-$SEED}; ALGO=${ALGO:-rx/2}; HEIGHT=${HEIGHT:-120}
 python3 -I stubpool.py $PORT $BLOB $SEED $ALGO $HEIGHT $OUT & SP=$!
 sleep 1
 timeout 600 $BIN -o 127.0.0.1:$PORT -u x -p x --algo $ALGO --randomx-mode=$MODE -t 1 --no-color --donate-level 0 --randomx-no-numa --log-file xmrig-$TAG.log "$@" > /dev/null 2>&1 & XP=$!
-for i in $(seq 1 590); do [ -s $OUT ] && [ $(wc -l < $OUT) -ge 3 ] && break; sleep 1; done
+for _ in $(seq 1 590); do [ -s "$OUT" ] && [ "$(wc -l < "$OUT")" -ge 3 ] && break; sleep 1; done
 kill $XP 2>/dev/null; wait $SP 2>/dev/null; kill $SP 2>/dev/null
 cat $OUT
