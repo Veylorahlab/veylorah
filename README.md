@@ -15,7 +15,6 @@ Veylorah is derived from the Monero source code and is distributed under the sam
   - [Compiling Veylorah from source](#compiling-veylorah-from-source)
     - [Dependencies](#dependencies)
     - [Guix builds](#guix-builds)
-  - [Installing Veylorah from a package](#installing-veylorah-from-a-package)
   - [Running veylorahd](#running-veylorahd)
   - [Using Tor](#using-tor)
   - [Pruning](#pruning)
@@ -113,7 +112,7 @@ pkg install git gmake cmake pkgconf boost-libs libzmq4 libsodium unbound
 Clone recursively to pull-in needed submodule(s):
 
 ```
-git clone --recursive https://github.com/monero-project/monero
+git clone --recursive https://github.com/Veylorahlab/veylorah
 ```
 
 If you already have a repo cloned, initialize and update:
@@ -197,9 +196,9 @@ Tested on a Raspberry Pi 5B with a clean installation of Raspberry Pi OS (64-bit
 * Clone Veylorah and checkout the most recent release version:
 
     ```bash
-    git clone --recursive https://github.com/monero-project/monero.git
+    git clone --recursive https://github.com/Veylorahlab/veylorah.git
     cd veylorah
-    git checkout v0.18.5.1
+    git checkout main
     ```
 
 * Build:
@@ -247,7 +246,7 @@ Binaries for Windows can be built on Windows using the MinGW toolchain within [M
 * To git clone, run:
 
     ```bash
-    git clone --recursive https://github.com/monero-project/monero.git
+    git clone --recursive https://github.com/Veylorahlab/veylorah.git
     ```
 
 **Building**
@@ -258,10 +257,10 @@ Binaries for Windows can be built on Windows using the MinGW toolchain within [M
     cd veylorah
     ```
 
-* If you would like a specific [version/tag](https://github.com/monero-project/monero/tags), do a git checkout for that version. eg. 'v0.18.5.1'. If you don't care about the version and just want binaries from master, skip this step:
+* If you would like a specific [version/tag](https://github.com/Veylorahlab/veylorah/tags), do a git checkout for that version. eg. a release tag. If you don't care about the version and just want binaries from master, skip this step:
 
     ```bash
-    git checkout v0.18.5.1
+    git checkout main
     ```
 
 * To build Veylorah, run:
@@ -389,52 +388,8 @@ docker build -t veylorahd .
 mkdir -p /path/to/veylorah
 
 # Run it
-docker run -d --user $(id -u):$(id -g) -v /path/to/veylorah:/.veylorah -p 127.0.0.1:18080:18080 -p 127.0.0.1:18081:18081 veylorahd
+docker run -d --user $(id -u):$(id -g) -v /path/to/veylorah:/.veylorah -p 127.0.0.1:58080:58080 -p 127.0.0.1:58081:58081 veylorahd
 ```
-
-## Installing Veylorah from a package
-
-**DISCLAIMER: These packages are not part of this repository or maintained by this project's contributors, and as such, do not go through the same review process to ensure their trustworthiness and security.**
-
-Packages are available for
-
-* Debian 12 (Bookworm) or later
-
-    ```bash
-    sudo apt install veylorah
-    ```
-  More info and versions in the [Debian package tracker](https://tracker.debian.org/pkg/monero).
-
-* Arch Linux:
-
-    ```bash
-    sudo pacman -S veylorah
-    ```
-
-* NixOS:
-
-    ```bash
-    nix-shell -p veylorah-cli
-    ```
-
-* Guix:
-
-    ```bash
-    guix package -i veylorah
-    ```
-
-* Alpine Linux:
-
-    ```bash
-    apk add veylorah
-    ```
-
-* macOS [(homebrew)](https://brew.sh/)
-    ```bash
-    brew install veylorah
-    ```
-
-Packaging for your favorite distribution would be a welcome contribution!
 
 ## Running veylorahd
 
@@ -458,36 +413,53 @@ If you're on Mac, you may need to add the `--max-concurrency 1` option to veylor
 
 ## Using Tor
 
-> There is a new, still experimental, [integration with Tor](docs/ANONYMITY_NETWORKS.md). The feature allows connecting over IPv4 and Tor simultaneously - IPv4 is used for relaying blocks and relaying transactions received by peers whereas Tor is used solely for relaying transactions received over local RPC. This provides privacy and better protection against surrounding node (sybil) attacks.
+Veylorah has built-in Tor (and I2P) support; no wrapper is needed. Full details: [docs/ANONYMITY_NETWORKS.md](docs/ANONYMITY_NETWORKS.md).
 
-While Veylorah isn't made to integrate with Tor, it can be used wrapped with torsocks, by setting the following configuration parameters and environment variables:
+Install Tor first (Debian/Ubuntu: `sudo apt install tor`). Tor then listens on `127.0.0.1:9050`.
 
-* `--p2p-bind-ip 127.0.0.1` on the command line or `p2p-bind-ip=127.0.0.1` in veylorahd.conf to disable listening for connections on external interfaces.
-* If you use the wallet with a Tor daemon via the loopback IP (eg, 127.0.0.1:9050), then use `--untrusted-daemon` unless it is your own hidden service.
+### Send your own transactions over Tor
 
-Example command line to start veylorahd through Tor:
-
-```bash
-veylorahd --proxy 127.0.0.1:9050 --p2p-bind-ip 127.0.0.1
-```
-
-A helper script is in contrib/tor/veylorah-over-tor.sh. It assumes Tor is installed already, and runs Tor and Veylorah with the right configuration.
-
-### Using Tor on Tails
-
-TAILS ships with a very restrictive set of firewall rules. Therefore, you need to add a rule to allow this connection too, in addition to telling torsocks to allow inbound connections. Full example:
+Blocks still sync over the normal internet, but every transaction you send from your wallet leaves your node only over Tor, so your IP address is not linked to it.
 
 ```bash
-sudo iptables -I OUTPUT 2 -p tcp -d 127.0.0.1 -m tcp --dport 18081 -j ACCEPT
-DNS_PUBLIC=tcp torsocks ./veylorahd --p2p-bind-ip 127.0.0.1 --rpc-bind-ip 127.0.0.1 \
-    --data-dir /home/amnesia/Persistent/your/directory/to/the/blockchain
+veylorahd --tx-proxy tor,127.0.0.1:9050,16
 ```
 
+### Accept connections from other Tor users (hidden service)
+
+Add to `/etc/tor/torrc`, then `sudo systemctl restart tor`:
+
+```
+HiddenServiceDir /var/lib/tor/veylorah/
+HiddenServicePort 58083 127.0.0.1:58083
+```
+
+Read your onion address with `sudo cat /var/lib/tor/veylorah/hostname` and start the node with it:
+
+```bash
+veylorahd --tx-proxy tor,127.0.0.1:9050,16 \
+          --anonymous-inbound <your-address>.onion:58083,127.0.0.1:58083,25
+```
+
+### Use a wallet over Tor
+
+Connect the wallet to a remote node through Tor. Use `--untrusted-daemon` unless the node is your own:
+
+```bash
+veylorah-wallet-cli --proxy 127.0.0.1:9050 --daemon-address <node>.onion:58081 --untrusted-daemon
+```
+
+### Testnet
+
+The same options work on the public FCMP++ testnet with `--testnet` and its ports (P2P 48080, RPC 48081). For a testnet hidden service use port 48085, so it does not collide with the faucet wallet RPC on 48083.
+
+### Running the whole node through Tor
+
+To route all node traffic (including block sync) through Tor, use `--proxy 127.0.0.1:9050 --p2p-bind-ip 127.0.0.1`. The helper script `contrib/tor/veylorah-over-tor.sh` sets this up. Syncing over Tor is slower.
 ## Pruning
 
-As of June 2026, the full Veylorah blockchain file is about 280 GB. One can store a pruned blockchain, which is about 95 GB. A pruned blockchain can only serve part of the historical chain data to other peers, but is otherwise identical in functionality to the full blockchain. To use a pruned blockchain, it is best to start the initial sync with `--prune-blockchain`. However, it is also possible to prune an existing blockchain using the `veylorah-blockchain-prune` tool or using the `--prune-blockchain` `veylorahd` option with an existing chain. If an existing chain exists, pruning will temporarily require disk space to store both the full and pruned blockchains.
+A pruned blockchain stores about a third of the full chain data. A pruned blockchain can only serve part of the historical chain data to other peers, but is otherwise identical in functionality to the full blockchain. To use a pruned blockchain, it is best to start the initial sync with `--prune-blockchain`. However, it is also possible to prune an existing blockchain using the `veylorah-blockchain-prune` tool or using the `--prune-blockchain` `veylorahd` option with an existing chain. If an existing chain exists, pruning will temporarily require disk space to store both the full and pruned blockchains.
 
-For more detailed information see the ['Pruning' entry in the Moneropedia](https://www.getmonero.org/resources/moneropedia/pruning.html)
 
 ## Debugging
 
