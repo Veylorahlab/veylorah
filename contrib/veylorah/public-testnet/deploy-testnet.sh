@@ -80,7 +80,9 @@ fi
 for p in $P2P_PORT $RPC_PORT $FAUCET_PORT $RRPC_PORT; do
   l=$(listeners $p)
   if [ -n "$l" ]; then
-    if [ $REINSTALL = 1 ] && echo "$l" | grep -q 'veylorahd' && systemctl is-active --quiet $SVC; then :; else refuse "port $p already in use: $l"; fi
+    if [ $REINSTALL = 1 ] && echo "$l" | grep -q 'veylorahd' && systemctl is-active --quiet $SVC; then :
+    elif [ $REINSTALL = 1 ] && [ $p = $FAUCET_PORT ] && echo "$l" | grep -q 'veylorah-wallet'; then echo "note: faucet wallet RPC is running on $p (kept)"
+    else refuse "port $p already in use: $l"; fi
   fi
 done
 for p in $P2P_PORT $RPC_PORT $FAUCET_PORT $RRPC_PORT; do case " $PROTECTED_PORTS " in *" $p "*) refuse "internal error: testnet port $p is protected";; esac; done
