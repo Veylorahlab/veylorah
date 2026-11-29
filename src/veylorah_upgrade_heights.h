@@ -33,8 +33,8 @@ constexpr uint64_t mainnet_placeholder_v17_height = 400000000; // ~1,500 years a
 constexpr uint64_t mainnet_placeholder_v18_height = 400000720;
 constexpr uint64_t mainnet_v17_height = mainnet_activation_set ? MAINNET_V17_HEIGHT : mainnet_placeholder_v17_height;
 constexpr uint64_t mainnet_v18_height = mainnet_activation_set ? MAINNET_V18_HEIGHT : mainnet_placeholder_v18_height;
-constexpr int64_t  mainnet_v17_time   = mainnet_activation_set ? MAINNET_V17_TIME : 4102444800; // 2100-01-01 placeholder
-constexpr int64_t  mainnet_v18_time   = mainnet_activation_set ? MAINNET_V18_TIME : 4102444801;
+constexpr int64_t  mainnet_v17_time   = mainnet_activation_set ? MAINNET_V17_TIME : 2145916800; // 2038-01-01 placeholder (fits a 32-bit time_t)
+constexpr int64_t  mainnet_v18_time   = mainnet_activation_set ? MAINNET_V18_TIME : 2145916801;
 
 static_assert(mainnet_activation_set || (MAINNET_V17_HEIGHT == 0 && MAINNET_V18_HEIGHT == 0),
   "set mainnet_activation_set = true together with the mainnet v17/v18 heights");
