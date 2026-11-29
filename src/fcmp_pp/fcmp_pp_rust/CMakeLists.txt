@@ -95,11 +95,37 @@ set(RUST_TARGET "${RUST_ARCH}-${RUST_PLATFORM}${RUST_TOOLCHAIN}")
 message(STATUS "Using Rust target ${RUST_TARGET}")
 
 # RUSTSEC-2026-0620: curve25519-dalek 4.1.3 compiles its AVX-512 backend (wrong scalar
-# multiplication on attacker-chosen points) only with a nightly compiler. Release and
-# normal builds must therefore use a stable rustc.
-execute_process(COMMAND rustc --version OUTPUT_VARIABLE VEYLORAH_RUSTC_VERSION OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
-if(VEYLORAH_RUSTC_VERSION MATCHES "nightly|-dev" AND NOT (CMAKE_BUILD_TYPE STREQUAL "Debug" AND SANITIZE))
-  message(FATAL_ERROR "Veylorah must be built with a stable Rust compiler (found: ${VEYLORAH_RUSTC_VERSION}). See RUSTSEC-2026-0620.")
+# multiplication on attacker-chosen points) only with a nightly compiler. Normal builds must
+# use a stable rustc. The check resolves the compiler exactly as Cargo would (RUSTC from the
+# environment, else rustc via rustup in the crate directory, which honours rust-toolchain
+# files and RUSTUP_TOOLCHAIN), then pins Cargo to that compiler's absolute path and removes
+# compiler wrappers, so the checked compiler is the one that builds.
+set(VEYLORAH_CARGO_ENV "")
+if(NOT (CMAKE_BUILD_TYPE STREQUAL "Debug" AND SANITIZE))
+  if(DEFINED ENV{RUSTC} AND NOT "$ENV{RUSTC}" STREQUAL "")
+    set(VEYLORAH_RUSTC_REQUESTED "$ENV{RUSTC}")
+  else()
+    set(VEYLORAH_RUSTC_REQUESTED "rustc")
+  endif()
+  execute_process(COMMAND "${VEYLORAH_RUSTC_REQUESTED}" --print sysroot
+    WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+    OUTPUT_VARIABLE VEYLORAH_RUST_SYSROOT OUTPUT_STRIP_TRAILING_WHITESPACE
+    RESULT_VARIABLE VEYLORAH_RUSTC_RESULT ERROR_QUIET)
+  if(NOT VEYLORAH_RUSTC_RESULT EQUAL 0 OR VEYLORAH_RUST_SYSROOT STREQUAL "")
+    message(FATAL_ERROR "Cannot run the Rust compiler '${VEYLORAH_RUSTC_REQUESTED}'")
+  endif()
+  set(VEYLORAH_RUSTC "${VEYLORAH_RUST_SYSROOT}/bin/rustc${CMAKE_EXECUTABLE_SUFFIX}")
+  if(NOT EXISTS "${VEYLORAH_RUSTC}")
+    message(FATAL_ERROR "Rust compiler not found at ${VEYLORAH_RUSTC}")
+  endif()
+  execute_process(COMMAND "${VEYLORAH_RUSTC}" -vV
+    OUTPUT_VARIABLE VEYLORAH_RUSTC_VV OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
+  string(REGEX MATCH "release: [^\n]*" VEYLORAH_RUSTC_RELEASE "${VEYLORAH_RUSTC_VV}")
+  if(VEYLORAH_RUSTC_RELEASE STREQUAL "" OR VEYLORAH_RUSTC_RELEASE MATCHES "nightly|dev")
+    message(FATAL_ERROR "Veylorah must be built with a stable Rust compiler (${VEYLORAH_RUSTC}: '${VEYLORAH_RUSTC_RELEASE}'). See RUSTSEC-2026-0620.")
+  endif()
+  message(STATUS "Rust compiler pinned for Cargo: ${VEYLORAH_RUSTC} (${VEYLORAH_RUSTC_RELEASE})")
+  set(VEYLORAH_CARGO_ENV "RUSTC=${VEYLORAH_RUSTC}" --unset=RUSTC_WRAPPER --unset=RUSTC_WORKSPACE_WRAPPER --unset=RUSTUP_TOOLCHAIN)
 endif()
 
 if(CMAKE_BUILD_TYPE STREQUAL "Debug")
@@ -134,7 +160,7 @@ add_custom_command(
   COMMENT "Building fcmp++ rust lib"
   OUTPUT ${FCMP_PP_RUST_HEADER}
   OUTPUT ${FCMP_PP_RUST_LIB}
-  COMMAND ${CMAKE_COMMAND} -E env CARGO_TARGET_DIR=${CMAKE_CURRENT_BINARY_DIR} ${CARGO_CMD}
+  COMMAND ${CMAKE_COMMAND} -E env ${VEYLORAH_CARGO_ENV} CARGO_TARGET_DIR=${CMAKE_CURRENT_BINARY_DIR} ${CARGO_CMD}
   COMMAND cp ${CMAKE_CURRENT_SOURCE_DIR}/fcmp++.h ${FCMP_PP_RUST_HEADER}
   COMMAND cp ${CMAKE_CURRENT_BINARY_DIR}/${RUST_TARGET}/${TARGET_DIR}/libfcmp_pp_rust.a ${FCMP_PP_RUST_LIB}
   COMMAND echo "Finished copying fcmp++ rust targets"
