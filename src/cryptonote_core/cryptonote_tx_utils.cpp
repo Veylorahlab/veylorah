@@ -260,10 +260,17 @@ namespace cryptonote
         ? std::string("Veylorah/mainnet/funding-v2/") + veylorah_mainnet::manifest_sha256 + "/"
         : std::string("Veylorah/devnet/funding-v2/"))
       + std::to_string(height) + "/" + std::to_string(index);
-    const crypto::hash h = crypto::cn_fast_hash(domain.data(), domain.size());
+    crypto::hash h = crypto::cn_fast_hash(domain.data(), domain.size());
     carrot::janus_anchor_t anchor;
     static_assert(sizeof(anchor.bytes) <= sizeof(h.data), "anchor size");
     memcpy(anchor.bytes, h.data, sizeof(anchor.bytes));
+    // Carrot rejects an all-zero anchor. If the hash ever yields one (probability 2^-128),
+    // re-derive deterministically so the block can still be built and validated identically.
+    for (uint32_t retry = 1; anchor == carrot::janus_anchor_t{}; ++retry) {
+      const std::string again = domain + "/nonzero/" + std::to_string(retry);
+      h = crypto::cn_fast_hash(again.data(), again.size());
+      memcpy(anchor.bytes, h.data, sizeof(anchor.bytes));
+    }
     return anchor;
   }
 
