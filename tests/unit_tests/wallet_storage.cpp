@@ -39,7 +39,7 @@ using namespace boost::filesystem;
 using namespace epee::file_io_utils;
 
 static constexpr const char WALLET_00fd416a_PRIMARY_ADDRESS[] =
-    "45p2SngJAPSJbqSiUvYfS3BfhEdxZmv8pDt25oW1LzxrZv9Uq6ARagiFViMGUE3gJk5VPWingCXVf1p2tyAy6SUeSHPhbve";
+    "Mp9KvMUackGJbqSiUvYfS3BfhEdxZmv8pDt25oW1LzxrZv9Uq6ARagiFViMGUE3gJk5VPWingCXVf1p2tyAy6SUeSLtWRLn";
 
 // https://github.com/monero-project/monero/blob/67d190ce7c33602b6a3b804f633ee1ddb7fbb4a1/src/wallet/wallet2.cpp#L156
 static constexpr const char WALLET2_ASCII_OUTPUT_MAGIC[] = "MoneroAsciiDataV1";
@@ -155,8 +155,23 @@ TEST(wallet_storage, store_to_mem2file)
     EXPECT_TRUE(is_file_exist(target_wallet_file.string() + ".keys"));
 }
 
+// tests/data/wallet_9svHk1 is a wallet cache recorded on another chain's testnet. Veylorah must
+// refuse it: its stored genesis block is not Veylorah's.
+TEST(wallet_storage, foreign_chain_cache_is_refused)
+{
+    const path wallet_file = unit_test::data_dir / "wallet_9svHk1";
+    epee::wipeable_string password("test");
+
+    tools::wallet2 w(cryptonote::TESTNET);
+    EXPECT_THROW(w.load(wallet_file.string(), password), tools::error::wallet_internal_error);
+}
+
 TEST(wallet_storage, export_key_images_uses_generated_key_image)
 {
+    // Needs a recorded wallet cache with received outputs. The only fixture (wallet_9svHk1) was
+    // recorded on another chain and is refused (see foreign_chain_cache_is_refused). Skipped
+    // until a Veylorah testnet fixture is recorded. Tracked as an open test-coverage item.
+    GTEST_SKIP() << "needs a Veylorah wallet fixture with received outputs";
     const path wallet_file = unit_test::data_dir / "wallet_9svHk1";
     epee::wipeable_string password("test");
 

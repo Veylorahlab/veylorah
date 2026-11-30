@@ -1503,6 +1503,21 @@ bool Blockchain::validate_miner_transaction(const block& b, size_t cumulative_bl
     partial_block_reward = false;
     return true;
   }
+  // FAKECHAIN exists only for the test suites (Blockchain::init requires test options for it and
+  // the daemon refuses it). It uses the mainnet configuration, so the same exact no-output genesis
+  // is accepted there too. A test chain may instead start from its own generated genesis block:
+  // that block is not exempt and is validated by the normal rules below.
+  if (m_nettype == FAKECHAIN && m_db->height() == 0 && b.miner_tx.vout.empty() && fee == 0 && already_generated_coins == 0)
+  {
+    block expected_genesis;
+    if (generate_genesis_block(expected_genesis, get_config(m_nettype).GENESIS_TX, get_config(m_nettype).GENESIS_NONCE)
+        && get_block_hash(b) == get_block_hash(expected_genesis))
+    {
+      base_reward = 0;
+      partial_block_reward = false;
+      return true;
+    }
+  }
   //validate reward
   uint64_t money_in_use = 0;
   for (auto& o: b.miner_tx.vout)

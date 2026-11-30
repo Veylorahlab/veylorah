@@ -437,8 +437,10 @@ void fake_pruned_blockchain::assert_chain_count() const
         "blockchain size mismatch");
     CHECK_AND_ASSERT_THROW_MES(m_block_entries.size() == m_curve_tree_roots.size(),
         "curve tree roots size mismatch");
-    CHECK_AND_ASSERT_THROW_MES(m_block_entries.empty() || m_num_outputs > 0,
-        "missing outputs in starting block");
+    // Veylorah's genesis block has no outputs, so a chain holding only the genesis block
+    // legitimately has zero outputs. Every later block has a coinbase output.
+    CHECK_AND_ASSERT_THROW_MES(m_block_entries.size() <= 1 || m_num_outputs > 0,
+        "missing outputs after the genesis block");
     CHECK_AND_ASSERT_THROW_MES(m_global_curve_tree.get_n_leaf_tuples() <= m_num_outputs,
         "tree has wrong number of leafs");
 }

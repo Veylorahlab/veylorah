@@ -46,6 +46,9 @@ set(GTEST_LIBRARIES gtest gtest_main)
 
 message(STATUS "Copying test data directory...")
 file(COPY data DESTINATION .) # Copy data directory from source root to build root
+# Re-run the copy when a fixture changes, so an existing build tree never tests stale data.
+file(GLOB_RECURSE VEYLORAH_TEST_DATA_FILES "${CMAKE_CURRENT_SOURCE_DIR}/data/*")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${VEYLORAH_TEST_DATA_FILES})
 
 if (CMAKE_BUILD_TYPE STREQUAL "fuzz" OR OSSFUZZ)
   add_subdirectory(fuzz)

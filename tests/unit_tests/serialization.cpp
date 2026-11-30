@@ -733,6 +733,11 @@ TEST(Serialization, serializes_ringct_types)
 
 TEST(Serialization, portability_wallet)
 {
+  // Checks field-by-field loading of wallet_9svHk1, a cache recorded on another chain's testnet.
+  // Veylorah refuses that file (genesis mismatch; see wallet_storage.foreign_chain_cache_is_refused).
+  // Skipped until a Veylorah testnet fixture is recorded. Tracked as an open test-coverage item.
+  GTEST_SKIP() << "needs a Veylorah wallet fixture";
+
   const cryptonote::network_type nettype = cryptonote::TESTNET;
   tools::wallet2 w(nettype);
   const boost::filesystem::path wallet_file = unit_test::data_dir / "wallet_9svHk1";
