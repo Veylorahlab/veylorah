@@ -1240,6 +1240,15 @@ namespace cryptonote
     tx_verification_context tvc{};
     if(!m_core.handle_incoming_tx(tx_blob, tx, txid, tvc, (req.do_not_relay ? relay_method::none : relay_method::local), false) || tvc.m_verifivation_failed)
     {
+      // A rejection that is not a routine one (low fee, double spend and the other
+      // m_no_drop_offense cases) cost a full verification under the incoming-tx lock.
+      // Count it against the client, as the P2P relay path does, so that a public RPC
+      // cannot be made to verify invalid proofs indefinitely. Clients on this machine
+      // are not counted: a block on the loopback address would also cut off the
+      // operator's own wallet, pool and monitoring for the block time.
+      if (!tvc.m_no_drop_offense && ctx && !ctx->m_remote_address.is_loopback())
+        add_host_fail(ctx);
+
       res.status = "Failed";
       std::string reason = "";
       if ((res.low_mixin = tvc.m_low_mixin))
