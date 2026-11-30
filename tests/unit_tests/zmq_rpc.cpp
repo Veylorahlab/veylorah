@@ -84,6 +84,19 @@ TEST(ZmqFullMessage, Request)
   EXPECT_STREQ("foo", parsed.getRequestType().c_str());
 }
 
+TEST(ZmqRpcBind, EmptyAddressIsLoopback)
+{
+  using cryptonote::rpc::zmq_rpc_bind_endpoint;
+  // An empty address must never turn into the "*" wildcard.
+  EXPECT_EQ("tcp://127.0.0.1:18082", zmq_rpc_bind_endpoint({}, "18082"));
+  EXPECT_EQ("tcp://127.0.0.1:*", zmq_rpc_bind_endpoint({}, {}));
+  // Explicit addresses, including an explicit wildcard, are passed through unchanged.
+  EXPECT_EQ("tcp://127.0.0.1:18082", zmq_rpc_bind_endpoint("127.0.0.1", "18082"));
+  EXPECT_EQ("tcp://0.0.0.0:18082", zmq_rpc_bind_endpoint("0.0.0.0", "18082"));
+  EXPECT_EQ("tcp://*:18082", zmq_rpc_bind_endpoint("*", "18082"));
+  EXPECT_EQ("tcp://[::1]:18082", zmq_rpc_bind_endpoint("[::1]", "18082"));
+}
+
 TEST(ZmqRestrictedMethods, BasicCoverage)
 {
   EXPECT_TRUE(cryptonote::rpc::is_blocked_in_restricted_mode("flush_txpool"));

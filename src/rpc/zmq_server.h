@@ -47,6 +47,11 @@ namespace cryptonote
 namespace rpc
 {
 
+//! \return The endpoint `ZmqServer::init_rpc` binds for `address` and `port`.
+//!   An empty `address` means loopback, never every interface: an external bind
+//!   has to be named explicitly so that the daemon's external-bind check sees it.
+std::string zmq_rpc_bind_endpoint(boost::string_ref address, boost::string_ref port);
+
 class ZmqServer final
 {
   public:
