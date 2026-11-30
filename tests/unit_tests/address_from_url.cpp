@@ -123,7 +123,13 @@ TEST(AddressFromURL, Disabled)
   tools::wallet2 wallet;
   wallet.enable_dns(false);
 
+  // A plain Veylorah mainnet address parses without DNS (same keys as tests/data/wallet_00fd416a).
   EXPECT_TRUE(cryptonote::get_account_address_from_str_or_url(
+      info, cryptonote::MAINNET,
+      "Mp9KvMUackGJbqSiUvYfS3BfhEdxZmv8pDt25oW1LzxrZv9Uq6ARagiFViMGUE3gJk5VPWingCXVf1p2tyAy6SUeSLtWRLn",
+      wallet.is_dns_enabled()));
+  // The upstream OpenAlias vector carries another chain's address prefix and must be refused.
+  EXPECT_FALSE(cryptonote::get_account_address_from_str_or_url(
       info, cryptonote::MAINNET, UPSTREAM_OPENALIAS_TEST_ADDR, wallet.is_dns_enabled()));
   EXPECT_FALSE(cryptonote::get_account_address_from_str_or_url(
       info, cryptonote::MAINNET, "donate.getmonero.org", wallet.is_dns_enabled()));
