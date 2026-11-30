@@ -1,4 +1,5 @@
 #pragma once
+#include <cstddef>
 #include <boost/program_options/variables_map.hpp>
 #include <string>
 #include <vector>

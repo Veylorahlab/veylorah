@@ -13,6 +13,7 @@
 
 #pragma once
 
+#include <cstdint>
 #include "carrot_impl/address_device.h"
 #include "carrot_impl/output_opening_types.h"
 #include "crypto/crypto.h"

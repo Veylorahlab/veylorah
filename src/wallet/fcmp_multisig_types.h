@@ -5,6 +5,7 @@
 
 #pragma once
 
+#include <cstdint>
 #include "carrot_impl/carrot_offchain_serialization.h"
 #include "carrot_impl/tx_proposal.h"
 #include "crypto/crypto.h"
