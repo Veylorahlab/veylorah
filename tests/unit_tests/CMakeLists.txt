@@ -116,6 +116,7 @@ set(unit_tests_sources
   ringdb.cpp
   wallet_hot_cold.cpp
   wallet_scanning.cpp
+  wallet_fee_bounds.cpp
   wallet_storage.cpp
   wallet_tx_builder.cpp
   wipeable_string.cpp

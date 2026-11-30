@@ -27,6 +27,7 @@
 // THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 #include "node_rpc_proxy.h"
+#include "fee_bounds.h"
 #include "rpc/core_rpc_server_commands_defs.h"
 #include "storages/http_abstract_invoke.h"
 
@@ -246,10 +247,25 @@ boost::optional<std::string> NodeRPCProxy::get_dynamic_base_fee_estimate(uint64_
       RETURN_ON_RPC_RESPONSE_ERROR(r, epee::json_rpc::error{}, resp_t, "get_fee_estimate");
     }
 
+    // The daemon is not trusted with the wallet's money: a fee level or rounding
+    // mask above what the protocol can produce is refused, and nothing is cached.
+    // The callers then fall back to the built-in default fee.
+    std::vector<uint64_t> fees = !resp_t.fees.empty() ? std::move(resp_t.fees) : std::vector<uint64_t>{resp_t.fee};
+    if (!tools::fee_bounds::fees_within_bounds(fees) || !tools::fee_bounds::fees_within_bounds({resp_t.fee}))
+    {
+      MERROR("Daemon returned a fee estimate above the protocol maximum; ignoring it. Use a daemon you trust.");
+      return boost::optional<std::string>("fee estimate out of range");
+    }
+    if (resp_t.quantization_mask != 0 && !tools::fee_bounds::quantization_mask_within_bounds(resp_t.quantization_mask))
+    {
+      MERROR("Daemon returned a fee quantization mask above the protocol maximum; ignoring it. Use a daemon you trust.");
+      return boost::optional<std::string>("fee quantization mask out of range");
+    }
+
     m_dynamic_base_fee_estimate = resp_t.fee;
     m_dynamic_base_fee_estimate_cached_height = height;
     m_dynamic_base_fee_estimate_grace_blocks = grace_blocks;
-    m_dynamic_base_fee_estimate_vector = !resp_t.fees.empty() ? std::move(resp_t.fees) : std::vector<uint64_t>{m_dynamic_base_fee_estimate};
+    m_dynamic_base_fee_estimate_vector = std::move(fees);
     m_fee_quantization_mask = resp_t.quantization_mask;
   }
 
@@ -277,6 +293,17 @@ boost::optional<std::string> NodeRPCProxy::get_fee_quantization_mask(uint64_t &f
       const boost::lock_guard<boost::recursive_mutex> lock{m_daemon_rpc_mutex};
       bool r = net_utils::invoke_http_json_rpc("/json_rpc", "get_fee_estimate", req_t, resp_t, m_http_client, rpc_timeout);
       RETURN_ON_RPC_RESPONSE_ERROR(r, epee::json_rpc::error{}, resp_t, "get_fee_estimate");
+    }
+
+    if (!tools::fee_bounds::fees_within_bounds({resp_t.fee}))
+    {
+      MERROR("Daemon returned a fee estimate above the protocol maximum; ignoring it. Use a daemon you trust.");
+      return boost::optional<std::string>("fee estimate out of range");
+    }
+    if (resp_t.quantization_mask != 0 && !tools::fee_bounds::quantization_mask_within_bounds(resp_t.quantization_mask))
+    {
+      MERROR("Daemon returned a fee quantization mask above the protocol maximum; ignoring it. Use a daemon you trust.");
+      return boost::optional<std::string>("fee quantization mask out of range");
     }
 
     m_dynamic_base_fee_estimate = resp_t.fee;
