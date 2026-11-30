@@ -34,11 +34,17 @@
 #include <boost/thread/mutex.hpp>
 #include <boost/optional.hpp>
 #include <system_error>
+#include <chrono>
 #include <csignal>
+#include <cstddef>
+#include <cstdint>
 #include <cstdio>
+#include <ctime>
 #include <functional>
 #include <memory>
 #include <string>
+#include <utility>
+#include <vector>
 
 #ifdef _WIN32
 #include "windows.h"
