@@ -29,6 +29,7 @@
 // Parts of this file are originally copyright (c) 2012-2013 The Cryptonote developers
 
 #pragma once
+#include <functional>
 
 #include "cryptonote_basic/cryptonote_format_utils.h"
 #include "carrot_core/carrot_enote_types.h"
@@ -51,6 +52,10 @@ namespace cryptonote
     uint64_t subsidy, uint64_t fee, uint8_t hf_version, network_type nettype = TESTNET);
   // v17+ (Carrot) funding: deterministic public Janus anchor of funding output `index` at `height`.
   carrot::janus_anchor_t veylorah_funding_anchor_v2(uint64_t height, size_t index, network_type nettype);
+  // The anchor's domain string, and the derivation with an injectable hash (used by unit tests).
+  std::string veylorah_funding_anchor_domain_v2(uint64_t height, size_t index, network_type nettype);
+  carrot::janus_anchor_t veylorah_derive_funding_anchor(const std::string& domain,
+    const std::function<crypto::hash(const std::string&)>& hash_fn);
   std::array<carrot::CarrotCoinbaseEnoteV1, 4> veylorah_expected_funding_enotes_v2(uint64_t height,
     uint64_t subsidy, network_type nettype);
   // Index of the miner's output in a (valid) coinbase; for pools and tooling.

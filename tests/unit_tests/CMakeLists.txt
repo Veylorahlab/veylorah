@@ -201,6 +201,7 @@ veylorah_add_minimal_executable(unit_tests_fcmp
   fcmp_pp.cpp
   tree_cache.cpp
   veylorah_v17_params.cpp
+  veylorah_funding_anchor.cpp
   unit_tests_utils.h)
 target_link_libraries(unit_tests_fcmp
   PRIVATE

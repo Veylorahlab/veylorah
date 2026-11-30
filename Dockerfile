@@ -26,8 +26,9 @@ FROM scratch
 
 COPY --from=builder /veylorah/build/bin/veylorahd /
 
-EXPOSE 18080
-EXPOSE 18081
+EXPOSE 58080
+EXPOSE 58089
 
 ENTRYPOINT ["/veylorahd"]
-CMD ["--p2p-bind-ip=0.0.0.0", "--p2p-bind-port=18080", "--rpc-bind-ip=0.0.0.0", "--rpc-bind-port=18081", "--non-interactive", "--confirm-external-bind"]
+# Full RPC stays on loopback inside the container; only the restricted RPC is exposed.
+CMD ["--p2p-bind-ip=0.0.0.0", "--p2p-bind-port=58080", "--rpc-bind-ip=127.0.0.1", "--rpc-bind-port=58081", "--rpc-restricted-bind-ip=0.0.0.0", "--rpc-restricted-bind-port=58089", "--non-interactive", "--confirm-external-bind"]

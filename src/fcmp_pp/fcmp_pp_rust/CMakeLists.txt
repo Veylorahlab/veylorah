@@ -94,11 +94,59 @@ endif()
 set(RUST_TARGET "${RUST_ARCH}-${RUST_PLATFORM}${RUST_TOOLCHAIN}")
 message(STATUS "Using Rust target ${RUST_TARGET}")
 
+# RUSTSEC-2026-0620: curve25519-dalek 4.1.3 compiles its AVX-512 backend (wrong scalar
+# multiplication on attacker-chosen points) only with a nightly compiler. Normal builds must
+# use a stable rustc. The check resolves the compiler exactly as Cargo would (RUSTC from the
+# environment, else rustc via rustup in the crate directory, which honours rust-toolchain
+# files and RUSTUP_TOOLCHAIN), then pins Cargo to that compiler's absolute path and disables
+# compiler wrappers, so the checked compiler is the one that builds.
+set(VEYLORAH_CARGO_ENV "")
+if(NOT (CMAKE_BUILD_TYPE STREQUAL "Debug" AND SANITIZE))
+  if(DEFINED ENV{RUSTC} AND NOT "$ENV{RUSTC}" STREQUAL "")
+    set(VEYLORAH_RUSTC_REQUESTED "$ENV{RUSTC}")
+  else()
+    set(VEYLORAH_RUSTC_REQUESTED "rustc")
+  endif()
+  execute_process(COMMAND "${VEYLORAH_RUSTC_REQUESTED}" --print sysroot
+    WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+    OUTPUT_VARIABLE VEYLORAH_RUST_SYSROOT OUTPUT_STRIP_TRAILING_WHITESPACE
+    RESULT_VARIABLE VEYLORAH_RUSTC_RESULT ERROR_QUIET)
+  if(NOT VEYLORAH_RUSTC_RESULT EQUAL 0 OR VEYLORAH_RUST_SYSROOT STREQUAL "")
+    message(FATAL_ERROR "Cannot run the Rust compiler '${VEYLORAH_RUSTC_REQUESTED}'")
+  endif()
+  # The compiler runs on the build host, so use the host's executable suffix
+  # (CMAKE_EXECUTABLE_SUFFIX describes the target, e.g. .exe when cross-compiling to Windows).
+  if(CMAKE_HOST_WIN32)
+    set(VEYLORAH_HOST_EXE_SUFFIX ".exe")
+  else()
+    set(VEYLORAH_HOST_EXE_SUFFIX "")
+  endif()
+  set(VEYLORAH_RUSTC "${VEYLORAH_RUST_SYSROOT}/bin/rustc${VEYLORAH_HOST_EXE_SUFFIX}")
+  if(NOT EXISTS "${VEYLORAH_RUSTC}")
+    message(FATAL_ERROR "Rust compiler not found at ${VEYLORAH_RUSTC}")
+  endif()
+  execute_process(COMMAND "${VEYLORAH_RUSTC}" -vV
+    OUTPUT_VARIABLE VEYLORAH_RUSTC_VV OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
+  string(REGEX MATCH "release: [^\n]*" VEYLORAH_RUSTC_RELEASE "${VEYLORAH_RUSTC_VV}")
+  if(VEYLORAH_RUSTC_RELEASE STREQUAL "" OR VEYLORAH_RUSTC_RELEASE MATCHES "nightly|dev")
+    message(FATAL_ERROR "Veylorah must be built with a stable Rust compiler (${VEYLORAH_RUSTC}: '${VEYLORAH_RUSTC_RELEASE}'). See RUSTSEC-2026-0620.")
+  endif()
+  message(STATUS "Rust compiler pinned for Cargo: ${VEYLORAH_RUSTC} (${VEYLORAH_RUSTC_RELEASE})")
+  # Wrappers are set to empty values, not unset: an unset variable lets Cargo fall back to
+  # build.rustc-wrapper / build.rustc-workspace-wrapper from its configuration files.
+  set(VEYLORAH_CARGO_ENV "RUSTC=${VEYLORAH_RUSTC}" "RUSTC_WRAPPER=" "RUSTC_WORKSPACE_WRAPPER=" --unset=RUSTUP_TOOLCHAIN)
+else()
+  # Debug+SANITIZE (nightly): the mandatory flags are passed in RUSTFLAGS, which Cargo ignores
+  # whenever CARGO_ENCODED_RUSTFLAGS is set (even to an empty value), so remove it. Wrappers
+  # are disabled so they cannot drop the flags.
+  set(VEYLORAH_CARGO_ENV --unset=CARGO_ENCODED_RUSTFLAGS "RUSTC_WRAPPER=" "RUSTC_WORKSPACE_WRAPPER=")
+endif()
+
 if(CMAKE_BUILD_TYPE STREQUAL "Debug")
   if(SANITIZE)
     message(STATUS "Using Rust ASAN")
     # Rust ASAN is an experimental feature included in nightly at time of writing
-    set(CARGO_CMD RUSTFLAGS=-Zsanitizer=address cargo +nightly build --locked --target "${RUST_TARGET}" ${CARGO_OPTIONS})
+    set(CARGO_CMD "RUSTFLAGS=-Zsanitizer=address --cfg curve25519_dalek_backend=\"serial\"" cargo +nightly build --locked --target "${RUST_TARGET}" ${CARGO_OPTIONS})
   else()
     set(CARGO_CMD cargo build --locked --target "${RUST_TARGET}" ${CARGO_OPTIONS})
   endif()
@@ -126,7 +174,7 @@ add_custom_command(
   COMMENT "Building fcmp++ rust lib"
   OUTPUT ${FCMP_PP_RUST_HEADER}
   OUTPUT ${FCMP_PP_RUST_LIB}
-  COMMAND ${CMAKE_COMMAND} -E env CARGO_TARGET_DIR=${CMAKE_CURRENT_BINARY_DIR} ${CARGO_CMD}
+  COMMAND ${CMAKE_COMMAND} -E env ${VEYLORAH_CARGO_ENV} CARGO_TARGET_DIR=${CMAKE_CURRENT_BINARY_DIR} ${CARGO_CMD}
   COMMAND cp ${CMAKE_CURRENT_SOURCE_DIR}/fcmp++.h ${FCMP_PP_RUST_HEADER}
   COMMAND cp ${CMAKE_CURRENT_BINARY_DIR}/${RUST_TARGET}/${TARGET_DIR}/libfcmp_pp_rust.a ${FCMP_PP_RUST_LIB}
   COMMAND echo "Finished copying fcmp++ rust targets"
