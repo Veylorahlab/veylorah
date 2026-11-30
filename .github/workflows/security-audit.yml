@@ -136,6 +136,7 @@ jobs:
               status=0
               gitleaks git "$GITHUB_WORKSPACE" --log-opts=HEAD \
                 --config "$RUNNER_TEMP/gitleaks.toml" --ignore-gitleaks-allow \
+                --gitleaks-ignore-path "$GITHUB_WORKSPACE/.gitleaksignore" \
                 --redact=100 --no-color --no-banner --timeout=1200 \
                 --report-format=json \
                 --report-path="$RUNNER_TEMP/private-gitleaks/results.json" \
