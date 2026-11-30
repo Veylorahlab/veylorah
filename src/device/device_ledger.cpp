@@ -391,6 +391,11 @@ namespace hw {
       if (apdu_verbose) {
         char  strbuffer[1024];
         snprintf(strbuffer, sizeof(strbuffer), "%.04x ", this->sw);
+        // The reply to INS_GET_KEY / IO_SECRET_KEY is the private view key: never log it.
+        if (this->buffer_send[1] == INS_GET_KEY && this->buffer_send[2] == IO_SECRET_KEY) {
+          MDEBUG( "RESP : " << strbuffer << "<" << this->length_recv << " bytes not logged: secret key export>");
+          return;
+        }
         const size_t len = strlen(strbuffer);
         buffer_to_str(strbuffer+len, sizeof(strbuffer)-len, (char*)(this->buffer_recv), this->length_recv);
         MDEBUG( "RESP : " << strbuffer);

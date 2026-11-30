@@ -1118,7 +1118,14 @@ namespace cryptonote
       if (!m_core.handle_incoming_tx(tx_blob, tx, tx_hash, tvc, tx_relay, true) && !tvc.m_no_drop_offense)
       {
         LOG_PRINT_CCONTEXT_L1("Tx verification failed, dropping connection");
-        drop_connection(context, false, false);
+        // Count the failure against the host. Without a score, a peer could reconnect
+        // and resend invalid proofs indefinitely, each costing a full verification
+        // under the incoming-tx lock. Failures that honest peers produce routinely
+        // (low fee, double spend, relay-only rules) set m_no_drop_offense and never
+        // reach this branch. The cost of a false positive is bounded: a host is only
+        // blocked after more than P2P_IP_FAILS_BEFORE_BLOCK failures, for
+        // P2P_IP_BLOCKTIME seconds.
+        drop_connection(context, true, false);
         return LEVIN_ERROR_CONNECTION;
       }
 

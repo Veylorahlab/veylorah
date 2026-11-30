@@ -40,6 +40,7 @@ set(wallet_sources
   pending_tx_validation.cpp
   ringdb.cpp
   node_rpc_proxy.cpp
+  fee_bounds.cpp
   message_store.cpp
   message_transporter.cpp
   misc_wallet_utils.cpp

@@ -94,6 +94,7 @@ namespace net_utils
 			chunked_state m_chunked_state;
 			std::string m_chunked_cache;
 			bool m_auto_connect;
+			uint64_t m_max_response_body_size;
 			critical_section m_lock;
 
 		public:
@@ -112,6 +113,7 @@ namespace net_utils
 				, m_chunked_state()
 				, m_chunked_cache()
 				, m_auto_connect(true)
+				, m_max_response_body_size(0)
 				, m_lock()
 			{}
 
@@ -128,6 +130,12 @@ namespace net_utils
 				m_port = std::move(port);
 				m_auth = user ? http_client_auth{std::move(*user)} : http_client_auth{};
 				m_net_client.set_ssl(std::move(ssl_options));
+			}
+
+			void set_max_response_body_size(uint64_t max_bytes) override
+			{
+				CRITICAL_REGION_LOCAL(m_lock);
+				m_max_response_body_size = max_bytes;
 			}
 
 			void set_auto_connect(bool auto_connect) override
@@ -168,6 +176,16 @@ namespace net_utils
 			virtual bool handle_target_data(std::string& piece_of_transfer) override
 			{
 				CRITICAL_REGION_LOCAL(m_lock);
+				// The peer chooses how much it sends. Stop before the body outgrows the
+				// caller's limit, whichever framing (length, chunked, close) is in use.
+				if (m_max_response_body_size != 0 &&
+					(m_response_info.m_body.size() > m_max_response_body_size ||
+					 piece_of_transfer.size() > m_max_response_body_size - m_response_info.m_body.size()))
+				{
+					MERROR("HTTP response body exceeds the limit of " << m_max_response_body_size << " bytes, dropping the response");
+					m_state = reciev_machine_state_error;
+					return false;
+				}
 				m_response_info.m_body += piece_of_transfer;
         piece_of_transfer.clear();
 				return true;
@@ -423,8 +441,11 @@ namespace net_utils
 					return true;
 				}
         need_more_data = true;
-				m_pcontent_encoding_handler->update_in(recv_buff);
-
+				if (!m_pcontent_encoding_handler->update_in(recv_buff))
+				{
+					m_state = reciev_machine_state_error;
+					return false;
+				}
 
 				return true;
 			}
@@ -755,6 +776,14 @@ namespace net_utils
 					}
 					else
 					{
+						// Refuse a declared length over the limit before reading any of it.
+						// (The limit is checked again on the decoded body as it arrives.)
+						if (m_max_response_body_size != 0 && m_len_in_summary > m_max_response_body_size)
+						{
+							MERROR("HTTP response declares " << m_len_in_summary << " bytes, over the limit of " << m_max_response_body_size << ", dropping the response");
+							m_state = reciev_machine_state_error;
+							return false;
+						}
 						m_len_in_remain = m_len_in_summary;
 						m_state = reciev_machine_state_body_content_len;
 						return true;

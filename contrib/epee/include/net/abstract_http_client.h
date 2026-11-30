@@ -66,6 +66,8 @@ namespace http
     virtual bool set_proxy(const std::string& address);
     virtual void set_server(std::string host, std::string port, boost::optional<login> user, ssl_options_t ssl_options = ssl_support_t::e_ssl_support_autodetect) = 0;
     virtual void set_auto_connect(bool auto_connect) = 0;
+    //! Refuse a response whose (decoded) body is larger than `max_bytes`; 0 means no limit. Clients that do not buffer responses may ignore it.
+    virtual void set_max_response_body_size(uint64_t max_bytes) { (void)max_bytes; }
     virtual bool connect(std::chrono::milliseconds timeout) = 0;
     virtual bool disconnect() = 0;
     virtual bool shutdown() { return disconnect(); } // tear down: the client need not be usable afterwards; overrides should interrupt blocked calls and be callable from another thread (the default plain disconnect() gives neither guarantee)

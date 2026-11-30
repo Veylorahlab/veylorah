@@ -32,6 +32,7 @@
 #include "wallet_errors.h"
 #include "net/http_client.h"
 #include "net/net_parse_helpers.h"
+#include "common/util.h"
 #include <algorithm>
 
 #undef VEYLORAH_DEFAULT_LOG_CATEGORY
@@ -96,7 +97,16 @@ void message_transporter::set_options(const std::string &bitmessage_address, con
   }
   m_bitmessage_login = bitmessage_login;
 
-  m_http_client->set_server(address_parts.host, std::to_string(address_parts.port), boost::none);
+  // The API login is sent as HTTP Basic authentication on every call. On the same
+  // machine the transport may stay as it was (TLS if offered). For any other host,
+  // require TLS with a certificate that verifies against the system CA store: the
+  // default "autodetect" mode would accept an unverified certificate and fall back
+  // to plaintext, exposing the login. A plain-HTTP remote endpoint has to be reached
+  // through a local tunnel instead.
+  const epee::net_utils::ssl_support_t ssl_support = tools::is_local_address(m_bitmessage_url)
+    ? epee::net_utils::ssl_support_t::e_ssl_support_autodetect
+    : epee::net_utils::ssl_support_t::e_ssl_support_enabled;
+  m_http_client->set_server(address_parts.host, std::to_string(address_parts.port), boost::none, ssl_support);
 }
 
 bool message_transporter::receive_messages(const std::vector<std::string> &destination_transport_addresses,

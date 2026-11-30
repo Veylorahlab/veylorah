@@ -219,6 +219,23 @@ void ZmqServer::serve()
   }
 }
 
+std::string zmq_rpc_bind_endpoint(boost::string_ref address, boost::string_ref port)
+{
+  // ZMQ RPC is unauthenticated. An empty address used to become "*" (every
+  // interface) here, although the daemon's external-bind check skips an empty
+  // value. Empty now means loopback; "*" or 0.0.0.0 must be given explicitly.
+  if (address.empty())
+    address = "127.0.0.1";
+  if (port.empty())
+    port = "*";
+
+  std::string bind_address = "tcp://";
+  bind_address.append(address.data(), address.size());
+  bind_address += ":";
+  bind_address.append(port.data(), port.size());
+  return bind_address;
+}
+
 void* ZmqServer::init_rpc(boost::string_ref address, boost::string_ref port)
 {
   if (!context)
@@ -227,15 +244,7 @@ void* ZmqServer::init_rpc(boost::string_ref address, boost::string_ref port)
     return nullptr;
   }
 
-  if (address.empty())
-    address = "*";
-  if (port.empty())
-    port = "*";
-
-  std::string bind_address = "tcp://";
-  bind_address.append(address.data(), address.size());
-  bind_address += ":";
-  bind_address.append(port.data(), port.size());
+  const std::string bind_address = zmq_rpc_bind_endpoint(address, port);
 
   rep_socket = init_socket(context.get(), ZMQ_REP, {std::addressof(bind_address), 1});
   return bool(rep_socket) ? context.get() : nullptr;

@@ -69,6 +69,7 @@ set(unit_tests_sources
   hashchain.cpp
   hmac_keccak.cpp
   http.cpp
+  http_client_response_limit.cpp
   keccak.cpp
   levin.cpp
   logging.cpp
@@ -116,6 +117,7 @@ set(unit_tests_sources
   ringdb.cpp
   wallet_hot_cold.cpp
   wallet_scanning.cpp
+  wallet_fee_bounds.cpp
   wallet_storage.cpp
   wallet_tx_builder.cpp
   wipeable_string.cpp
