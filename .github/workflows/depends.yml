@@ -99,13 +99,13 @@ jobs:
           echo "$HOME/.cargo/bin" >> $GITHUB_PATH
     - name: configure git
       run: git config --global --add safe.directory '*'
-    - uses: actions/checkout@v5
+    - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
       with:
         fetch-depth: 0
         submodules: recursive
 # Most volatile cache
     - name: restore ccache
-      uses: actions/cache/restore@v5
+      uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
       id: ccache-restore
       with:
         path: ~/.cache/ccache
@@ -113,7 +113,7 @@ jobs:
         restore-keys: ccache-${{ matrix.toolchain.host }}-
 # Less volatile cache
     - name: restore depends cache
-      uses: actions/cache/restore@v5
+      uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
       id: depends-restore
       with:
         path: contrib/depends/built
@@ -130,18 +130,18 @@ jobs:
         ${{env.CCACHE_SETTINGS}}
         make depends target=${{ matrix.toolchain.host }} -j${{env.MAKE_JOB_COUNT}}
     - name: save ccache
-      uses: actions/cache/save@v5
+      uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
       if: github.event_name != 'pull_request' && steps.ccache-restore.outputs.cache-hit != 'true'
       with:
         path: ~/.cache/ccache
         key: ${{ steps.ccache-restore.outputs.cache-primary-key }}
     - name: save depends cache
-      uses: actions/cache/save@v5
+      uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
       if: github.event_name != 'pull_request' && steps.depends-restore.outputs.cache-hit != 'true'
       with:
         path: contrib/depends/built
         key: ${{ steps.depends-restore.outputs.cache-primary-key }}
-    - uses: actions/upload-artifact@v7
+    - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
       if: ${{ matrix.toolchain.host == 'x86_64-w64-mingw32' || matrix.toolchain.host == 'x86_64-apple-darwin' || matrix.toolchain.host == 'arm64-apple-darwin' || matrix.toolchain.host == 'x86_64-unknown-linux-gnu' }}
       with:
         name: ${{ matrix.toolchain.name }}
