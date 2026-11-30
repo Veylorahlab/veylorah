@@ -954,7 +954,7 @@ TEST(HTTP, Server_Parses_First_Header_After_Split_Request_Line)
 TEST(HTTP, Server_Rejects_Malformed_Content_Length)
 {
   const std::string body = "0123456789";
-  for (const char* len : {"5abc", "0x10", "+10", "1 0", "abc"})
+  for (const char* len : {"", "5abc", "0x10", "+10", "1 0", "5,5", "5, 5", "abc"})
   {
     const auto capture = feed_http_request(
       "POST /json_rpc HTTP/1.1\r\n"
@@ -967,6 +967,74 @@ TEST(HTTP, Server_Rejects_Malformed_Content_Length)
     EXPECT_FALSE(capture.results.front()) << "accepted Content-Length: " << len;
     EXPECT_TRUE(capture.requests.empty()) << "accepted Content-Length: " << len;
   }
+}
+
+TEST(HTTP, Server_Rejects_Duplicate_Content_Length)
+{
+  // A second length is refused whether it disagrees, agrees, or differs only in case,
+  // and the request hidden behind the first body is never dispatched.
+  const std::pair<const char*, const char*> duplicates[] = {
+    {"Content-Length", "5"}, {"Content-Length", "10"}, {"Content-Length", "0"}, {"content-length", "10"}, {"CONTENT-LENGTH", "0"}};
+  for (const auto& duplicate : duplicates)
+  {
+    const auto capture = feed_http_request(
+      "POST /json_rpc HTTP/1.1\r\n"
+      "Content-Length: 5\r\n" + std::string(duplicate.first) + ": " + duplicate.second + "\r\n"
+      "Host: example.com\r\n"
+      "\r\n"
+      "helloGET /hidden HTTP/1.1\r\n"
+      "Host: example.com\r\n"
+      "\r\n"
+    );
+
+    ASSERT_EQ(1u, capture.results.size());
+    EXPECT_FALSE(capture.results.front()) << duplicate.first << ": " << duplicate.second;
+    EXPECT_TRUE(capture.requests.empty()) << duplicate.first << ": " << duplicate.second;
+  }
+}
+
+TEST(HTTP, Server_Rejects_Transfer_Encoding)
+{
+  // On its own, with a length before it, and with a length after it.
+  for (const char* headers : {"Transfer-Encoding: chunked\r\n",
+                              "Content-Length: 5\r\ntransfer-encoding: gzip\r\n",
+                              "Transfer-Encoding: chunked\r\nContent-Length: 5\r\n"})
+  {
+    const auto capture = feed_http_request(
+      "POST /json_rpc HTTP/1.1\r\n" + std::string(headers) +
+      "Host: example.com\r\n"
+      "\r\n"
+      "5\r\nhello\r\n0\r\n\r\n"
+      "GET /hidden HTTP/1.1\r\n"
+      "Host: example.com\r\n"
+      "\r\n"
+    );
+
+    ASSERT_EQ(1u, capture.results.size());
+    EXPECT_FALSE(capture.results.front()) << headers;
+    EXPECT_TRUE(capture.requests.empty()) << headers;
+  }
+}
+
+TEST(HTTP, Server_Accepts_Unambiguous_Persistent_Requests)
+{
+  const auto capture = feed_http_request(std::vector<std::string>{
+    "POST /json_rpc HTTP/1.1\r\n"
+    "Content-Length: 5\r\n"
+    "Host: example.com\r\n"
+    "\r\n"
+    "hello",
+    "GET /status HTTP/1.1\r\n"
+    "Host: example.com\r\n"
+    "\r\n"
+  });
+
+  ASSERT_EQ(2u, capture.results.size());
+  EXPECT_TRUE(capture.results[0]);
+  EXPECT_TRUE(capture.results[1]);
+  ASSERT_EQ(2u, capture.requests.size());
+  EXPECT_EQ("hello", capture.requests[0].m_body);
+  EXPECT_EQ("/status", capture.requests[1].m_URI);
 }
 
 TEST(HTTP, Server_Rejects_Malformed_First_Header)

@@ -552,6 +552,7 @@ namespace net_utils
 			return false;
 
 		size_t cur = 0;
+		bool have_content_length = false;
 
 		while(cur < pos)
 		{
@@ -576,11 +577,27 @@ namespace net_utils
 			else if(boost::iequals(name, "Referer"))
 				body_info.m_referer = std::string(value.data(), value.size());
 			else if(boost::iequals(name, "Content-Length"))
+			{
+				// A request body has exactly one length. A second Content-Length, even an
+				// identical one, leaves the framing open to interpretation: an intermediary
+				// may pick the other value and disagree about where this request ends.
+				// An empty value is refused too: it would read as "no body" here while the
+				// bytes that follow could be a body to something else.
+				if(have_content_length || value.empty())
+					return false;
+				have_content_length = true;
 				body_info.m_content_length = std::string(value.data(), value.size());
+			}
 			else if(boost::iequals(name, "Content-Type"))
 				body_info.m_content_type = std::string(value.data(), value.size());
 			else if(boost::iequals(name, "Transfer-Encoding"))
-				body_info.m_transfer_encoding = std::string(value.data(), value.size());
+			{
+				// This server frames request bodies by Content-Length only and does not
+				// decode transfer codings. Ignoring the field (as before) would frame the
+				// request differently from an intermediary that honours it, so refuse it,
+				// with or without a Content-Length.
+				return false;
+			}
 			else if(boost::iequals(name, "Content-Encoding"))
 				body_info.m_content_encoding = std::string(value.data(), value.size());
 			else if(boost::iequals(name, "Host"))
