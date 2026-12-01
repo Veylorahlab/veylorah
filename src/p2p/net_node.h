@@ -282,7 +282,18 @@ namespace nodetool
     virtual bool unblock_subnet(const epee::net_utils::ipv4_network_subnet &subnet);
     virtual bool clear_bans();
     virtual bool is_host_blocked(const epee::net_utils::network_address &address, time_t *seconds) { CRITICAL_REGION_LOCAL(m_blocked_hosts_lock); return !is_remote_host_allowed(address, seconds); }
-    virtual std::map<std::string, time_t> get_blocked_hosts() { CRITICAL_REGION_LOCAL(m_blocked_hosts_lock); return m_blocked_hosts; }
+    virtual std::map<std::string, time_t> get_blocked_hosts()
+    {
+      CRITICAL_REGION_LOCAL(m_blocked_hosts_lock);
+      std::map<std::string, time_t> blocked_hosts = m_blocked_hosts;
+      for (const auto &prefix : m_blocked_ipv6_prefixes)
+      {
+        auto entry = blocked_hosts.find(prefix.first);
+        if (entry == blocked_hosts.end() || entry->second < prefix.second)
+          blocked_hosts[prefix.first] = prefix.second;
+      }
+      return blocked_hosts;
+    }
     virtual std::map<epee::net_utils::ipv4_network_subnet, time_t> get_blocked_subnets() { CRITICAL_REGION_LOCAL(m_blocked_hosts_lock); return m_blocked_subnets; }
 
     virtual void add_used_stripe_peer(const typename t_payload_net_handler::connection_context &context);
@@ -338,6 +349,7 @@ namespace nodetool
     virtual void for_each_connection(std::function<bool(typename t_payload_net_handler::connection_context&, peerid_type, uint32_t)> f);
     virtual bool for_connection(const boost::uuids::uuid&, std::function<bool(typename t_payload_net_handler::connection_context&, peerid_type, uint32_t)> f);
     virtual bool add_host_fail(const epee::net_utils::network_address &address, unsigned int score = 1);
+    bool block_host(epee::net_utils::network_address address, time_t seconds, bool add_only, bool use_ipv6_prefix);
     //----------------- i_connection_filter  --------------------------------------------------------
     virtual bool is_remote_host_allowed(const epee::net_utils::network_address &address, time_t *t = NULL);
     //----------------- i_connection_limit  ---------------------------------------------------------
@@ -469,8 +481,9 @@ namespace nodetool
     std::map<std::string, time_t> m_conn_fails_cache;
     epee::critical_section m_conn_fails_cache_lock;
 
-    epee::critical_section m_blocked_hosts_lock; // for both hosts and subnets
+    epee::critical_section m_blocked_hosts_lock; // for hosts, IPv6 prefixes and subnets
     std::map<std::string, time_t> m_blocked_hosts;
+    std::map<std::string, time_t> m_blocked_ipv6_prefixes;
     std::map<epee::net_utils::ipv4_network_subnet, time_t> m_blocked_subnets;
 
     epee::critical_section m_host_fails_score_lock;

@@ -321,6 +321,9 @@ TEST(node_server, p2p_connection_limit_ipv6_by_64)
 
   EXPECT_TRUE(nodetool::is_same_p2p_connection_limit_host(ipv6_a, ipv6_b));
   EXPECT_FALSE(nodetool::is_same_p2p_connection_limit_host(ipv6_a, ipv6_c));
+  EXPECT_EQ("2001:db8:abcd:1234::", nodetool::get_p2p_host_fail_key(ipv6_a));
+  EXPECT_EQ(nodetool::get_p2p_host_fail_key(ipv6_a), nodetool::get_p2p_host_fail_key(ipv6_b));
+  EXPECT_NE(nodetool::get_p2p_host_fail_key(ipv6_a), nodetool::get_p2p_host_fail_key(ipv6_c));
 
   const epee::net_utils::network_address loopback_a{
     epee::net_utils::ipv6_network_address{boost::asio::ip::address_v6::loopback(), 18080}
@@ -329,6 +332,7 @@ TEST(node_server, p2p_connection_limit_ipv6_by_64)
     epee::net_utils::ipv6_network_address{boost::asio::ip::make_address_v6("::2"), 18080}
   };
   EXPECT_FALSE(nodetool::is_same_p2p_connection_limit_host(loopback_a, loopback_b));
+  EXPECT_EQ(loopback_a.host_str(), nodetool::get_p2p_host_fail_key(loopback_a));
 
   const epee::net_utils::network_address link_local_a{
     epee::net_utils::ipv6_network_address{boost::asio::ip::make_address_v6("fe80::1"), 18080}
@@ -576,6 +580,47 @@ TEST(ban, add)
   ASSERT_TRUE(is_blocked(server,MAKE_IPV4_ADDRESS(1,2,3,4), &t));
   ASSERT_FALSE(is_blocked(server,MAKE_IPV4_ADDRESS(1,2,3,5)));
   ASSERT_TRUE(t >= 4);
+}
+
+TEST(ban, ipv6_failure_score_by_64)
+{
+  test_core pr_core;
+  cryptonote::t_cryptonote_protocol_handler<test_core> cprotocol(pr_core, NULL);
+  Server server(cprotocol);
+  cprotocol.set_p2p_endpoint(&server);
+
+  const auto make_ipv6 = [](const char* ip) {
+    return epee::net_utils::network_address{
+      epee::net_utils::ipv6_network_address{boost::asio::ip::make_address_v6(ip), 18080}
+    };
+  };
+  const epee::net_utils::network_address first = make_ipv6("2606:4700:4700:1234::1");
+  const epee::net_utils::network_address sibling = make_ipv6("2606:4700:4700:1234::2");
+  const epee::net_utils::network_address other_prefix = make_ipv6("2606:4700:4700:1235::1");
+  time_t seconds = 0;
+
+  // Explicit host bans remain exact even for public IPv6 addresses.
+  ASSERT_TRUE(server.block_host(first));
+  EXPECT_TRUE(server.is_host_blocked(first, &seconds));
+  EXPECT_FALSE(server.is_host_blocked(sibling, &seconds));
+  ASSERT_TRUE(server.unblock_host(first));
+
+  nodetool::i_p2p_endpoint<cryptonote::cryptonote_connection_context>& endpoint = server;
+  ASSERT_TRUE(endpoint.add_host_fail(first, P2P_IP_FAILS_BEFORE_BLOCK));
+  EXPECT_FALSE(server.is_host_blocked(first, &seconds));
+
+  // A sibling /128 crosses the shared threshold and bans only that /64.
+  ASSERT_TRUE(endpoint.add_host_fail(sibling));
+  EXPECT_TRUE(server.is_host_blocked(first, &seconds));
+  EXPECT_TRUE(server.is_host_blocked(sibling, &seconds));
+  EXPECT_FALSE(server.is_host_blocked(other_prefix, &seconds));
+  ASSERT_EQ(1u, server.get_blocked_hosts().size());
+  EXPECT_EQ(1u, server.get_blocked_hosts().count("2606:4700:4700:1234::"));
+
+  // Any address in the automatic ban's prefix can remove that ban.
+  ASSERT_TRUE(server.unblock_host(sibling));
+  EXPECT_FALSE(server.is_host_blocked(first, &seconds));
+  EXPECT_FALSE(server.is_host_blocked(sibling, &seconds));
 }
 
 TEST(ban, limit)
