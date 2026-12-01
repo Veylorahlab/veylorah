@@ -230,18 +230,30 @@ namespace nodetool
     return is_forbidden_ipv4_mapped_ipv6_address(address);
   }
 
+  inline boost::optional<std::string> get_p2p_ipv6_prefix_key(const epee::net_utils::network_address& address)
+  {
+    if (address.get_type_id() != epee::net_utils::ipv6_network_address::get_type_id())
+      return boost::none;
+
+    const boost::asio::ip::address_v6 ip = address.as<const epee::net_utils::ipv6_network_address>().ip();
+    if (!epee::net_utils::should_group_ipv6_by_prefix(ip))
+      return boost::none;
+
+    return epee::net_utils::get_ipv6_subnet_address(ip, 64).to_string();
+  }
+
+  inline std::string get_p2p_host_fail_key(const epee::net_utils::network_address& address)
+  {
+    const boost::optional<std::string> prefix = get_p2p_ipv6_prefix_key(address);
+    return prefix ? *prefix : address.host_str();
+  }
+
   inline bool is_same_p2p_connection_limit_host(const epee::net_utils::network_address& left, const epee::net_utils::network_address& right)
   {
-    if (left.get_type_id() == epee::net_utils::ipv6_network_address::get_type_id() &&
-        right.get_type_id() == epee::net_utils::ipv6_network_address::get_type_id())
-    {
-      const boost::asio::ip::address_v6 left_ip = left.as<const epee::net_utils::ipv6_network_address>().ip();
-      const boost::asio::ip::address_v6 right_ip = right.as<const epee::net_utils::ipv6_network_address>().ip();
-      if (epee::net_utils::should_group_ipv6_by_prefix(left_ip) &&
-          epee::net_utils::should_group_ipv6_by_prefix(right_ip))
-        return epee::net_utils::get_ipv6_subnet_address(left_ip, 64) ==
-          epee::net_utils::get_ipv6_subnet_address(right_ip, 64);
-    }
+    const boost::optional<std::string> left_prefix = get_p2p_ipv6_prefix_key(left);
+    const boost::optional<std::string> right_prefix = get_p2p_ipv6_prefix_key(right);
+    if (left_prefix && right_prefix)
+      return *left_prefix == *right_prefix;
 
     return left.is_same_host(right);
   }
@@ -343,23 +355,28 @@ namespace nodetool
 
     const time_t now = time(nullptr);
 
-    // look in the hosts list
-    auto it = m_blocked_hosts.find(address.host_str());
-    if (it != m_blocked_hosts.end())
+    const auto is_blocked = [now, t](std::map<std::string, time_t> &blocked, const std::string &key, const char *description)
     {
+      auto it = blocked.find(key);
+      if (it == blocked.end())
+        return false;
       if (now >= it->second)
       {
-        m_blocked_hosts.erase(it);
-        MCLOG_CYAN(el::Level::Info, "global", "Host " << address.host_str() << " unblocked.");
-        it = m_blocked_hosts.end();
-      }
-      else
-      {
-        if (t)
-          *t = it->second - now;
+        blocked.erase(it);
+        MCLOG_CYAN(el::Level::Info, "global", description << " " << key << " unblocked.");
         return false;
       }
-    }
+      if (t)
+        *t = it->second - now;
+      return true;
+    };
+
+    if (is_blocked(m_blocked_hosts, address.host_str(), "Host"))
+      return false;
+
+    const boost::optional<std::string> prefix = get_p2p_ipv6_prefix_key(address);
+    if (prefix && is_blocked(m_blocked_ipv6_prefixes, *prefix, "Host prefix"))
+      return false;
 
     // manually loop in subnets
     if (address.get_type_id() == epee::net_utils::address_type::ipv4)
@@ -411,6 +428,12 @@ namespace nodetool
   template<class t_payload_net_handler>
   bool node_server<t_payload_net_handler>::block_host(epee::net_utils::network_address addr, time_t seconds, bool add_only)
   {
+    return block_host(std::move(addr), seconds, add_only, false);
+  }
+  //-----------------------------------------------------------------------------------
+  template<class t_payload_net_handler>
+  bool node_server<t_payload_net_handler>::block_host(epee::net_utils::network_address addr, time_t seconds, bool add_only, bool use_ipv6_prefix)
+  {
     if(!addr.is_blockable())
       return false;
 
@@ -423,11 +446,13 @@ namespace nodetool
       limit = std::numeric_limits<time_t>::max();
     else
       limit = now + seconds;
-    const std::string host_str = addr.host_str();
-    auto it = m_blocked_hosts.find(host_str);
-    if (it == m_blocked_hosts.end())
+    const boost::optional<std::string> ipv6_prefix = use_ipv6_prefix ? get_p2p_ipv6_prefix_key(addr) : boost::none;
+    const std::string host_str = ipv6_prefix ? *ipv6_prefix : addr.host_str();
+    std::map<std::string, time_t> &blocked_hosts = ipv6_prefix ? m_blocked_ipv6_prefixes : m_blocked_hosts;
+    auto it = blocked_hosts.find(host_str);
+    if (it == blocked_hosts.end())
     {
-      m_blocked_hosts[host_str] = limit;
+      blocked_hosts[host_str] = limit;
 
       // if the host was already blocked due to being in a blocked subnet, let it be silent
       bool matches_blocked_subnet = false;
@@ -457,7 +482,7 @@ namespace nodetool
     {
       zone.second.m_net_server.get_config_object().foreach_connection([&](const p2p_connection_context& cntxt)
       {
-        if (cntxt.m_remote_address.is_same_host(addr))
+        if (ipv6_prefix ? is_same_p2p_connection_limit_host(cntxt.m_remote_address, addr) : cntxt.m_remote_address.is_same_host(addr))
         {
           conns.push_back(cntxt.m_connection_id);
         }
@@ -466,7 +491,14 @@ namespace nodetool
 
       peerlist_entry pe{};
       pe.adr = addr;
-      if (addr.port() == 0)
+      if (ipv6_prefix)
+      {
+        for (int i = 0; i < 2; ++i)
+          zone.second.m_peerlist.filter(i == 0, [&addr](const peerlist_entry &entry){
+            return is_same_p2p_connection_limit_host(entry.adr, addr);
+          });
+      }
+      else if (addr.port() == 0)
       {
         zone.second.m_peerlist.evict_host_from_peerlist(true, pe);
         zone.second.m_peerlist.evict_host_from_peerlist(false, pe);
@@ -484,10 +516,11 @@ namespace nodetool
       conns.clear();
     }
 
+    const char *host_description = ipv6_prefix ? "Host prefix " : "Host ";
     if (added)
-      MCLOG_CYAN(el::Level::Info, "global", "Host " << host_str << " blocked.");
+      MCLOG_CYAN(el::Level::Info, "global", host_description << host_str << " blocked.");
     else
-      MINFO("Host " << host_str << " block time updated.");
+      MINFO(host_description << host_str << " block time updated.");
     return true;
   }
   //-----------------------------------------------------------------------------------
@@ -495,10 +528,12 @@ namespace nodetool
   bool node_server<t_payload_net_handler>::unblock_host(const epee::net_utils::network_address &address)
   {
     CRITICAL_REGION_LOCAL(m_blocked_hosts_lock);
-    auto i = m_blocked_hosts.find(address.host_str());
-    if (i == m_blocked_hosts.end())
+    bool unblocked = m_blocked_hosts.erase(address.host_str()) != 0;
+    const boost::optional<std::string> prefix = get_p2p_ipv6_prefix_key(address);
+    if (prefix)
+      unblocked = m_blocked_ipv6_prefixes.erase(*prefix) != 0 || unblocked;
+    if (!unblocked)
       return false;
-    m_blocked_hosts.erase(i);
     MCLOG_CYAN(el::Level::Info, "global", "Host " << address.host_str() << " unblocked.");
     return true;
   }
@@ -597,8 +632,9 @@ namespace nodetool
   bool node_server<t_payload_net_handler>::clear_bans()
   {
     CRITICAL_REGION_LOCAL(m_blocked_hosts_lock);
-    const bool had_bans = !m_blocked_hosts.empty() || !m_blocked_subnets.empty();
+    const bool had_bans = !m_blocked_hosts.empty() || !m_blocked_ipv6_prefixes.empty() || !m_blocked_subnets.empty();
     m_blocked_hosts.clear();
+    m_blocked_ipv6_prefixes.clear();
     m_blocked_subnets.clear();
     if (had_bans)
       MCLOG_CYAN(el::Level::Info, "global", "All bans cleared.");
@@ -612,14 +648,15 @@ namespace nodetool
       return false;
 
     CRITICAL_REGION_LOCAL(m_host_fails_score_lock);
-    uint64_t fails = m_host_fails_score[address.host_str()] += score;
-    MDEBUG("Host " << address.host_str() << " fail score=" << fails);
+    const std::string host_key = get_p2p_host_fail_key(address);
+    uint64_t fails = m_host_fails_score[host_key] += score;
+    MDEBUG("Host " << host_key << " fail score=" << fails);
     if(fails > P2P_IP_FAILS_BEFORE_BLOCK)
     {
-      auto it = m_host_fails_score.find(address.host_str());
+      auto it = m_host_fails_score.find(host_key);
       CHECK_AND_ASSERT_MES(it != m_host_fails_score.end(), false, "internal error");
       it->second = P2P_IP_FAILS_BEFORE_BLOCK/2;
-      block_host(address);
+      block_host(address, P2P_IP_BLOCKTIME, false, true);
     }
     return true;
   }
