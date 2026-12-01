@@ -71,6 +71,7 @@ class test_core : public cryptonote::i_core_events
 {
 public:
   uint64_t target_blockchain_height_updates = 0;
+  uint64_t get_objects_calls = 0;
 
   virtual bool is_synchronized() const final { return true; }
   void on_synchronized(){}
@@ -91,7 +92,7 @@ public:
   void resume_mine(){}
   bool on_idle(){return true;}
   bool find_blockchain_supplement(const std::list<crypto::hash>& qblock_ids, bool clip_pruned, cryptonote::NOTIFY_RESPONSE_CHAIN_ENTRY::request& resp){return true;}
-  bool handle_get_objects(cryptonote::NOTIFY_REQUEST_GET_OBJECTS::request& arg, cryptonote::NOTIFY_RESPONSE_GET_OBJECTS::request& rsp, cryptonote::cryptonote_connection_context& context){return true;}
+  bool handle_get_objects(cryptonote::NOTIFY_REQUEST_GET_OBJECTS::request& arg, cryptonote::NOTIFY_RESPONSE_GET_OBJECTS::request& rsp, cryptonote::cryptonote_connection_context& context){++get_objects_calls; return true;}
   cryptonote::blockchain_storage &get_blockchain_storage() { throw std::runtime_error("Called invalid member function: please never call get_blockchain_storage on the TESTING class test_core."); }
   bool prepare_handle_incoming_blocks(const std::vector<cryptonote::block_complete_entry>  &blocks_entry, std::vector<cryptonote::block> &blocks) { return true; }
   bool cleanup_handle_incoming_blocks(bool force_sync = false) { return true; }
@@ -125,6 +126,26 @@ public:
 };
 
 typedef nodetool::node_server<cryptonote::t_cryptonote_protocol_handler<test_core>> Server;
+
+// records what the protocol handler asks of the peer-to-peer layer
+class test_p2p_endpoint final : public nodetool::p2p_endpoint_stub<cryptonote::cryptonote_connection_context>
+{
+public:
+  bool drop_connection(const epee::net_utils::connection_context_base&) override
+  {
+    dropped = true;
+    return true;
+  }
+
+  bool add_host_fail(const epee::net_utils::network_address&, unsigned int score) override
+  {
+    host_fail_score += score;
+    return true;
+  }
+
+  bool dropped = false;
+  unsigned int host_fail_score = 0;
+};
 
 TEST(cryptonote_protocol_handler, validates_sync_data_height)
 {
@@ -195,6 +216,58 @@ TEST(cryptonote_protocol_handler, rejects_invalid_object_response_height_before_
     EXPECT_EQ(42u, context.m_remote_blockchain_height);
     EXPECT_EQ(0u, pr_core.target_blockchain_height_updates);
   }
+}
+
+TEST(cryptonote_protocol_handler, rejects_duplicate_object_requests_before_core_work)
+{
+  test_core pr_core;
+  test_p2p_endpoint endpoint;
+  cryptonote::t_cryptonote_protocol_handler<test_core> cprotocol(pr_core, &endpoint);
+  cryptonote::cryptonote_connection_context context;
+  context.m_state = cryptonote::cryptonote_connection_context::state_normal;
+
+  const int request_id = cryptonote::NOTIFY_REQUEST_GET_OBJECTS::ID;
+  const crypto::hash block_hash{1};
+  cryptonote::NOTIFY_REQUEST_GET_OBJECTS::request request{};
+  request.blocks = {block_hash, crypto::hash{2}, block_hash}; // the repeat is not next to the first
+  epee::byte_slice request_data;
+  ASSERT_TRUE(epee::serialization::store_t_to_binary(request, request_data));
+
+  bool handled = false;
+  epee::byte_stream output;
+  EXPECT_EQ(LEVIN_ERROR_CONNECTION, cprotocol.handle_invoke_map(true,
+    request_id, epee::to_span(request_data), output, context, handled));
+  EXPECT_TRUE(handled);
+  EXPECT_EQ(0u, pr_core.get_objects_calls);
+  EXPECT_TRUE(endpoint.dropped);
+  EXPECT_EQ(1u, endpoint.host_fail_score);
+}
+
+TEST(cryptonote_protocol_handler, accepts_distinct_object_requests)
+{
+  test_core pr_core;
+  cryptonote::t_cryptonote_protocol_handler<test_core> cprotocol(pr_core, NULL);
+  cryptonote::cryptonote_connection_context context;
+  context.m_state = cryptonote::cryptonote_connection_context::state_normal;
+
+  // the largest request the protocol allows, all different
+  const int request_id = cryptonote::NOTIFY_REQUEST_GET_OBJECTS::ID;
+  cryptonote::NOTIFY_REQUEST_GET_OBJECTS::request request{};
+  for (std::size_t i = 0; i < CURRENCY_PROTOCOL_MAX_OBJECT_REQUEST_COUNT; ++i)
+  {
+    crypto::hash block_hash{};
+    block_hash.data[0] = static_cast<char>(i);
+    request.blocks.push_back(block_hash);
+  }
+  epee::byte_slice request_data;
+  ASSERT_TRUE(epee::serialization::store_t_to_binary(request, request_data));
+
+  bool handled = false;
+  epee::byte_stream output;
+  EXPECT_EQ(1, cprotocol.handle_invoke_map(true,
+    request_id, epee::to_span(request_data), output, context, handled));
+  EXPECT_TRUE(handled);
+  EXPECT_EQ(1u, pr_core.get_objects_calls);
 }
 
 TEST(node_server, ipv6_peer_group)

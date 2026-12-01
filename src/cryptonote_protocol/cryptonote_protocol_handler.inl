@@ -35,6 +35,7 @@
 // (may contain code and/or modifications by other developers)
 // developer rfree: this code is caller of our new network code, and is modded; e.g. for rate limiting
 
+#include <unordered_set>
 #include <boost/optional/optional.hpp>
 #include <boost/uuid/uuid.hpp>
 #include <boost/uuid/uuid_generators.hpp>
@@ -1283,6 +1284,20 @@ namespace cryptonote
         drop_connection(context, false, false);
         return LEVIN_ERROR_CONNECTION;
       }
+
+    // Refuse a request that names the same block more than once, before the core is asked.
+    // Otherwise each copy has the block and its transactions read and serialised again.
+    std::unordered_set<crypto::hash> unique_blocks;
+    unique_blocks.reserve(arg.blocks.size());
+    for (const crypto::hash& block_hash : arg.blocks)
+    {
+      if (!unique_blocks.insert(block_hash).second)
+      {
+        LOG_ERROR_CCONTEXT("Requested duplicate block " << block_hash << ", dropping connection");
+        drop_connection(context, true, false);
+        return LEVIN_ERROR_CONNECTION;
+      }
+    }
 
     NOTIFY_RESPONSE_GET_OBJECTS::request rsp;
     if(!m_core.handle_get_objects(arg, rsp, context))
