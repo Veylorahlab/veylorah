@@ -76,7 +76,14 @@ namespace cryptonote
     static void init_options(boost::program_options::options_description& desc, const bool any_cert_option = false);
 
     //! \return Arguments specified by user, or `boost::none` if error
-    static boost::optional<rpc_args> process(const boost::program_options::variables_map& vm, const bool any_cert_option = false);
+    //! What `process` requires of a listener bound to an address other than loopback.
+    enum class external_bind_policy
+    {
+      allow,       //!< any --rpc-ssl setting
+      require_ssl  //!< only --rpc-ssl=enabled; plaintext and autodetect are refused
+    };
+
+    static boost::optional<rpc_args> process(const boost::program_options::variables_map& vm, const bool any_cert_option = false, const external_bind_policy bind_policy = external_bind_policy::allow);
 
     //! \return SSL arguments specified by user, or `boost::none` if error
     static boost::optional<epee::net_utils::ssl_options_t> process_ssl(const boost::program_options::variables_map& vm, const bool any_cert_option = false);

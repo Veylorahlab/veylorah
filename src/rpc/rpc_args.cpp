@@ -133,10 +133,11 @@ namespace cryptonote
       command_line::add_arg(desc, arg.rpc_ssl_allow_any_cert);
   }
 
-  boost::optional<rpc_args> rpc_args::process(const boost::program_options::variables_map& vm, const bool any_cert_option)
+  boost::optional<rpc_args> rpc_args::process(const boost::program_options::variables_map& vm, const bool any_cert_option, const external_bind_policy bind_policy)
   {
     const descriptors arg{};
     rpc_args config{};
+    bool external_bind = false; // a listener that will be opened on a non-loopback address
     
     config.bind_ip = command_line::get_arg(vm, arg.rpc_bind_ip);
     config.bind_ipv6_address = command_line::get_arg(vm, arg.rpc_bind_ipv6_address);
@@ -155,6 +156,8 @@ namespace cryptonote
         LOG_ERROR(tr("Invalid IP address given for --") << arg.rpc_bind_ip.name);
         return boost::none;
       }
+
+      external_bind = !parsed_ip.is_loopback();
 
       if (!parsed_ip.is_loopback() && !command_line::get_arg(vm, arg.confirm_external_bind))
       {
@@ -183,6 +186,9 @@ namespace cryptonote
         LOG_ERROR(tr("Invalid IP address given for --") << arg.rpc_bind_ipv6_address.name);
         return boost::none;
       }
+
+      // the IPv6 address is only listened on with --rpc-use-ipv6
+      external_bind = external_bind || (config.use_ipv6 && !parsed_ip.is_loopback());
 
       if (!parsed_ip.is_loopback() && !command_line::get_arg(vm, arg.confirm_external_bind))
       {
@@ -256,6 +262,19 @@ namespace cryptonote
     auto ssl_options = do_process_ssl(vm, arg, any_cert_option);
     if (!ssl_options)
       return boost::none;
+
+    // The login (HTTP Digest) proves who sent a request but does not cover its body, so on a
+    // plain connection the body can be changed on the way. Autodetect is not enough either: it
+    // still accepts a client that does not use TLS.
+    if (bind_policy == external_bind_policy::require_ssl && external_bind &&
+        ssl_options->support != epee::net_utils::ssl_support_t::e_ssl_support_enabled)
+    {
+      LOG_ERROR(
+        tr("An RPC address other than loopback requires --") << arg.rpc_ssl.name <<
+        tr("=enabled, so that requests cannot be read or changed on the network")
+      );
+      return boost::none;
+    }
     config.ssl_options = std::move(*ssl_options);
 
     return {std::move(config)};
