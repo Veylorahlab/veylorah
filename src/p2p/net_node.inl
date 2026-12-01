@@ -149,6 +149,79 @@ namespace nodetool
     return bool(epee::net_utils::get_ipv4_mapped_address(address));
   }
 
+  // True for an IPv4 address (given as its first three octets) that can be reached over the public
+  // internet: not private, loopback, link-local, shared (CGNAT), documentation, benchmarking,
+  // multicast or reserved space.
+  inline bool is_publicly_routable_ipv4_octets(const uint8_t first, const uint8_t second, const uint8_t third)
+  {
+    return first != 0 &&
+      first != 10 &&
+      !(first == 100 && second >= 64 && second <= 127) &&
+      first != 127 &&
+      !(first == 169 && second == 254) &&
+      !(first == 172 && second >= 16 && second <= 31) &&
+      !(first == 192 && second == 0 && third == 0) &&
+      !(first == 192 && second == 0 && third == 2) &&
+      !(first == 192 && second == 88 && third == 99) &&
+      !(first == 192 && second == 168) &&
+      !(first == 198 && (second == 18 || second == 19)) &&
+      !(first == 198 && second == 51 && third == 100) &&
+      !(first == 203 && second == 0 && third == 113) &&
+      first < 224;
+  }
+
+  inline bool is_publicly_routable_ipv4(const uint32_t network_order_ip)
+  {
+    const uint32_t ip = SWAP32LE(network_order_ip);
+    return is_publicly_routable_ipv4_octets(uint8_t(ip), uint8_t(ip >> 8), uint8_t(ip >> 16));
+  }
+
+  inline bool is_publicly_routable_ipv6(const boost::asio::ip::address_v6& ip)
+  {
+    const boost::asio::ip::address_v6::bytes_type bytes = ip.to_bytes();
+    if ((bytes[0] & 0xe0) != 0x20) // global unicast space in use: 2000::/3
+      return false;
+    const bool teredo = bytes[0] == 0x20 && bytes[1] == 0x01 && bytes[2] == 0x00 && bytes[3] == 0x00;
+    // 6to4 carries an IPv4 address, which must itself be public
+    const bool unsafe_6to4 = bytes[0] == 0x20 && bytes[1] == 0x02 &&
+      !is_publicly_routable_ipv4_octets(bytes[2], bytes[3], bytes[4]);
+    const bool benchmarking = bytes[0] == 0x20 && bytes[1] == 0x01 &&
+      bytes[2] == 0x00 && bytes[3] == 0x02 && bytes[4] == 0x00 && bytes[5] == 0x00;
+    const bool orchid = bytes[0] == 0x20 && bytes[1] == 0x01 && bytes[2] == 0x00 &&
+      ((bytes[3] & 0xf0) == 0x10 || (bytes[3] & 0xf0) == 0x20);
+    const bool documentation =
+      (bytes[0] == 0x20 && bytes[1] == 0x01 && bytes[2] == 0x0d && bytes[3] == 0xb8) ||
+      (bytes[0] == 0x3f && (bytes[1] & 0xf0) == 0xf0);
+    return !teredo && !unsafe_6to4 && !benchmarking && !orchid && !documentation;
+  }
+
+  inline bool is_publicly_routable_address(const epee::net_utils::network_address& address)
+  {
+    if (address.get_type_id() == epee::net_utils::ipv4_network_address::get_type_id())
+      return is_publicly_routable_ipv4(address.as<const epee::net_utils::ipv4_network_address>().ip());
+    if (address.get_type_id() == epee::net_utils::ipv6_network_address::get_type_id())
+      return is_publicly_routable_ipv6(address.as<const epee::net_utils::ipv6_network_address>().ip());
+    return false;
+  }
+
+  // Whether an address learned from another peer may be stored and dialled. Addresses outside the
+  // public zone (Tor, I2P) are not IP addresses and are left to their own zone. With
+  // --allow-local-ip a private address is accepted as well, loopback never.
+  inline bool is_public_peer_address_allowed(const epee::net_utils::network_address& address, const bool allow_local_ip)
+  {
+    if (address.get_zone() != epee::net_utils::zone::public_)
+      return true;
+    return is_publicly_routable_address(address) ||
+      (allow_local_ip && address.is_local() && !address.is_loopback());
+  }
+
+  // Peers the operator named with --add-peer. These are dialled wherever they are.
+  inline bool is_command_line_peer(const std::vector<peerlist_entry>& command_line_peers, const epee::net_utils::network_address& address)
+  {
+    return std::any_of(command_line_peers.begin(), command_line_peers.end(),
+      [&address](const peerlist_entry& pe) { return pe.adr == address; });
+  }
+
   inline bool should_skip_connect_address(const epee::net_utils::network_address& address, bool use_ipv6)
   {
     if (address.get_type_id() == epee::net_utils::ipv6_network_address::get_type_id() && !use_ipv6)
@@ -1601,6 +1674,12 @@ namespace nodetool
     if (zone.m_connect == nullptr)
       return false;
 
+    if (!is_public_peer_address_allowed(na, m_allow_local_ip) && !is_priority_node(na) && !is_command_line_peer(m_command_line_peers, na))
+    {
+      MDEBUG("Not checking stored peer at non-public address " << na.str());
+      return false;
+    }
+
     peerid_type pi;
     boost::optional<p2p_connection_context> con;
     if (!connect_and_handshake_with_peer(zone, na, last_seen_stamp, white, true, pi, con))
@@ -1649,6 +1728,11 @@ namespace nodetool
       }
 
       if(!is_remote_host_allowed(pe.adr)) {
+        continue;
+      }
+
+      if (!is_public_peer_address_allowed(pe.adr, m_allow_local_ip) && !is_priority_node(pe.adr) && !is_command_line_peer(m_command_line_peers, pe.adr)) {
+        MDEBUG("Not connecting to anchor peer at non-public address " << pe.adr.str());
         continue;
       }
 
@@ -1908,6 +1992,13 @@ namespace nodetool
 
       if (!is_remote_host_allowed(candidate.adr)) {
         _note("Not allowed");
+        continue;
+      }
+
+      // An entry stored before this check existed, or added some other way, is still not dialled.
+      // Peers the operator named are.
+      if (!is_public_peer_address_allowed(candidate.adr, m_allow_local_ip) && !is_priority_node(candidate.adr) && !is_command_line_peer(m_command_line_peers, candidate.adr)) {
+        _note("Not a public address");
         continue;
       }
 
@@ -2315,7 +2406,12 @@ namespace nodetool
       bool ignore = false;
       peerlist_entry &be = local_peerlist[i];
       epee::net_utils::network_address &na = be.adr;
-      if (is_forbidden_ipv4_mapped_ipv6_address(na))
+      if (na.get_zone() == epee::net_utils::zone::public_ && !is_publicly_routable_address(na))
+      {
+        // a peer must not be able to point this node at an internal or special-use address
+        ignore = true;
+      }
+      else if (is_forbidden_ipv4_mapped_ipv6_address(na))
       {
         ignore = true;
       }

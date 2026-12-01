@@ -202,6 +202,69 @@ TEST(node_server, ipv4_mapped_ipv6_address)
   EXPECT_FALSE(nodetool::should_skip_connect_address(ipv6, true));
 }
 
+TEST(node_server, publicly_routable_peer_addresses)
+{
+  const auto make_ipv4 = [](const uint8_t a, const uint8_t b, const uint8_t c, const uint8_t d) {
+    return epee::net_utils::network_address{
+      epee::net_utils::ipv4_network_address{MAKE_IP(a, b, c, d), 18080}
+    };
+  };
+  const auto make_ipv6 = [](const char* ip) {
+    return epee::net_utils::network_address{
+      epee::net_utils::ipv6_network_address{boost::asio::ip::make_address_v6(ip), 18080}
+    };
+  };
+
+  EXPECT_TRUE(nodetool::is_publicly_routable_address(make_ipv4(8, 8, 8, 8)));
+  EXPECT_TRUE(nodetool::is_publicly_routable_address(make_ipv4(100, 128, 0, 1)));
+  EXPECT_TRUE(nodetool::is_publicly_routable_address(make_ipv4(172, 32, 0, 1)));
+  EXPECT_FALSE(nodetool::is_publicly_routable_address(make_ipv4(0, 0, 0, 0)));
+  EXPECT_FALSE(nodetool::is_publicly_routable_address(make_ipv4(10, 1, 2, 3)));
+  EXPECT_FALSE(nodetool::is_publicly_routable_address(make_ipv4(100, 64, 0, 1)));
+  EXPECT_FALSE(nodetool::is_publicly_routable_address(make_ipv4(100, 127, 255, 254)));
+  EXPECT_FALSE(nodetool::is_publicly_routable_address(make_ipv4(127, 0, 0, 1)));
+  EXPECT_FALSE(nodetool::is_publicly_routable_address(make_ipv4(169, 254, 1, 1)));
+  EXPECT_FALSE(nodetool::is_publicly_routable_address(make_ipv4(172, 16, 0, 1)));
+  EXPECT_FALSE(nodetool::is_publicly_routable_address(make_ipv4(192, 168, 1, 1)));
+  EXPECT_FALSE(nodetool::is_publicly_routable_address(make_ipv4(198, 51, 100, 1)));
+  EXPECT_FALSE(nodetool::is_publicly_routable_address(make_ipv4(224, 0, 0, 1)));
+  EXPECT_FALSE(nodetool::is_publicly_routable_address(make_ipv4(255, 255, 255, 255)));
+
+  EXPECT_TRUE(nodetool::is_publicly_routable_address(make_ipv6("2606:4700:4700::1111")));
+  EXPECT_TRUE(nodetool::is_publicly_routable_address(make_ipv6("2002:0808:0808::1")));
+  EXPECT_FALSE(nodetool::is_publicly_routable_address(make_ipv6("::")));
+  EXPECT_FALSE(nodetool::is_publicly_routable_address(make_ipv6("::1")));
+  EXPECT_FALSE(nodetool::is_publicly_routable_address(make_ipv6("::ffff:8.8.8.8")));
+  EXPECT_FALSE(nodetool::is_publicly_routable_address(make_ipv6("2001::1")));
+  EXPECT_FALSE(nodetool::is_publicly_routable_address(make_ipv6("2002:0a00:0001::1")));
+  EXPECT_FALSE(nodetool::is_publicly_routable_address(make_ipv6("2001:db8::1")));
+  EXPECT_FALSE(nodetool::is_publicly_routable_address(make_ipv6("fc00::1")));
+  EXPECT_FALSE(nodetool::is_publicly_routable_address(make_ipv6("fe80::1")));
+  EXPECT_FALSE(nodetool::is_publicly_routable_address(make_ipv6("fec0::1")));
+  EXPECT_FALSE(nodetool::is_publicly_routable_address(make_ipv6("ff02::1")));
+}
+
+TEST(node_server, public_peer_connection_policy)
+{
+  const epee::net_utils::network_address global{MAKE_IPV4_ADDRESS_PORT(8, 8, 8, 8, 18080)};
+  const epee::net_utils::network_address local{MAKE_IPV4_ADDRESS_PORT(192, 168, 1, 1, 18080)};
+  const epee::net_utils::network_address loopback{MAKE_IPV4_ADDRESS_PORT(127, 0, 0, 1, 18080)};
+
+  EXPECT_TRUE(nodetool::is_public_peer_address_allowed(global, false));
+  EXPECT_FALSE(nodetool::is_public_peer_address_allowed(local, false));
+  EXPECT_TRUE(nodetool::is_public_peer_address_allowed(local, true));
+  EXPECT_FALSE(nodetool::is_public_peer_address_allowed(loopback, false));
+  EXPECT_FALSE(nodetool::is_public_peer_address_allowed(loopback, true));
+
+  // peers the operator named are recognised by address
+  nodetool::peerlist_entry named{};
+  named.adr = local;
+  const std::vector<nodetool::peerlist_entry> command_line_peers{named};
+  EXPECT_TRUE(nodetool::is_command_line_peer(command_line_peers, local));
+  EXPECT_FALSE(nodetool::is_command_line_peer(command_line_peers, global));
+  EXPECT_FALSE(nodetool::is_command_line_peer({}, local));
+}
+
 TEST(node_server, p2p_connection_limit_ipv6_by_64)
 {
   const epee::net_utils::network_address ipv6_a{
