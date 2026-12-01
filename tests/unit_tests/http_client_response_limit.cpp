@@ -161,3 +161,33 @@ TEST(http_client_response_limit, chunked_over_the_limit_is_refused)
   EXPECT_FALSE(fetch(chunked(payload, 1000), 100000, body));
   EXPECT_FALSE(fetch(chunked(std::string(1000000, 'd'), 65536), 100000, body));
 }
+
+TEST(http_client_response_limit, endless_header_is_refused)
+{
+  // a header that is never terminated, larger than any real one
+  std::string response = "HTTP/1.1 200 OK\r\n";
+  while (response.size() < 2 * HTTP_CLIENT_MAX_HEADER_BYTES)
+    response += "X-Padding: " + std::string(1000, 'p') + "\r\n";
+  std::string body;
+  EXPECT_FALSE(fetch(response, 0, body));
+
+  // an ordinary header just under the limit still works
+  std::string ok = "HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\n";
+  while (ok.size() < HTTP_CLIENT_MAX_HEADER_BYTES - 2100)
+    ok += "X-Padding: " + std::string(1000, 'p') + "\r\n";
+  ok += "Content-Length: 2\r\n\r\nhi";
+  EXPECT_TRUE(fetch(ok, 0, body));
+  EXPECT_EQ("hi", body);
+}
+
+TEST(http_client_response_limit, endless_chunk_size_line_is_refused)
+{
+  const std::string head = "HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nTransfer-Encoding: chunked\r\n\r\n";
+  std::string body;
+  // a chunk-size line of zeros that never ends
+  EXPECT_FALSE(fetch(head + std::string(100000, '0'), 0, body));
+  // a normal chunked response is unaffected
+  const std::string payload(50000, 'c');
+  EXPECT_TRUE(fetch(chunked(payload, 4096), 0, body));
+  EXPECT_EQ(payload, body);
+}

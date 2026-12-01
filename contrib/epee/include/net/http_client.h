@@ -49,6 +49,10 @@
 #undef VEYLORAH_DEFAULT_LOG_CATEGORY
 #define VEYLORAH_DEFAULT_LOG_CATEGORY "net.http"
 
+// Limits on the framing of a response, applied whatever the body limit is.
+#define HTTP_CLIENT_MAX_HEADER_BYTES     (64 * 1024)
+#define HTTP_CLIENT_MAX_CHUNK_HEAD_BYTES 256
+
 namespace epee
 {
 namespace net_utils
@@ -379,6 +383,13 @@ namespace net_utils
 				m_header_cache += recv_buff;
 				recv_buff.clear();
 				std::string::size_type pos = m_header_cache.find("\r\n\r\n");
+				// A server that never ends its header would otherwise have the client buffer forever.
+				if((pos == std::string::npos ? m_header_cache.size() : pos) > HTTP_CLIENT_MAX_HEADER_BYTES)
+				{
+					MERROR("HTTP response header exceeds " << HTTP_CLIENT_MAX_HEADER_BYTES << " bytes, dropping the response");
+					m_state = reciev_machine_state_error;
+					return false;
+				}
 				if(pos != std::string::npos)
 				{
 					recv_buff.assign(m_header_cache.begin()+pos+4, m_header_cache.end());
@@ -569,6 +580,13 @@ namespace net_utils
 
 						if(!is_matched)
 						{
+							// Still inside the chunk-size line. It is a few hex digits; do not buffer without end.
+							if(m_chunked_cache.size() > HTTP_CLIENT_MAX_CHUNK_HEAD_BYTES)
+							{
+								MERROR("HTTP chunk size line exceeds " << HTTP_CLIENT_MAX_CHUNK_HEAD_BYTES << " bytes, dropping the response");
+								m_state = reciev_machine_state_error;
+								return false;
+							}
 							need_more_data = true;
 							return true;
 						}else
