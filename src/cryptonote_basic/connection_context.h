@@ -32,6 +32,9 @@
 #pragma once
 #include <unordered_set>
 #include <atomic>
+#include <chrono>
+#include <cstddef>
+#include <cstdint>
 #include <memory>
 #include <shared_mutex>
 #include <boost/date_time/posix_time/posix_time.hpp>
@@ -44,6 +47,23 @@
 
 namespace cryptonote
 {
+  // Transaction-hash announcements (NOTIFY_TX_POOL_HASH) cost a pool lookup and a
+  // blockchain lookup per hash. Each connection gets an allowance of hashes it may
+  // have looked up: a burst, refilled at a steady rate.
+  constexpr std::size_t TX_POOL_HASH_BUDGET_BURST = 4096;
+  constexpr std::size_t TX_POOL_HASH_BUDGET_REFILL_PER_SECOND = 64;
+  // Announcing a transaction that is already in the chain is normal now and then
+  // (a block has just arrived). A connection is only treated as abusive once it has
+  // announced this many such hashes and they make up at least nine in ten of all the
+  // hashes it has had looked up.
+  constexpr std::uint64_t TX_POOL_HASH_CHAIN_KNOWN_LIMIT = 2048;
+
+  //! \return True iff a connection with these running totals should be dropped.
+  constexpr bool tx_pool_hash_announcements_abusive(const std::uint64_t looked_up, const std::uint64_t already_in_chain) noexcept
+  {
+    return already_in_chain >= TX_POOL_HASH_CHAIN_KNOWN_LIMIT && already_in_chain * 10 >= looked_up * 9;
+  }
+
   //! \return Maximum number of bytes permissible for `command`.
   constexpr std::size_t get_command_max_bytes(const int command) noexcept
   {
@@ -139,6 +159,11 @@ namespace cryptonote
 
     boost::optional<crypto::hash> get_expected_hash(uint64_t height) const;
 
+    /*! Take up to `wanted` hash lookups from this connection's allowance.
+        \return How many lookups are granted, never more than `wanted`. */
+    std::size_t take_tx_pool_hash_budget(std::size_t wanted,
+      std::chrono::steady_clock::time_point now = std::chrono::steady_clock::now());
+
     state m_state;
     std::vector<std::pair<crypto::hash, uint64_t>> m_needed_objects;
     std::vector<crypto::hash> m_expected_heights;
@@ -159,6 +184,10 @@ namespace cryptonote
     size_t m_num_requested;
     copyable_atomic m_new_stripe_notification{0};
     copyable_atomic m_idle_peer_notification{0};
+    std::size_t m_tx_pool_hash_budget{TX_POOL_HASH_BUDGET_BURST};
+    std::chrono::steady_clock::time_point m_tx_pool_hash_budget_refilled{};
+    std::uint64_t m_tx_pool_hashes_looked_up{0};
+    std::uint64_t m_tx_pool_hashes_already_in_chain{0};
   };
 
   inline std::string get_protocol_state_string(cryptonote_connection_context::state s)

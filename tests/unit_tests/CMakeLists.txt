@@ -48,6 +48,7 @@ set(unit_tests_sources
   chacha.cpp
   checkpoints.cpp
   command_line.cpp
+  connection_context.cpp
   curve_trees.cpp
   crypto.cpp
   cryptonote_format_utils.cpp

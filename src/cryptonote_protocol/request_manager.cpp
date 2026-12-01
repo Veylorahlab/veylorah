@@ -125,7 +125,7 @@ request_manager::tx_request_t request_manager::enqueue_requests(const std::vecto
   std::size_t n_peer_requests = get_requests_by_peer_id(m_requested_txs).count(peer_id);
   for (const auto &tx_hash : tx_hashes)
   {
-    MINFO("Requesting from peer: " << epee::string_tools::pod_to_hex(peer_id) << " the transaction: " << tx_hash);
+    MDEBUG("Requesting from peer: " << epee::string_tools::pod_to_hex(peer_id) << " the transaction: " << tx_hash);
 
     auto& by_peer_and_tx = get_requests_by_peer_and_tx(m_requested_txs);
     auto it = by_peer_and_tx.find(boost::make_tuple(peer_id, tx_hash));
