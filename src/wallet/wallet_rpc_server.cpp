@@ -371,7 +371,7 @@ namespace tools
       if (rpc_config->login)
       {
         const cryptonote::rpc_args::descriptors arg{};
-        LOG_ERROR(tr("Cannot specify --") << arg_disable_rpc_login.name << tr(" and --") << arg.rpc_login.name);
+        LOG_ERROR(tr("Cannot specify --") << arg_disable_rpc_login.name << tr(" and --") << arg.rpc_login.name << tr(" or --") << arg.rpc_login_file.name);
         return false;
       }
     }
