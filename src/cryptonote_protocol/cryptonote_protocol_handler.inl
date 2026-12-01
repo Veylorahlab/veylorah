@@ -1322,15 +1322,23 @@ namespace cryptonote
     MLOG_P2P_MESSAGE("Received NOTIFY_RESPONSE_GET_OBJECTS (" << arg.blocks.size() << " blocks)");
     MLOG_PEER_STATE("received objects");
 
-    boost::posix_time::ptime request_time = context.m_last_request_time;
-    context.m_last_request_time = boost::date_time::not_a_date_time;
-
     if (context.m_expect_response != NOTIFY_RESPONSE_GET_OBJECTS::ID)
     {
       LOG_ERROR_CCONTEXT("Got NOTIFY_RESPONSE_GET_OBJECTS out of the blue, dropping connection");
       drop_connection(context, true, false);
       return LEVIN_ERROR_CONNECTION;
     }
+    // No chain can reach this height. Refuse it before any request bookkeeping changes and
+    // before it is recorded as this peer's height or as the height this node has to reach.
+    if (arg.current_blockchain_height >= CRYPTONOTE_MAX_BLOCK_NUMBER)
+    {
+      LOG_ERROR_CCONTEXT("sent wrong NOTIFY_RESPONSE_GET_OBJECTS: impossible current_blockchain_height="
+        << arg.current_blockchain_height << ", dropping connection");
+      drop_connection(context, true, false);
+      return LEVIN_ERROR_CONNECTION;
+    }
+    boost::posix_time::ptime request_time = context.m_last_request_time;
+    context.m_last_request_time = boost::date_time::not_a_date_time;
     context.m_expect_response = 0;
 
     // calculate size of request
@@ -1358,16 +1366,6 @@ namespace cryptonote
     if(arg.blocks.empty())
     {
       LOG_ERROR_CCONTEXT("sent wrong NOTIFY_HAVE_OBJECTS: no blocks");
-      drop_connection(context, true, false);
-      ++m_sync_bad_spans_downloaded;
-      return LEVIN_ERROR_CONNECTION;
-    }
-    // No chain can reach this height. Refuse it before it is recorded as this peer's height or
-    // as the height this node believes it has to reach.
-    if(arg.current_blockchain_height >= CRYPTONOTE_MAX_BLOCK_NUMBER)
-    {
-      LOG_ERROR_CCONTEXT("sent wrong NOTIFY_HAVE_OBJECTS: impossible arg.m_current_blockchain_height=" << arg.current_blockchain_height
-        << ", dropping connection");
       drop_connection(context, true, false);
       ++m_sync_bad_spans_downloaded;
       return LEVIN_ERROR_CONNECTION;

@@ -70,11 +70,13 @@ namespace cryptonote {
 class test_core : public cryptonote::i_core_events
 {
 public:
+  uint64_t target_blockchain_height_updates = 0;
+
   virtual bool is_synchronized() const final { return true; }
   void on_synchronized(){}
   void safesyncmode(const bool){}
   virtual uint64_t get_current_blockchain_height() const final {return 1;}
-  void set_target_blockchain_height(uint64_t) {}
+  void set_target_blockchain_height(uint64_t) { ++target_blockchain_height_updates; }
   bool init(const boost::program_options::variables_map& vm) {return true ;}
   bool deinit(){return true;}
   bool get_short_chain_history(std::list<crypto::hash>& ids, uint64_t& current_height) const { return true; }
@@ -157,6 +159,41 @@ TEST(cryptonote_protocol_handler, validates_sync_data_height)
     EXPECT_TRUE(cprotocol.process_payload_sync_data(sync_data, valid_context, is_initial));
     EXPECT_EQ(CRYPTONOTE_MAX_BLOCK_NUMBER - 1, valid_context.m_remote_blockchain_height);
     EXPECT_EQ(cryptonote::cryptonote_connection_context::state_normal, valid_context.m_state);
+  }
+}
+
+TEST(cryptonote_protocol_handler, rejects_invalid_object_response_height_before_state_changes)
+{
+  test_core pr_core;
+  cryptonote::t_cryptonote_protocol_handler<test_core> cprotocol(pr_core, NULL);
+
+  // a copy: the constant has no definition to bind a reference to
+  const int response_id = cryptonote::NOTIFY_RESPONSE_GET_OBJECTS::ID;
+
+  for (const uint64_t height : {uint64_t{CRYPTONOTE_MAX_BLOCK_NUMBER}, std::numeric_limits<uint64_t>::max()})
+  {
+    SCOPED_TRACE(height);
+
+    cryptonote::cryptonote_connection_context context;
+    context.m_expect_response = response_id;
+    context.m_remote_blockchain_height = 42;
+    const auto request_time = boost::posix_time::from_time_t(123);
+    context.m_last_request_time = request_time;
+
+    cryptonote::NOTIFY_RESPONSE_GET_OBJECTS::request response{};
+    response.current_blockchain_height = height;
+    epee::byte_slice response_data;
+    ASSERT_TRUE(epee::serialization::store_t_to_binary(response, response_data));
+
+    bool handled = false;
+    epee::byte_stream output;
+    EXPECT_EQ(LEVIN_ERROR_CONNECTION, cprotocol.handle_invoke_map(true,
+      response_id, epee::to_span(response_data), output, context, handled));
+    EXPECT_TRUE(handled);
+    EXPECT_EQ(response_id, context.m_expect_response);
+    EXPECT_EQ(request_time, context.m_last_request_time);
+    EXPECT_EQ(42u, context.m_remote_blockchain_height);
+    EXPECT_EQ(0u, pr_core.target_blockchain_height_updates);
   }
 }
 
