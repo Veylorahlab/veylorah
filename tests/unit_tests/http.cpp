@@ -203,13 +203,14 @@ std::string write_fields(const fields& args)
   return out;
 }
 
-http::http_request_info make_request(const fields& args)
+http::http_request_info make_request(const fields& args, std::string request_target = {})
 {
   std::string out{"   DIGEST   "};
   write_fields(out, args);
 
   http::http_request_info request{};
   request.m_http_method_str = "NOP";
+  request.m_URI = std::move(request_target);
   request.m_header_info.m_etc_fields.push_back(
     std::make_pair(u8"authorization", std::move(out))
   );
@@ -496,7 +497,7 @@ TEST(HTTP_Server_Auth, MD5)
     {u8"response", quoted(auth_code)},
     {u8"uri", quoted(uri)},
     {u8"username", quoted(user.username)}
-  });
+  }, uri);
 
   EXPECT_FALSE(bool(auth.get_response(request)));
 
@@ -547,7 +548,7 @@ TEST(HTTP_Server_Auth, MD5_sess)
     {u8"response", quoted(auth_code)},
     {u8"uri", quoted(uri)},
     {u8"username", quoted(user.username)}
-  });
+  }, uri);
 
   EXPECT_FALSE(bool(auth.get_response(request)));
 
@@ -608,7 +609,7 @@ TEST(HTTP_Server_Auth, MD5_auth)
     {u8"username", quoted(user.username)}
   };
 
-  const auto request = make_request(args);
+  const auto request = make_request(args, uri);
   EXPECT_FALSE(bool(auth.get_response(request)));
 
   for (unsigned i = 2; i < 20; ++i)
@@ -616,7 +617,7 @@ TEST(HTTP_Server_Auth, MD5_auth)
     nc = get_nc(i);
     args.at(u8"nc") = nc;
     args.at(u8"response") = quoted(generate_auth());
-    EXPECT_FALSE(auth.get_response(make_request(args)));
+    EXPECT_FALSE(auth.get_response(make_request(args, uri)));
   }
 
   const auto replay = auth.get_response(request);
@@ -676,7 +677,7 @@ TEST(HTTP_Server_Auth, MD5_sess_auth)
     {u8"username", quoted(user.username)}
   };
 
-  const auto request = make_request(args);
+  const auto request = make_request(args, uri);
   EXPECT_FALSE(bool(auth.get_response(request)));
 
   for (unsigned i = 2; i < 20; ++i)
@@ -684,7 +685,7 @@ TEST(HTTP_Server_Auth, MD5_sess_auth)
     nc = get_nc(i);
     args.at(u8"nc") = nc;
     args.at(u8"response") = quoted(generate_auth());
-    EXPECT_FALSE(auth.get_response(make_request(args)));
+    EXPECT_FALSE(auth.get_response(make_request(args, uri)));
   }
 
   const auto replay = auth.get_response(request);
@@ -697,6 +698,31 @@ TEST(HTTP_Server_Auth, MD5_sess_auth)
 
   EXPECT_NE(nonce, parsed_replay[0].at(u8"nonce"));
   EXPECT_STREQ(u8"true", parsed_replay[0].at(u8"stale").c_str());
+}
+
+TEST(HTTP_Server_Auth, RejectsMismatchedTarget)
+{
+  const http::login user{"some_user", "ultimate password"};
+  http::http_server_auth server{user, rng};
+  http::http_client_auth client{user};
+
+  http::http_request_info request{};
+  request.m_http_method_str = "POST";
+  request.m_URI = "/original";
+
+  auto challenge = server.get_response(request);
+  ASSERT_TRUE(bool(challenge));
+  challenge->m_header_info.m_etc_fields = challenge->m_additional_fields;
+  ASSERT_EQ(http::http_client_auth::kSuccess, client.handle_401(*challenge));
+
+  const auto auth_field = client.get_auth_field(request.m_http_method_str, request.m_URI);
+  ASSERT_TRUE(bool(auth_field));
+  request.m_header_info.m_etc_fields.push_back(*auth_field);
+  request.m_URI = "/modified";
+
+  const auto rejection = server.get_response(request);
+  ASSERT_TRUE(bool(rejection));
+  EXPECT_TRUE(is_unauthorized(*rejection));
 }
 
 
