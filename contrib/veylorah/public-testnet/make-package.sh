@@ -1,9 +1,21 @@
 #!/usr/bin/env bash
-# Build the portable public-testnet package from a VEYLORAH_PUBLIC_FCMP_TESTNET=ON build.
-#   make-package.sh <build_dir> <out_dir>
+# Build the portable public-testnet package from a fresh VEYLORAH_PUBLIC_FCMP_TESTNET=ON build of HEAD.
+#   make-package.sh <out_dir>
+# The former <build_dir> <out_dir> form remains accepted, but the build directory is ignored.
 set -euo pipefail
-B="$1"; OUT="$2"; SRC="$(cd "$(dirname "$0")" && pwd)"
-REPO="$(cd "$SRC/../../.." && pwd)"
+CALLER_SRC="$(cd "$(dirname "$0")" && pwd)"
+ORIGIN_REPO="$(cd "$CALLER_SRC/../../.." && pwd)"
+case $# in
+  1) OUT=$1 ;;
+  2) echo "note: ignoring legacy build directory; rebuilding the committed source in a fresh worktree" >&2; OUT=$2 ;;
+  *) echo "usage: $0 [legacy-build-dir] <out_dir>" >&2; exit 2 ;;
+esac
+source "$ORIGIN_REPO/contrib/veylorah/package-build-source.sh"
+package_build_prepare public-testnet "$ORIGIN_REPO"
+B=$PACKAGE_BUILD_DIR
+REPO=$PACKAGE_SOURCE_DIR
+SRC="$REPO/contrib/veylorah/public-testnet"
+COMMIT=$PACKAGE_COMMIT
 grep -q 'VEYLORAH_PUBLIC_FCMP_TESTNET:BOOL=ON' "$B/CMakeCache.txt" || { echo "not a public-testnet build"; exit 1; }
 rm -rf "$OUT"; mkdir -p "$OUT"/{bin,libexec,lib}
 for e in veylorahd veylorah-wallet-cli veylorah-wallet-rpc veylorah_release_check; do
@@ -23,9 +35,10 @@ done
 cp "$SRC/deploy-testnet.sh" "$SRC/check-testnet.sh" "$SRC/uninstall-testnet.sh" "$SRC/faucet-setup.sh" "$SRC/faucet.py" "$SRC/verify-external.sh" "$SRC/README-TESTNET.md" "$OUT/"
 mkdir -p "$OUT/xmrig"
 cp "$SRC/../xmrig-rx2-light/0001-RandomX-x86-JIT-apply-the-RandomX-v2-prefetch-tweak-.patch" "$SRC/XMRIG-LIGHT-MODE.md" "$OUT/xmrig/"
-(cd "$REPO" && git rev-parse HEAD) > "$OUT/SOURCE-COMMIT"
-echo "fcmp-public-testnet-$(cd "$REPO" && git rev-parse --short=12 HEAD)" > "$OUT/VERSION"
-{ echo "source-commit: $(cd "$REPO" && git rev-parse HEAD)"
+echo "$COMMIT" > "$OUT/SOURCE-COMMIT"
+echo "fcmp-public-testnet-${COMMIT:0:12}" > "$OUT/VERSION"
+{ echo "source-commit: $COMMIT"
+  echo "build-source: fresh detached worktree at the source commit (external build directories are not accepted)"
   echo "arch: $(grep '^ARCH:' "$B/CMakeCache.txt" | cut -d= -f2) (CMake ARCH; C/C++ -march=$(grep -o 'march=[a-z0-9-]*' "$B/compile_commands.json" | sort -u | cut -d= -f2 | tr '\n' ' '))"
   echo "extra-isa-flags: $(grep -o '\-maes\|-mavx[0-9a-z]*\|-mssse3' "$B/compile_commands.json" | sort | uniq -c | tr '\n' ' ') (-mavx2/-mssse3 only on RandomX argon2 files selected at runtime; AES selected at runtime)"
   echo "rust: $(rustc --version); RUSTFLAGS empty, no cargo config: target-cpu = rustc default (x86-64)"
@@ -46,7 +59,7 @@ Any later change to these components is a new Veylorah hard fork, decided by the
 | Component | Frozen at |
 |---|---|
 HDR
-  echo "| Veylorah tree (this package) | commit \`$(cd "$REPO" && git rev-parse HEAD)\` |"
+  echo "| Veylorah tree (this package) | commit \`$COMMIT\` |"
   echo "| Veylorah \`src/\` tree object | \`$(cd "$REPO" && git rev-parse HEAD:src)\` |"
   echo "| Upstream base | Monero \`v0.19.0.0-beta.3.1\`, commit \`d80596ad18110390b6ca97a77e29aba36f4644c9\` |"
   echo "| monero-oxide (FCMP++, Generalized Bulletproofs, divisors, helioselene, ed25519, FROST SA/L) | rev \`31c26d96eaadbba910ffe3613ad8b4cf9c598a93\`, vendored as \`external/monero-oxide-veylorah\` (tree \`$(cd "$REPO" && git rev-parse HEAD:external/monero-oxide-veylorah)\`); only change: the fcmp++ \`multisig\` feature enables \`rand_chacha\` |"

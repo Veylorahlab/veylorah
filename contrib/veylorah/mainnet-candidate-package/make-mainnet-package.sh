@@ -1,19 +1,30 @@
 #!/usr/bin/env bash
 # CANDIDATE — FCMP++ NOT ACTIVE ON MAINNET; heights set at testnet sign-off; do not announce.
 #
-# Build the Veylorah FCMP++ MAINNET CANDIDATE package from a production (non-testnet) build.
-#   make-mainnet-package.sh <build_dir> <out_dir>
+# Build the Veylorah FCMP++ MAINNET CANDIDATE package from a fresh production build of HEAD.
+#   make-mainnet-package.sh <out_dir>
+# The former <build_dir> <out_dir> form remains accepted, but the build directory is ignored.
 # Refuses a public-testnet build, a QA build with overridden fork or privacy heights, a build whose
 # mainnet activation is set, and any shipped executable that contains an AVX-512 instruction.
 set -euo pipefail
-B="$(realpath "$1")"; OUT="$2"; SRC="$(cd "$(dirname "$0")" && pwd)"
-REPO="$(cd "$SRC/../../.." && pwd)"
+CALLER_SRC="$(cd "$(dirname "$0")" && pwd)"
+ORIGIN_REPO="$(cd "$CALLER_SRC/../../.." && pwd)"
+case $# in
+  1) OUT=$1 ;;
+  2) echo "note: ignoring legacy build directory; rebuilding the committed source in a fresh worktree" >&2; OUT=$2 ;;
+  *) echo "usage: $0 [legacy-build-dir] <out_dir>" >&2; exit 2 ;;
+esac
+source "$ORIGIN_REPO/contrib/veylorah/package-build-source.sh"
+package_build_prepare mainnet-candidate "$ORIGIN_REPO"
+B=$PACKAGE_BUILD_DIR
+REPO=$PACKAGE_SOURCE_DIR
+SRC="$REPO/contrib/veylorah/mainnet-candidate-package"
+COMMIT=$PACKAGE_COMMIT
 C="$B/CMakeCache.txt"
 grep -q 'VEYLORAH_PUBLIC_FCMP_TESTNET:BOOL=OFF' "$C" || { echo "refused: not a production build (VEYLORAH_PUBLIC_FCMP_TESTNET must be OFF)"; exit 1; }
 grep -q '^ARCH:[A-Z]*=x86-64$' "$C" || { echo "refused: ARCH must be x86-64"; exit 1; }
 if grep -E '^CMAKE_(C|CXX)_FLAGS:STRING=.*VEYLORAH_TESTNET' "$C"; then echo "refused: QA height override in the build flags"; exit 1; fi
 grep -q 'constexpr bool     mainnet_activation_set = false;' "$REPO/src/veylorah_upgrade_heights.h" || { echo "refused: mainnet_activation_set must stay false for this candidate"; exit 1; }
-[ -z "$(cd "$REPO" && git status --porcelain --untracked-files=no)" ] || { echo "refused: source tree has uncommitted changes"; exit 1; }
 EXES=(veylorahd veylorah-wallet-cli veylorah-wallet-rpc veylorah_release_check veylorah-blockchain-import veylorah-blockchain-export)
 
 rm -rf "$OUT"; mkdir -p "$OUT"/{bin,libexec,lib,tools}
@@ -38,7 +49,6 @@ cp "$REPO/contrib/veylorah/mainnet-replay/replay-mainnet.sh" "$REPO/contrib/veyl
 cp "$REPO/mainnet/launch-manifest.json" "$OUT/tools/launch-manifest.json"
 cp "$SRC/OPERATOR-GUIDE.md" "$SRC/README.md" "$SRC/RELEASE-CHECK.md" "$OUT/"
 
-COMMIT=$(cd "$REPO" && git rev-parse HEAD)
 { echo "CANDIDATE — FCMP++ NOT ACTIVE ON MAINNET; heights set at testnet sign-off; do not announce."
   echo
   echo "Source of the Veylorah FCMP++ mainnet candidate"
@@ -51,7 +61,7 @@ COMMIT=$(cd "$REPO" && git rev-parse HEAD)
   echo "  submodules:      $(cd "$REPO" && git submodule status | awk '{gsub("^-","",$1); printf "%s %s; ", $2, $1}')"
   echo "  mainnet:         genesis a1046e796bf5dc06dbc64ec4b22f93808bceca1666a6df30ad033b367ae7ad9f; miner-privacy H 10000;"
   echo "                   v17/v18 400000000 / 400000720 (PLACEHOLDER: mainnet_activation_set = false)"
-  echo "  Rebuild: git checkout $COMMIT; contrib/veylorah/fetch-submodules.sh; cmake -DARCH=x86-64 -DCMAKE_BUILD_TYPE=Release ..; make daemon simplewallet wallet_rpc_server veylorah_release_check blockchain_import blockchain_export"
+  echo "  Rebuild: make-mainnet-package.sh creates a private detached worktree at $COMMIT and builds daemon simplewallet wallet_rpc_server veylorah_release_check blockchain_import blockchain_export"
 } > "$OUT/SOURCE-HASH.txt"
 
 { echo "# CANDIDATE — FCMP++ NOT ACTIVE ON MAINNET; heights set at testnet sign-off; do not announce."
@@ -86,6 +96,7 @@ avx512() { objdump -d --no-show-raw-insn "$1" 2>/dev/null | grep -cE '%zmm|%k[1-
 { echo "CANDIDATE — FCMP++ NOT ACTIVE ON MAINNET; heights set at testnet sign-off; do not announce."
   echo
   echo "source-commit: $COMMIT"
+  echo "build-source: fresh detached worktree at the source commit (external build directories are not accepted)"
   echo "build host: $(. /etc/os-release && echo "$PRETTY_NAME"), glibc $(ldd --version | head -1 | awk '{print $NF}')"
   echo "toolchain: $(gcc --version | head -1); $(cmake --version | head -1); $(rustc --version); $(ld --version | head -1)"
   echo "cmake: $(grep -E '^(CMAKE_BUILD_TYPE|ARCH|STATIC|BUILD_SHARED_LIBS|USE_DEVICE_TREZOR|USE_LTO|VEYLORAH_PUBLIC_FCMP_TESTNET|CMAKE_CXX_FLAGS|CMAKE_C_FLAGS):' "$C" | tr '\n' ' ')"
