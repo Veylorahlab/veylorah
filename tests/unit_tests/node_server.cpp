@@ -124,6 +124,42 @@ public:
 
 typedef nodetool::node_server<cryptonote::t_cryptonote_protocol_handler<test_core>> Server;
 
+TEST(cryptonote_protocol_handler, validates_sync_data_height)
+{
+  test_core pr_core;
+  cryptonote::t_cryptonote_protocol_handler<test_core> cprotocol(pr_core, NULL);
+
+  for (const bool is_initial : {true, false})
+  {
+    SCOPED_TRACE(is_initial ? "handshake" : "timed sync");
+
+    cryptonote::cryptonote_connection_context invalid_context;
+    if (!is_initial)
+      invalid_context.m_state = cryptonote::cryptonote_connection_context::state_normal;
+    const auto initial_state = invalid_context.m_state;
+    invalid_context.m_remote_blockchain_height = 42;
+
+    cryptonote::CORE_SYNC_DATA sync_data{};
+    sync_data.current_height = CRYPTONOTE_MAX_BLOCK_NUMBER;
+    EXPECT_FALSE(cprotocol.process_payload_sync_data(sync_data, invalid_context, is_initial));
+    EXPECT_EQ(42u, invalid_context.m_remote_blockchain_height);
+    EXPECT_EQ(initial_state, invalid_context.m_state);
+
+    sync_data.current_height = std::numeric_limits<uint64_t>::max();
+    EXPECT_FALSE(cprotocol.process_payload_sync_data(sync_data, invalid_context, is_initial));
+    EXPECT_EQ(42u, invalid_context.m_remote_blockchain_height);
+    EXPECT_EQ(initial_state, invalid_context.m_state);
+
+    cryptonote::cryptonote_connection_context valid_context;
+    if (!is_initial)
+      valid_context.m_state = cryptonote::cryptonote_connection_context::state_normal;
+    sync_data.current_height = CRYPTONOTE_MAX_BLOCK_NUMBER - 1;
+    EXPECT_TRUE(cprotocol.process_payload_sync_data(sync_data, valid_context, is_initial));
+    EXPECT_EQ(CRYPTONOTE_MAX_BLOCK_NUMBER - 1, valid_context.m_remote_blockchain_height);
+    EXPECT_EQ(cryptonote::cryptonote_connection_context::state_normal, valid_context.m_state);
+  }
+}
+
 TEST(node_server, ipv6_peer_group)
 {
   const auto make_ipv6 = [](const char* ip) {

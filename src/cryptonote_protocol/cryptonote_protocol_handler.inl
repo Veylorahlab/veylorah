@@ -479,6 +479,13 @@ namespace cryptonote
   template<class t_core>
   bool t_cryptonote_protocol_handler<t_core>::process_payload_sync_data(const CORE_SYNC_DATA& hshd, cryptonote_connection_context& context, bool is_inital)
   {
+    // No chain can reach this height. Refuse it before it is used in any arithmetic or
+    // recorded as this peer's height or as the sync target.
+    if (hshd.current_height >= CRYPTONOTE_MAX_BLOCK_NUMBER)
+    {
+      MWARNING(context << " peer claims invalid blockchain height " << hshd.current_height << ", disconnecting");
+      return false;
+    }
     if(context.m_state == cryptonote_connection_context::state_before_handshake && !is_inital)
       return true;
 
