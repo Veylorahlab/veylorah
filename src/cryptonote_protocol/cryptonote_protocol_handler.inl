@@ -937,6 +937,13 @@ namespace cryptonote
   {
     MLOG_P2P_MESSAGE("Received NOTIFY_TX_POOL_HASH (" << arg.t.size() << " txes)");
 
+    // No lookups for a peer that has not completed the handshake.
+    if (!context.handshake_complete())
+    {
+      LOG_DEBUG_CC(context, "Received new tx hash before handshake, ignored");
+      return 1;
+    }
+
     if (!is_synchronized())
     {
       LOG_DEBUG_CC(context, "Received new tx hash while syncing, ignored");
@@ -956,20 +963,53 @@ namespace cryptonote
     std::vector<crypto::hash> missing_tx_hashes;
     missing_tx_hashes.reserve(arg.t.size());
 
+    // Each hash costs a pool lookup and possibly a blockchain lookup. A hash repeated
+    // within the message is looked up once, and the connection may only have as many
+    // hashes looked up as its allowance holds. Hashes beyond the allowance are left
+    // out without any penalty: an honest peer's transactions also reach us from our
+    // other peers, and from this one again once the allowance has refilled.
+    std::unordered_set<crypto::hash> seen_in_message;
+    seen_in_message.reserve(arg.t.size());
+    std::size_t budget = context.take_tx_pool_hash_budget(arg.t.size());
+    std::size_t skipped = 0;
+
     // Iterate over each advertised transaction hash and check our pool and our requested tracker.
     bool req_removed = false;
     for (const auto &tx_hash : arg.t)
     {
-      // If we have the tx already, we don't need to request it.
-      // Warning: the db read can potentially be expensive if someone is sending us many txs already in the db.
-      // We can mitigate by keeping tack of how many chain txs someone sends us, and dropping after exceeding a threshold.
-      if (m_core.pool_has_tx(tx_hash) || m_core.get_blockchain_storage().have_tx(tx_hash))
+      if (!seen_in_message.insert(tx_hash).second)
+        continue;
+      if (budget == 0)
       {
+        ++skipped;
+        continue;
+      }
+      --budget;
+      ++context.m_tx_pool_hashes_looked_up;
+
+      // If we have the tx already, we don't need to request it.
+      // A peer announcing transactions that are in our pool is normal: every peer
+      // announces the same new transactions. Only transactions already in the chain
+      // are counted against the connection (see TX_POOL_HASH_CHAIN_KNOWN_LIMIT).
+      const bool in_pool = m_core.pool_has_tx(tx_hash);
+      if (in_pool || m_core.get_blockchain_storage().have_tx(tx_hash))
+      {
+        if (!in_pool)
+          ++context.m_tx_pool_hashes_already_in_chain;
         // Remove it if it's in the request queue already since we already have it
         req_removed = m_request_manager.remove_request(tx_hash) || req_removed;
         continue;
       }
       missing_tx_hashes.push_back(tx_hash);
+    }
+    if (skipped)
+      LOG_DEBUG_CC(context, "Tx hash lookup allowance used up, left out " << skipped << " announced hashes");
+
+    if (tx_pool_hash_announcements_abusive(context.m_tx_pool_hashes_looked_up, context.m_tx_pool_hashes_already_in_chain))
+    {
+      LOG_PRINT_CCONTEXT_L1("Peer keeps announcing transactions that are already in the chain, dropping connection");
+      drop_connection(context, true, false);
+      return LEVIN_ERROR_CONNECTION;
     }
 
     // Add all the missing to our request queue, and then kick off the request

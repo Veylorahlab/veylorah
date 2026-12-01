@@ -28,6 +28,7 @@
 
 #include "connection_context.h"
 
+#include <algorithm>
 #include <boost/optional/optional.hpp>
 
 namespace cryptonote
@@ -49,5 +50,32 @@ namespace cryptonote
     if (height < m_expected_heights_start || m_expected_heights.size() <= difference)
       return boost::none;
     return m_expected_heights[difference];
+  }
+
+  std::size_t cryptonote_connection_context::take_tx_pool_hash_budget(const std::size_t wanted, const std::chrono::steady_clock::time_point now)
+  {
+    if (m_tx_pool_hash_budget_refilled == std::chrono::steady_clock::time_point{} || now < m_tx_pool_hash_budget_refilled)
+    {
+      // first use, or the clock went backwards: start counting from here
+      m_tx_pool_hash_budget_refilled = now;
+    }
+    else
+    {
+      const auto elapsed = std::chrono::duration_cast<std::chrono::seconds>(now - m_tx_pool_hash_budget_refilled).count();
+      if (elapsed > 0)
+      {
+        const std::uint64_t seconds_to_full = TX_POOL_HASH_BUDGET_BURST / TX_POOL_HASH_BUDGET_REFILL_PER_SECOND;
+        if (static_cast<std::uint64_t>(elapsed) >= seconds_to_full)
+          m_tx_pool_hash_budget = TX_POOL_HASH_BUDGET_BURST;
+        else
+          m_tx_pool_hash_budget = std::min<std::size_t>(TX_POOL_HASH_BUDGET_BURST,
+            m_tx_pool_hash_budget + static_cast<std::size_t>(elapsed) * TX_POOL_HASH_BUDGET_REFILL_PER_SECOND);
+        m_tx_pool_hash_budget_refilled += std::chrono::seconds{elapsed};
+      }
+    }
+
+    const std::size_t granted = std::min(wanted, m_tx_pool_hash_budget);
+    m_tx_pool_hash_budget -= granted;
+    return granted;
   }
 } // cryptonote
