@@ -82,11 +82,27 @@ jobs:
     - name: prepare apple-darwin
       if: ${{ matrix.toolchain.host == 'x86_64-apple-darwin' || matrix.toolchain.host == 'arm64-apple-darwin' }}
       run: |
-          cat << EOF >> /etc/apt/sources.list
-          deb http://apt.llvm.org/jammy/ llvm-toolchain-jammy-19 main
-          deb-src http://apt.llvm.org/jammy/ llvm-toolchain-jammy-19 main
+          set -euo pipefail
+
+          # Trust the LLVM package key only if it is the one pinned here, and only for
+          # the LLVM package source.
+          apt -y install gnupg
+          export LLVM_KEY_FINGERPRINT=6084F3CF814B57C1CF12EFD515CF4D18AF4F7421
+          curl --fail --show-error --silent --location \
+            https://apt.llvm.org/llvm-snapshot.gpg.key \
+            --output /tmp/apt.llvm.org.asc
+          DOWNLOADED_FINGERPRINTS="$(
+            gpg --batch --show-keys --with-colons /tmp/apt.llvm.org.asc |
+              awk -F: '$1 == "pub" { primary = 1; next } primary && $1 == "fpr" { print $10; primary = 0 }'
+          )"
+          test "${DOWNLOADED_FINGERPRINTS}" = "${LLVM_KEY_FINGERPRINT}"
+
+          install -d -m 0755 /etc/apt/keyrings
+          install -m 0644 /tmp/apt.llvm.org.asc /etc/apt/keyrings/apt.llvm.org.asc
+          cat << EOF > /etc/apt/sources.list.d/apt.llvm.org.list
+          deb [signed-by=/etc/apt/keyrings/apt.llvm.org.asc] https://apt.llvm.org/jammy/ llvm-toolchain-jammy-19 main
+          deb-src [signed-by=/etc/apt/keyrings/apt.llvm.org.asc] https://apt.llvm.org/jammy/ llvm-toolchain-jammy-19 main
           EOF
-          curl https://apt.llvm.org/llvm-snapshot.gpg.key > /etc/apt/trusted.gpg.d/apt.llvm.org.asc
           echo "/usr/lib/llvm-19/bin/" >> $GITHUB_PATH
     - name: install dependencies
       run: apt update; apt -y install build-essential cmake pkg-config git ccache ${{ matrix.toolchain.packages }}

@@ -99,10 +99,18 @@ jobs:
           wget --tries=5 --waitretry=10 --no-verbose https://mirrors.ocf.berkeley.edu/gnu/guix/${ARCHIVE} -O /tmp/${ARCHIVE}
           echo "${ARCHIVE_HASH}  /tmp/${ARCHIVE}" | sha256sum -c -
 
-          curl -fsSL https://raw.githubusercontent.com/monero-project/guix/7fd75725c5daf9d3bdfd9122dcdb37f650493d18/etc/guix-install.sh -o /tmp/guix-install.sh
-          chmod +x /tmp/guix-install.sh
+          # Fetch the installer as a git object at the pinned commit, so its content is checked
+          # against that commit before it is run with sudo.
+          export GUIX_INSTALLER_COMMIT=7fd75725c5daf9d3bdfd9122dcdb37f650493d18
+          git init --quiet /tmp/guix-installer
+          git -C /tmp/guix-installer remote add origin https://github.com/monero-project/guix.git
+          git -C /tmp/guix-installer fetch --depth=1 --no-tags origin "${GUIX_INSTALLER_COMMIT}"
+          test "$(git -C /tmp/guix-installer rev-parse FETCH_HEAD)" = "${GUIX_INSTALLER_COMMIT}"
+          git -C /tmp/guix-installer fsck --strict "${GUIX_INSTALLER_COMMIT}"
+          git -C /tmp/guix-installer checkout --quiet --detach "${GUIX_INSTALLER_COMMIT}"
+          chmod +x /tmp/guix-installer/etc/guix-install.sh
 
-          { yes "" 2>/dev/null || true; } | sudo env GUIX_BINARY_FILE_NAME="/tmp/${ARCHIVE}" /tmp/guix-install.sh
+          { yes "" 2>/dev/null || true; } | sudo env GUIX_BINARY_FILE_NAME="/tmp/${ARCHIVE}" /tmp/guix-installer/etc/guix-install.sh
           source /etc/profile.d/zzz-guix.sh
           /usr/local/bin/guix --version
       - name: build
