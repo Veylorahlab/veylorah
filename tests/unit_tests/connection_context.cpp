@@ -90,6 +90,35 @@ TEST(connection_context, tx_pool_hash_budget_survives_clock_going_backwards)
   EXPECT_EQ(cryptonote::TX_POOL_HASH_BUDGET_REFILL_PER_SECOND, context.take_tx_pool_hash_budget(60000, at(51)));
 }
 
+TEST(connection_context, tx_pool_response_budget_bounds_and_refills)
+{
+  cryptonote::cryptonote_connection_context context;
+  const std::size_t burst = cryptonote::TX_POOL_RESPONSE_BUDGET_BURST;
+  const std::size_t rate = cryptonote::TX_POOL_RESPONSE_BUDGET_REFILL_PER_SECOND;
+
+  // An unaffordable response is rejected without consuming the initial allowance.
+  EXPECT_FALSE(context.consume_tx_pool_response_budget(burst + 1, at(100)));
+  EXPECT_TRUE(context.consume_tx_pool_response_budget(burst, at(100)));
+  EXPECT_FALSE(context.consume_tx_pool_response_budget(1, at(100)));
+
+  // Refill is steady and capped at one burst after a long quiet period.
+  EXPECT_TRUE(context.consume_tx_pool_response_budget(rate, at(101)));
+  EXPECT_FALSE(context.consume_tx_pool_response_budget(1, at(101)));
+  EXPECT_TRUE(context.consume_tx_pool_response_budget(burst, at(1000000)));
+  EXPECT_FALSE(context.consume_tx_pool_response_budget(1, at(1000000)));
+}
+
+TEST(connection_context, tx_pool_request_nonce_must_increase)
+{
+  cryptonote::cryptonote_connection_context context;
+
+  EXPECT_FALSE(context.accept_tx_pool_request_nonce(0));
+  EXPECT_TRUE(context.accept_tx_pool_request_nonce(1));
+  EXPECT_FALSE(context.accept_tx_pool_request_nonce(1));
+  EXPECT_FALSE(context.accept_tx_pool_request_nonce(0));
+  EXPECT_TRUE(context.accept_tx_pool_request_nonce(2));
+}
+
 TEST(connection_context, tx_pool_hash_announcements_honest_peers_are_not_abusive)
 {
   using cryptonote::tx_pool_hash_announcements_abusive;
