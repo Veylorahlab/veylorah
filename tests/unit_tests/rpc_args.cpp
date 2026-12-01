@@ -28,7 +28,9 @@
 //
 // Parts of this file are originally copyright (c) 2012-2013 The Cryptonote developers
 
+#include <boost/filesystem.hpp>
 #include <boost/program_options.hpp>
+#include <fstream>
 #include <string>
 #include <vector>
 
@@ -102,4 +104,64 @@ TEST(rpc_args, daemon_external_bind_keeps_tls_autodetect)
   // the daemon and other callers use the default policy
   const auto vm = make_rpc_options({"--rpc-bind-ip=192.0.2.1", "--confirm-external-bind"});
   EXPECT_TRUE(static_cast<bool>(cryptonote::rpc_args::process(vm)));
+}
+
+namespace
+{
+  struct login_file
+  {
+    explicit login_file(const std::string& contents, const bool private_file = true)
+      : path((boost::filesystem::temp_directory_path() / boost::filesystem::unique_path()).string())
+    {
+      { std::ofstream out(path, std::ios::binary); out << contents; }
+      boost::filesystem::permissions(path, private_file
+        ? boost::filesystem::owner_read | boost::filesystem::owner_write
+        : boost::filesystem::owner_read | boost::filesystem::owner_write | boost::filesystem::group_read | boost::filesystem::others_read);
+    }
+    ~login_file() { boost::system::error_code ec; boost::filesystem::remove(path, ec); }
+    const std::string path;
+  };
+}
+
+TEST(rpc_args, login_file_is_read)
+{
+  const login_file file("alice:correct horse\n");
+  const auto config = cryptonote::rpc_args::process(make_rpc_options({"--rpc-login-file=" + file.path}));
+  ASSERT_TRUE(static_cast<bool>(config));
+  ASSERT_TRUE(static_cast<bool>(config->login));
+  EXPECT_EQ("alice", config->login->username);
+  const epee::wipeable_string& password = config->login->password.password();
+  EXPECT_EQ("correct horse", std::string(password.data(), password.size()));
+}
+
+TEST(rpc_args, login_on_command_line_still_works)
+{
+  const auto config = cryptonote::rpc_args::process(make_rpc_options({"--rpc-login=bob:secret"}));
+  ASSERT_TRUE(static_cast<bool>(config));
+  ASSERT_TRUE(static_cast<bool>(config->login));
+  EXPECT_EQ("bob", config->login->username);
+}
+
+TEST(rpc_args, login_file_and_command_line_login_conflict)
+{
+  const login_file file("alice:pw\n");
+  EXPECT_FALSE(static_cast<bool>(cryptonote::rpc_args::process(
+    make_rpc_options({"--rpc-login-file=" + file.path, "--rpc-login=bob:secret"}))));
+}
+
+TEST(rpc_args, bad_login_files_are_refused)
+{
+  EXPECT_FALSE(static_cast<bool>(cryptonote::rpc_args::process(make_rpc_options({"--rpc-login-file=/nonexistent/login"}))));
+  for (const char* contents : {"", "no-colon\n", ":nouser\n", "a:b\nc:d\n"})
+  {
+    const login_file file(contents);
+    EXPECT_FALSE(static_cast<bool>(cryptonote::rpc_args::process(make_rpc_options({"--rpc-login-file=" + file.path})))) << contents;
+  }
+  const login_file huge("u:" + std::string(5000, 'p'));
+  EXPECT_FALSE(static_cast<bool>(cryptonote::rpc_args::process(make_rpc_options({"--rpc-login-file=" + huge.path}))));
+#ifndef _WIN32
+  // readable by other users
+  const login_file shared("alice:pw\n", false);
+  EXPECT_FALSE(static_cast<bool>(cryptonote::rpc_args::process(make_rpc_options({"--rpc-login-file=" + shared.path}))));
+#endif
 }

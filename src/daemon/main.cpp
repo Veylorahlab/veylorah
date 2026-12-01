@@ -352,14 +352,14 @@ int main(int argc, char const * argv[])
           return 1;
         }
 
-        const char *env_rpc_login = nullptr;
-        const bool has_rpc_arg = command_line::has_arg(vm, arg.rpc_login);
-        const bool use_rpc_env = !has_rpc_arg && (env_rpc_login = getenv("RPC_LOGIN")) != nullptr && strlen(env_rpc_login) > 0;
+        std::string login_string;
+        if (!cryptonote::rpc_args::get_login_string(vm, login_string))
+          return 1;
         boost::optional<tools::login> login{};
-        if (has_rpc_arg || use_rpc_env)
+        if (!login_string.empty())
         {
           login = tools::login::parse(
-            has_rpc_arg ? command_line::get_arg(vm, arg.rpc_login) : std::string(env_rpc_login), false, [](bool verify) {
+            std::move(login_string), false, [](bool verify) {
               PAUSE_READLINE();
               return tools::password_container::prompt(verify, "Daemon client password");
             }
