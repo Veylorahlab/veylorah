@@ -29,11 +29,17 @@
 // Parts of this file are originally copyright (c) 2012-2013 The Cryptonote developers
 
 #include <algorithm>
+#include <cerrno>
+#include <climits>
+#include <cstddef>
+#include <cstring>
 #include <numeric>
 #include <optional>
 #include <string>
+#include <system_error>
 #include <tuple>
 #include <queue>
+#include <vector>
 #include <boost/format.hpp>
 #include <boost/optional/optional.hpp>
 #include <boost/algorithm/string/classification.hpp>
@@ -47,7 +53,17 @@
 #include <boost/filesystem/operations.hpp>
 #include <boost/range/adaptor/transformed.hpp>
 #include <boost/preprocessor/stringize.hpp>
+#include <openssl/bio.h>
+#include <openssl/buffer.h>
 #include <openssl/evp.h>
+#include <openssl/pem.h>
+#ifdef WIN32
+#include <windows.h>
+#else
+#include <fcntl.h>
+#include <sys/stat.h>
+#include <unistd.h>
+#endif
 #include "include_base_utils.h"
 using namespace epee;
 
@@ -185,6 +201,302 @@ std::string tools::wallet2::default_daemon_address = "";
 
 namespace
 {
+  std::string wallet_temp_filename()
+  {
+    return ".veylorah-wallet-" + epee::string_tools::pod_to_hex(crypto::rand<crypto::hash>()) + ".tmp";
+  }
+
+#ifdef WIN32
+  std::error_code atomic_write_file(const std::string &path, const std::string &data, bool require_private_directory)
+  {
+    const boost::filesystem::path destination(path);
+    const boost::filesystem::path parent = destination.parent_path().empty() ? boost::filesystem::path(".") : destination.parent_path();
+    const std::string destination_leaf = destination.filename().string();
+    if (destination_leaf.empty() || destination_leaf == "." || destination_leaf == "..")
+      return std::make_error_code(std::errc::invalid_argument);
+
+    std::wstring parent_wide;
+    std::wstring destination_leaf_wide;
+    try
+    {
+      parent_wide = epee::string_tools::utf8_to_utf16(parent.string());
+      destination_leaf_wide = epee::string_tools::utf8_to_utf16(destination_leaf);
+    }
+    catch (...)
+    {
+      return std::make_error_code(std::errc::invalid_argument);
+    }
+
+    DWORD directory_flags = FILE_FLAG_BACKUP_SEMANTICS;
+    if (require_private_directory)
+      directory_flags |= FILE_FLAG_OPEN_REPARSE_POINT;
+    HANDLE directory = CreateFileW(parent_wide.c_str(), FILE_LIST_DIRECTORY,
+      FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING,
+      directory_flags, nullptr);
+    if (directory == INVALID_HANDLE_VALUE)
+      return std::error_code(GetLastError(), std::system_category());
+
+    BY_HANDLE_FILE_INFORMATION directory_info{};
+    const bool directory_info_read = GetFileInformationByHandle(directory, &directory_info) != FALSE;
+    if (!directory_info_read || !(directory_info.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) ||
+        (require_private_directory && (directory_info.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT)))
+    {
+      const DWORD error = directory_info_read ? ERROR_ACCESS_DENIED : GetLastError();
+      CloseHandle(directory);
+      return std::error_code(error, std::system_category());
+    }
+
+    HANDLE process_token = nullptr;
+    if (!OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &process_token))
+    {
+      const DWORD error = GetLastError();
+      CloseHandle(directory);
+      return std::error_code(error, std::system_category());
+    }
+
+    DWORD owner_size = 0;
+    GetTokenInformation(process_token, TokenOwner, nullptr, 0, &owner_size);
+    if (GetLastError() != ERROR_INSUFFICIENT_BUFFER)
+    {
+      const DWORD error = GetLastError();
+      CloseHandle(process_token);
+      CloseHandle(directory);
+      return std::error_code(error, std::system_category());
+    }
+
+    std::vector<std::max_align_t> owner_buffer((owner_size + sizeof(std::max_align_t) - 1) / sizeof(std::max_align_t));
+    if (!GetTokenInformation(process_token, TokenOwner, owner_buffer.data(), owner_size, &owner_size))
+    {
+      const DWORD error = GetLastError();
+      CloseHandle(process_token);
+      CloseHandle(directory);
+      return std::error_code(error, std::system_category());
+    }
+    CloseHandle(process_token);
+
+    const PSID owner = reinterpret_cast<const TOKEN_OWNER *>(owner_buffer.data())->Owner;
+    const DWORD acl_size = sizeof(ACL) + sizeof(ACCESS_ALLOWED_ACE) + GetLengthSid(owner) - sizeof(DWORD);
+    std::vector<std::max_align_t> acl_buffer((acl_size + sizeof(std::max_align_t) - 1) / sizeof(std::max_align_t));
+    PACL acl = reinterpret_cast<PACL>(acl_buffer.data());
+    SECURITY_DESCRIPTOR descriptor{};
+    if (!InitializeAcl(acl, acl_size, ACL_REVISION) ||
+        !AddAccessAllowedAce(acl, ACL_REVISION, FILE_GENERIC_READ | FILE_GENERIC_WRITE | DELETE, owner) ||
+        !InitializeSecurityDescriptor(&descriptor, SECURITY_DESCRIPTOR_REVISION) ||
+        !SetSecurityDescriptorDacl(&descriptor, TRUE, acl, FALSE))
+    {
+      const DWORD error = GetLastError();
+      CloseHandle(directory);
+      return std::error_code(error, std::system_category());
+    }
+    SECURITY_ATTRIBUTES attributes{sizeof(SECURITY_ATTRIBUTES), &descriptor, FALSE};
+
+    HANDLE file = INVALID_HANDLE_VALUE;
+    std::wstring temporary_wide;
+    for (unsigned attempt = 0; attempt < 16; ++attempt)
+    {
+      try
+      {
+        temporary_wide = epee::string_tools::utf8_to_utf16((parent / wallet_temp_filename()).string());
+      }
+      catch (...)
+      {
+        CloseHandle(directory);
+        return std::make_error_code(std::errc::invalid_argument);
+      }
+      file = CreateFileW(temporary_wide.c_str(), GENERIC_WRITE | DELETE, 0, &attributes,
+        CREATE_NEW, FILE_ATTRIBUTE_NORMAL | FILE_FLAG_WRITE_THROUGH, nullptr);
+      if (file != INVALID_HANDLE_VALUE || (GetLastError() != ERROR_FILE_EXISTS && GetLastError() != ERROR_ALREADY_EXISTS))
+        break;
+    }
+    if (file == INVALID_HANDLE_VALUE)
+    {
+      const DWORD error = GetLastError();
+      CloseHandle(directory);
+      return std::error_code(error, std::system_category());
+    }
+
+    BY_HANDLE_FILE_INFORMATION file_info{};
+    const bool file_info_read = GetFileInformationByHandle(file, &file_info) != FALSE;
+    if (!file_info_read || (file_info.dwFileAttributes & (FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_REPARSE_POINT)))
+    {
+      const DWORD error = file_info_read ? ERROR_ACCESS_DENIED : GetLastError();
+      CloseHandle(file);
+      DeleteFileW(temporary_wide.c_str());
+      CloseHandle(directory);
+      return std::error_code(error, std::system_category());
+    }
+
+    std::size_t offset = 0;
+    while (offset < data.size())
+    {
+      const DWORD requested = static_cast<DWORD>(std::min<std::size_t>(data.size() - offset, MAXDWORD));
+      DWORD written = 0;
+      if (!WriteFile(file, data.data() + offset, requested, &written, nullptr) || written == 0)
+      {
+        const DWORD system_error = GetLastError();
+        const DWORD error = system_error == ERROR_SUCCESS ? ERROR_WRITE_FAULT : system_error;
+        CloseHandle(file);
+        DeleteFileW(temporary_wide.c_str());
+        CloseHandle(directory);
+        return std::error_code(error, std::system_category());
+      }
+      offset += written;
+    }
+    if (!FlushFileBuffers(file))
+    {
+      const DWORD error = GetLastError();
+      CloseHandle(file);
+      DeleteFileW(temporary_wide.c_str());
+      CloseHandle(directory);
+      return std::error_code(error, std::system_category());
+    }
+
+    const std::size_t rename_size = offsetof(FILE_RENAME_INFO, FileName) + destination_leaf_wide.size() * sizeof(wchar_t);
+    std::vector<std::max_align_t> rename_buffer((rename_size + sizeof(std::max_align_t) - 1) / sizeof(std::max_align_t));
+    FILE_RENAME_INFO *rename_info = reinterpret_cast<FILE_RENAME_INFO *>(rename_buffer.data());
+    rename_info->ReplaceIfExists = TRUE;
+    rename_info->RootDirectory = directory;
+    rename_info->FileNameLength = static_cast<DWORD>(destination_leaf_wide.size() * sizeof(wchar_t));
+    std::memcpy(rename_info->FileName, destination_leaf_wide.data(), rename_info->FileNameLength);
+
+    if (!SetFileInformationByHandle(file, FileRenameInfo, rename_info, static_cast<DWORD>(rename_size)))
+    {
+      const DWORD error = GetLastError();
+      CloseHandle(file);
+      DeleteFileW(temporary_wide.c_str());
+      CloseHandle(directory);
+      return std::error_code(error, std::system_category());
+    }
+
+    const bool closed = CloseHandle(file) != FALSE;
+    const DWORD close_error = closed ? ERROR_SUCCESS : GetLastError();
+    CloseHandle(directory);
+    return std::error_code(close_error, std::system_category());
+  }
+#else
+  std::error_code atomic_write_file(const std::string &path, const std::string &data, bool require_private_directory)
+  {
+    const boost::filesystem::path destination(path);
+    const boost::filesystem::path parent = destination.parent_path().empty() ? boost::filesystem::path(".") : destination.parent_path();
+    const std::string destination_leaf = destination.filename().string();
+    if (destination_leaf.empty() || destination_leaf == "." || destination_leaf == "..")
+      return std::make_error_code(std::errc::invalid_argument);
+
+    int directory_flags = O_RDONLY;
+#ifdef O_CLOEXEC
+    directory_flags |= O_CLOEXEC;
+#endif
+#ifdef O_DIRECTORY
+    directory_flags |= O_DIRECTORY;
+#endif
+#ifdef O_NOFOLLOW
+    if (require_private_directory)
+      directory_flags |= O_NOFOLLOW;
+#endif
+    const int directory = ::open(parent.string().c_str(), directory_flags);
+    if (directory < 0)
+      return std::error_code(errno, std::generic_category());
+
+    struct stat directory_stat{};
+    if (::fstat(directory, &directory_stat) != 0)
+    {
+      const int error = errno;
+      ::close(directory);
+      return std::error_code(error, std::generic_category());
+    }
+    if (!S_ISDIR(directory_stat.st_mode) || (require_private_directory &&
+        (directory_stat.st_uid != ::geteuid() || (directory_stat.st_mode & (S_IWGRP | S_IWOTH)) != 0)))
+    {
+      ::close(directory);
+      return std::make_error_code(std::errc::permission_denied);
+    }
+
+    int file = -1;
+    std::string temporary_leaf;
+    int open_error = EEXIST;
+    for (unsigned attempt = 0; attempt < 16; ++attempt)
+    {
+      temporary_leaf = wallet_temp_filename();
+      int file_flags = O_WRONLY | O_CREAT | O_EXCL;
+#ifdef O_CLOEXEC
+      file_flags |= O_CLOEXEC;
+#endif
+#ifdef O_NOFOLLOW
+      file_flags |= O_NOFOLLOW;
+#endif
+      file = ::openat(directory, temporary_leaf.c_str(), file_flags, S_IRUSR | S_IWUSR);
+      if (file >= 0)
+        break;
+      open_error = errno;
+      if (open_error != EEXIST)
+        break;
+    }
+    if (file < 0)
+    {
+      ::close(directory);
+      return std::error_code(open_error, std::generic_category());
+    }
+
+    const auto fail = [&](int error)
+    {
+      ::close(file);
+      ::unlinkat(directory, temporary_leaf.c_str(), 0);
+      ::close(directory);
+      return std::error_code(error, std::generic_category());
+    };
+
+    struct stat file_stat{};
+    if (::fstat(file, &file_stat) != 0)
+      return fail(errno);
+    if (!S_ISREG(file_stat.st_mode) || file_stat.st_nlink != 1 || file_stat.st_uid != ::geteuid())
+      return fail(EACCES);
+
+    std::size_t offset = 0;
+    while (offset < data.size())
+    {
+      const std::size_t requested = std::min<std::size_t>(data.size() - offset, static_cast<std::size_t>(SSIZE_MAX));
+      const ssize_t written = ::write(file, data.data() + offset, requested);
+      if (written < 0)
+      {
+        if (errno == EINTR)
+          continue;
+        return fail(errno);
+      }
+      if (written == 0)
+        return fail(EIO);
+      offset += static_cast<std::size_t>(written);
+    }
+    if (::fsync(file) != 0)
+      return fail(errno);
+    if (::close(file) != 0)
+    {
+      const int error = errno;
+      file = -1;
+      ::unlinkat(directory, temporary_leaf.c_str(), 0);
+      ::close(directory);
+      return std::error_code(error, std::generic_category());
+    }
+    file = -1;
+
+    if (::renameat(directory, temporary_leaf.c_str(), directory, destination_leaf.c_str()) != 0)
+    {
+      const int error = errno;
+      ::unlinkat(directory, temporary_leaf.c_str(), 0);
+      ::close(directory);
+      return std::error_code(error, std::generic_category());
+    }
+    if (::fsync(directory) != 0)
+    {
+      const int error = errno;
+      ::close(directory);
+      return std::error_code(error, std::generic_category());
+    }
+    if (::close(directory) != 0)
+      return std::error_code(errno, std::generic_category());
+    return {};
+  }
+#endif
+
   std::string get_default_ringdb_path()
   {
     boost::filesystem::path dir = tools::get_default_data_dir();
@@ -4960,26 +5272,26 @@ bool wallet2::store_keys(const std::string& keys_file_name, const crypto::chacha
 //----------------------------------------------------------------------------------------------------
 bool wallet2::store_keys_file_data(const std::string& keys_file_name, wallet2::keys_file_data &keys_file_data, bool background_keys_file)
 {
-  std::string tmp_file_name = keys_file_name + ".new";
   std::string buf;
   bool r = ::serialization::dump_binary(keys_file_data, buf);
-  r = r && save_to_file(tmp_file_name, buf);
-  CHECK_AND_ASSERT_MES(r, false, "failed to generate wallet keys file " << tmp_file_name);
+  CHECK_AND_ASSERT_MES(r, false, "failed to generate wallet keys file " << keys_file_name);
 
   if (!background_keys_file)
     unlock_keys_file();
   else
     unlock_background_keys_file();
 
-  std::error_code e = tools::replace_file(tmp_file_name, keys_file_name);
+  epee::unique_scope_guard keys_relocker([&, this]()
+  {
+    if (!background_keys_file)
+      lock_keys_file();
+    else
+      lock_background_keys_file(keys_file_name);
+  });
+  r = save_to_file(keys_file_name, buf, false, true);
+  keys_relocker.reset();
 
-  if (!background_keys_file)
-    lock_keys_file();
-  else
-    lock_background_keys_file(keys_file_name);
-
-  if (e) {
-    boost::filesystem::remove(tmp_file_name);
+  if (!r) {
     LOG_ERROR("failed to update wallet keys file " << keys_file_name);
     return false;
   }
@@ -7197,8 +7509,7 @@ void wallet2::store_to(const std::string &path, const epee::wipeable_string &pas
 
   // if file is the same, we do:
   // 1. overwrite the keys file iff force_rewrite_keys is specified
-  // 2. save cache to the *.new file
-  // 3. rename *.new to wallet_name, replacing old cache file
+  // 2. atomically replace the cache file
   // else we do:
   // 1. prepare new file names with "path" variable
   // 2. store new keys files
@@ -7253,7 +7564,7 @@ void wallet2::store_to(const std::string &path, const epee::wipeable_string &pas
   boost::optional<wallet2::cache_file_data> cache_file_data = get_cache_file_data();
   THROW_WALLET_EXCEPTION_IF(cache_file_data == boost::none, error::wallet_internal_error, "failed to generate wallet cache data");
 
-  const std::string new_file = same_file ? m_wallet_file + ".new" : path;
+  const std::string new_file = same_file ? m_wallet_file : path;
   const std::string old_file = m_wallet_file;
   const std::string old_keys_file = m_keys_file;
   const std::string old_address_file = m_wallet_file + ".address.txt";
@@ -7300,33 +7611,17 @@ void wallet2::store_to(const std::string &path, const epee::wipeable_string &pas
     }
   }
 
-  // Save cache to new file. If storing to the same file, the temp path has the ".new" extension
-#ifdef WIN32
-    // On Windows avoid using std::ofstream which does not work with UTF-8 filenames
-    // The price to pay is temporary higher memory consumption for string stream + binary archive
-    std::ostringstream oss;
-    binary_archive<true> oar(oss);
-    bool success = ::serialization::serialize(oar, cache_file_data.get());
-    if (success) {
-        success = save_to_file(new_file, oss.str());
-    }
-    THROW_WALLET_EXCEPTION_IF(!success, error::file_save_error, new_file);
-#else
-    std::ofstream ostr;
-    ostr.open(new_file, std::ios_base::binary | std::ios_base::out | std::ios_base::trunc);
-    binary_archive<true> oar(ostr);
-    bool success = ::serialization::serialize(oar, cache_file_data.get());
-    ostr.close();
-    THROW_WALLET_EXCEPTION_IF(!success || !ostr.good(), error::file_save_error, new_file);
-#endif
-
-  if (same_file)
+  // Serialize before opening the temporary file, then atomically replace the cache.
+  std::ostringstream oss;
+  binary_archive<true> oar(oss);
+  bool success = ::serialization::serialize(oar, cache_file_data.get());
+  if (success)
   {
-    // here we have "*.new" file, we need to rename it to be without ".new"
-    std::error_code e = tools::replace_file(new_file, m_wallet_file);
-    THROW_WALLET_EXCEPTION_IF(e, error::file_save_error, m_wallet_file, e);
+    success = save_to_file(new_file, oss.str(), false, true);
   }
-  else if (!same_file && had_old_wallet_files)
+  THROW_WALLET_EXCEPTION_IF(!success, error::file_save_error, new_file);
+
+  if (!same_file && had_old_wallet_files)
   {
     // remove old wallet file
     bool r = boost::filesystem::remove(old_file);
@@ -15795,32 +16090,40 @@ void wallet2::on_device_progress(const hw::device_progress& event)
     m_callback->on_device_progress(event);
 }
 //----------------------------------------------------------------------------------------------------
-bool wallet2::save_to_file(const std::string& path_to_file, const std::string& raw, bool is_printable) const
+bool wallet2::save_to_file(const std::string& path_to_file, const std::string& raw,
+                           bool is_printable, bool require_private_directory) const
 {
-  if (is_printable || m_export_format == ExportFormat::Binary)
+  const std::string *output = &raw;
+  std::string encoded;
+  if (!is_printable && m_export_format != ExportFormat::Binary)
   {
-    return epee::file_io_utils::save_string_to_file(path_to_file, raw);
+    if (raw.size() > LONG_MAX)
+      return false;
+    BIO *bio = BIO_new(BIO_s_mem());
+    if (!bio)
+      return false;
+
+    const int write_result = PEM_write_bio(bio, ASCII_OUTPUT_MAGIC.c_str(), "",
+      reinterpret_cast<const unsigned char *>(raw.data()), static_cast<long>(raw.size()));
+    BUF_MEM *buffer = nullptr;
+    BIO_get_mem_ptr(bio, &buffer);
+    if (write_result == 0 || buffer == nullptr)
+    {
+      BIO_free(bio);
+      return false;
+    }
+    encoded.assign(buffer->data, buffer->length);
+    BIO_free(bio);
+    output = &encoded;
   }
 
-  FILE *fp = fopen(path_to_file.c_str(), "w+");
-  if (!fp)
+  const std::error_code error = atomic_write_file(path_to_file, *output, require_private_directory);
+  if (error)
   {
-    MERROR("Failed to open wallet file for writing: " << path_to_file << ": " << strerror(errno));
+    MERROR("Failed to atomically write wallet file " << path_to_file << ": " << error.message());
     return false;
   }
-
-  // Save the result b/c we need to close the fp before returning success/failure.
-  int write_result = PEM_write(fp, ASCII_OUTPUT_MAGIC.c_str(), "", (const unsigned char *) raw.c_str(), raw.length());
-  fclose(fp);
-
-  if (write_result == 0)
-  {
-    return false;
-  }
-  else
-  {
-    return true;
-  }
+  return true;
 }
 //----------------------------------------------------------------------------------------------------
 

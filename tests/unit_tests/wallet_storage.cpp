@@ -118,6 +118,93 @@ TEST(wallet_storage, store_to_file2file)
     files_are_expected();
 }
 
+#ifndef _WIN32
+TEST(wallet_storage, store_does_not_follow_legacy_temporary_symlinks)
+{
+    const path source_wallet_file = unit_test::data_dir / "wallet_00fd416a";
+    const path test_directory = temp_directory_path() / unique_path("wallet-storage-%%%%%%%%%%%%%%%%");
+    ASSERT_TRUE(create_directory(test_directory));
+    permissions(test_directory, owner_all);
+    const epee::scope_guard cleanup([&]()
+    {
+        boost::system::error_code error;
+        remove_all(test_directory, error);
+    });
+
+    const path wallet_file = test_directory / "wallet";
+    const path keys_file = test_directory / "wallet.keys";
+    const path cache_target = test_directory / "cache-target";
+    const path keys_target = test_directory / "keys-target";
+    const std::string cache_sentinel = "cache target must remain unchanged";
+    const std::string keys_sentinel = "keys target must remain unchanged";
+
+    tools::copy_file(source_wallet_file.string(), wallet_file.string());
+    tools::copy_file(source_wallet_file.string() + ".keys", keys_file.string());
+    ASSERT_TRUE(save_string_to_file(cache_target.string(), cache_sentinel));
+    ASSERT_TRUE(save_string_to_file(keys_target.string(), keys_sentinel));
+    create_symlink(cache_target, path(wallet_file.string() + ".new"));
+    create_symlink(keys_target, path(keys_file.string() + ".new"));
+
+    const epee::wipeable_string password("beepbeep");
+    {
+        tools::wallet2 wallet;
+        wallet.load(wallet_file.string(), password);
+        EXPECT_EQ(WALLET_00fd416a_PRIMARY_ADDRESS, wallet.get_address_as_str());
+        wallet.store_to("", password, /*force_rewrite_keys=*/ true);
+    }
+
+    std::string cache_contents;
+    std::string keys_contents;
+    ASSERT_TRUE(load_file_to_string(cache_target.string(), cache_contents));
+    ASSERT_TRUE(load_file_to_string(keys_target.string(), keys_contents));
+    EXPECT_EQ(cache_sentinel, cache_contents);
+    EXPECT_EQ(keys_sentinel, keys_contents);
+    EXPECT_TRUE(is_symlink(symlink_status(path(wallet_file.string() + ".new"))));
+    EXPECT_TRUE(is_symlink(symlink_status(path(keys_file.string() + ".new"))));
+
+    tools::wallet2 reloaded;
+    reloaded.load(wallet_file.string(), password);
+    EXPECT_EQ(WALLET_00fd416a_PRIMARY_ADDRESS, reloaded.get_address_as_str());
+}
+
+TEST(wallet_storage, store_rejects_group_writable_wallet_directory)
+{
+    const path source_wallet_file = unit_test::data_dir / "wallet_00fd416a";
+    const path test_directory = temp_directory_path() / unique_path("wallet-storage-%%%%%%%%%%%%%%%%");
+    ASSERT_TRUE(create_directory(test_directory));
+    permissions(test_directory, owner_all | group_all);
+    const epee::scope_guard cleanup([&]()
+    {
+        boost::system::error_code error;
+        remove_all(test_directory, error);
+    });
+
+    const path wallet_file = test_directory / "wallet";
+    const path keys_file = test_directory / "wallet.keys";
+    tools::copy_file(source_wallet_file.string(), wallet_file.string());
+    tools::copy_file(source_wallet_file.string() + ".keys", keys_file.string());
+
+    std::string cache_before;
+    std::string keys_before;
+    ASSERT_TRUE(load_file_to_string(wallet_file.string(), cache_before));
+    ASSERT_TRUE(load_file_to_string(keys_file.string(), keys_before));
+
+    const epee::wipeable_string password("beepbeep");
+    {
+        tools::wallet2 wallet;
+        wallet.load(wallet_file.string(), password);
+        EXPECT_THROW(wallet.store_to("", password, /*force_rewrite_keys=*/ true), tools::error::file_save_error);
+    }
+
+    std::string cache_after;
+    std::string keys_after;
+    ASSERT_TRUE(load_file_to_string(wallet_file.string(), cache_after));
+    ASSERT_TRUE(load_file_to_string(keys_file.string(), keys_after));
+    EXPECT_EQ(cache_before, cache_after);
+    EXPECT_EQ(keys_before, keys_after);
+}
+#endif
+
 TEST(wallet_storage, store_to_mem2file)
 {
     const path target_wallet_file = unit_test::data_dir / "wallet_mem2file";

@@ -1351,7 +1351,8 @@ private:
     bool frozen(const transfer_details &td) const;
     bool frozen(const multisig_tx_set& txs) const; // does partially signed txset contain frozen enotes?
 
-    bool save_to_file(const std::string& path_to_file, const std::string& binary, bool is_printable = false) const;
+    bool save_to_file(const std::string& path_to_file, const std::string& binary,
+      bool is_printable = false, bool require_private_directory = false) const;
     static bool load_from_file(const std::string& path_to_file, std::string& target_str, size_t max_size = 1000000000);
 
     uint64_t get_bytes_sent() const;
