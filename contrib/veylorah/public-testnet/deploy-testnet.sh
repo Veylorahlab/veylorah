@@ -19,6 +19,8 @@
 # optional 48089/tcp restricted RPC. The faucet wallet RPC (manual, see README) uses 127.0.0.1:48083.
 # Ends with a PASS/FAIL summary. Read-only status: bash check-testnet.sh
 set -uo pipefail
+# Character ranges in the checks below must mean the same on every system.
+export LC_ALL=C
 PKG_DIR="$(cd "$(dirname "$0")" && pwd)"
 PREFIX=/opt/veylorah-testnet; DATA=/var/lib/veylorah-testnet; SVC=veylorah-testnet
 SVC_FILE=/etc/systemd/system/${SVC}.service; USER_NAME=veytest
