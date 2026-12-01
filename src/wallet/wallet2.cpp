@@ -15390,14 +15390,15 @@ cryptonote::blobdata wallet2::export_multisig()
   std::stringstream oss;
   binary_archive<true> ar(oss);
   CHECK_AND_ASSERT_THROW_MES(::serialization::serialize(ar, info), "Failed to serialize multisig data");
+  const std::string body = oss.str();
 
-  const cryptonote::account_public_address &keys = get_account().get_keys().m_account_address;
+  const cryptonote::account_public_address &address = get_account().get_keys().m_account_address;
   std::string header;
-  header += std::string((const char *)&keys.m_spend_public_key, sizeof(crypto::public_key));
-  header += std::string((const char *)&keys.m_view_public_key, sizeof(crypto::public_key));
+  header += std::string((const char *)&address.m_spend_public_key, sizeof(crypto::public_key));
+  header += std::string((const char *)&address.m_view_public_key, sizeof(crypto::public_key));
   header += std::string((const char *)&signer, sizeof(crypto::public_key));
-  // Veylorah: FCMP++ share key announcement (public keys + proofs of knowledge), appended after the
-  // legacy body; older readers stop after the legacy vector.
+  // Veylorah: append the FCMP++ share announcement, then sign the exact header, legacy body and
+  // announcement bytes with this participant's multisig identity key.
   std::string ext(VEYLORAH_FCMP_MULTISIG_INFO_EXT);
   {
     multisig::fcmp::share_announcement ann = fcmp_multisig_local_announcement();
@@ -15405,7 +15406,11 @@ cryptonote::blobdata wallet2::export_multisig()
     CHECK_AND_ASSERT_THROW_MES(::serialization::dump_binary(ann, ann_blob), "Failed to serialize share announcement");
     ext += ann_blob;
   }
-  std::string ciphertext = encrypt_with_view_secret_key(header + oss.str() + ext);
+  crypto::signature signature;
+  crypto::generate_signature(multisig::fcmp::sync_info_message(header + body + ext), signer,
+    get_account().get_keys().m_spend_secret_key, signature);
+  ext.append(reinterpret_cast<const char*>(&signature), sizeof(signature));
+  std::string ciphertext = encrypt_with_view_secret_key(header + body + ext);
 
   return MULTISIG_EXPORT_FILE_MAGIC + ciphertext;
 }
@@ -15436,14 +15441,11 @@ size_t wallet2::import_multisig(std::vector<cryptonote::blobdata> blobs, bool re
 {
   CHECK_AND_ASSERT_THROW_MES(m_multisig, "Wallet is not multisig");
 
-  // consume pending rescan state from a prior import if refreshing
-  if (refresh_after_import && !m_multisig_rescan_k.empty() && !m_multisig_rescan_info.empty())
-    refresh(false);
-
   // parse and validate locally so failures preserve any pending rescan state
   std::vector<std::vector<tools::wallet2::multisig_info>> info;
   std::vector<multisig::fcmp::share_announcement> fcmp_announcements;
   std::unordered_set<crypto::public_key> seen;
+  std::unordered_set<crypto::public_key> body_signers;
   for (cryptonote::blobdata &data: blobs)
   {
     const size_t magiclen = strlen(MULTISIG_EXPORT_FILE_MAGIC);
@@ -15462,58 +15464,65 @@ size_t wallet2::import_multisig(std::vector<cryptonote::blobdata> blobs, bool re
     const cryptonote::account_public_address &keys = get_account().get_keys().m_account_address;
     THROW_WALLET_EXCEPTION_IF(public_spend_key != keys.m_spend_public_key || public_view_key != keys.m_view_public_key,
         error::wallet_internal_error, "Multisig info is for a different account");
+    CHECK_AND_ASSERT_THROW_MES(std::find(m_multisig_signers.begin(), m_multisig_signers.end(), signer) != m_multisig_signers.end(),
+        "Signer is not a member of this multisig wallet");
     if (get_multisig_signer_public_key() == signer)
     {
       MINFO("Multisig info from this wallet ignored");
       continue;
     }
-    if (seen.find(signer) != seen.end())
-    {
-      MINFO("Duplicate multisig info ignored");
-      continue;
-    }
-    seen.insert(signer);
+    CHECK_AND_ASSERT_THROW_MES(seen.insert(signer).second, "Duplicate multisig info from signer");
 
     std::string body(data, headerlen);
     std::vector<tools::wallet2::multisig_info> i;
 
     bool loaded = false;
-    std::string ext;
+    size_t body_size = 0;
     try
     {
       binary_archive<false> ar{epee::strspan<std::uint8_t>(body)};
       if (::serialization::serialize_noeof(ar, i))
       {
-        if (ar.eof())
-          loaded = true;
-        else
-        {
-          const size_t rem = ar.remaining_bytes();
-          ext = body.substr(body.size() - rem);
-          loaded = true;
-        }
+        body_size = body.size() - ar.remaining_bytes();
+        loaded = true;
       }
     }
     catch(...) {}
     CHECK_AND_ASSERT_THROW_MES(loaded, "Failed to load output data");
+    const std::string ext = body.substr(body_size);
 
-    // Veylorah: FCMP++ share key announcement
-    if (!ext.empty())
+    // Veylorah: the extension and the participant's signature are required. The signature is the
+    // last, fixed-size field and covers every decrypted byte before it.
+    const std::string marker(VEYLORAH_FCMP_MULTISIG_INFO_EXT);
+    CHECK_AND_ASSERT_THROW_MES(ext.size() >= marker.size() + sizeof(crypto::signature),
+      "Missing authenticated FCMP++ multisig info extension");
+    CHECK_AND_ASSERT_THROW_MES(ext.compare(0, marker.size(), marker) == 0, "Unknown trailing data in multisig info");
+    crypto::signature signature;
+    memcpy(&signature, ext.data() + ext.size() - sizeof(signature), sizeof(signature));
+    const crypto::hash transcript_hash = multisig::fcmp::sync_info_message(
+      std::string(data, 0, data.size() - sizeof(signature)));
+    CHECK_AND_ASSERT_THROW_MES(crypto::check_signature(transcript_hash, signer, signature),
+      "Invalid multisig info participant signature");
+
+    multisig::fcmp::share_announcement ann;
+    const std::string ann_blob = ext.substr(marker.size(), ext.size() - marker.size() - sizeof(signature));
+    CHECK_AND_ASSERT_THROW_MES(::serialization::parse_binary(ann_blob, ann),
+      "Failed to parse FCMP++ share announcement");
+    CHECK_AND_ASSERT_THROW_MES(ann.signer == signer, "FCMP++ share announcement signer mismatch");
+    std::string err;
+    CHECK_AND_ASSERT_THROW_MES(multisig::fcmp::verify_share_announcement(ann,
+        get_account().get_keys().m_account_address.m_spend_public_key, err), "FCMP++ share announcement: " + err);
+
+    if (!i.empty())
     {
-      const std::string marker(VEYLORAH_FCMP_MULTISIG_INFO_EXT);
-      CHECK_AND_ASSERT_THROW_MES(ext.compare(0, marker.size(), marker) == 0, "Unknown trailing data in multisig info");
-      multisig::fcmp::share_announcement ann;
-      CHECK_AND_ASSERT_THROW_MES(::serialization::parse_binary(ext.substr(marker.size()), ann),
-        "Failed to parse FCMP++ share announcement");
-      CHECK_AND_ASSERT_THROW_MES(ann.signer == signer, "FCMP++ share announcement signer mismatch");
-      std::string err;
-      CHECK_AND_ASSERT_THROW_MES(multisig::fcmp::verify_share_announcement(ann,
-          get_account().get_keys().m_account_address.m_spend_public_key, err), "FCMP++ share announcement: " + err);
-      fcmp_announcements.push_back(std::move(ann));
+      CHECK_AND_ASSERT_THROW_MES(body_signers.insert(i.front().m_signer).second,
+        "Duplicate multisig info body signer");
+      CHECK_AND_ASSERT_THROW_MES(i.front().m_signer == signer, "Multisig info header and body signer mismatch");
     }
 
     for (const auto &e: i)
     {
+      CHECK_AND_ASSERT_THROW_MES(e.m_signer == signer, "Mismatched signers in imported multisig info");
       for (const auto &lr: e.m_LR)
       {
         CHECK_AND_ASSERT_THROW_MES(rct::isInMainSubgroup(lr.m_L), "Multisig value is not in the main subgroup");
@@ -15525,21 +15534,28 @@ size_t wallet2::import_multisig(std::vector<cryptonote::blobdata> blobs, bool re
       }
     }
 
+    fcmp_announcements.push_back(std::move(ann));
+
     MINFO(boost::format("%u outputs found") % boost::lexical_cast<std::string>(i.size()));
     info.push_back(std::move(i));
   }
 
   CHECK_AND_ASSERT_THROW_MES(info.size() + 1 <= m_multisig_signers.size() && info.size() + 1 >= m_multisig_threshold, "Wrong number of multisig sources");
 
-  // Veylorah: remember FCMP++ share announcements (latest per signer; signers must be members)
-  for (auto &ann : fcmp_announcements)
+  // Work on a copy of the announcements, so that nothing changes until every source has passed.
+  std::vector<multisig::fcmp::share_announcement> updated_announcements = m_fcmp_msig_state.announcements;
+  for (const auto &ann : fcmp_announcements)
   {
     CHECK_AND_ASSERT_THROW_MES(std::find(m_multisig_signers.begin(), m_multisig_signers.end(), ann.signer) != m_multisig_signers.end(),
         "Signer is not a member of this multisig wallet");
-    auto &anns = m_fcmp_msig_state.announcements;
-    anns.erase(std::remove_if(anns.begin(), anns.end(), [&](const multisig::fcmp::share_announcement &a){ return a.signer == ann.signer; }), anns.end());
-    anns.push_back(std::move(ann));
+    updated_announcements.erase(std::remove_if(updated_announcements.begin(), updated_announcements.end(),
+      [&](const multisig::fcmp::share_announcement &a){ return a.signer == ann.signer; }), updated_announcements.end());
+    updated_announcements.push_back(ann);
   }
+
+  // consume pending rescan state from a prior import, now that the new input is known to be valid
+  if (refresh_after_import && !m_multisig_rescan_k.empty() && !m_multisig_rescan_info.empty())
+    refresh(false);
 
   std::vector<std::vector<rct::key>> k;
   const epee::scope_guard wiper([&]() { for (auto &v: k) memwipe(v.data(), v.size() * sizeof(v[0])); });
@@ -15553,18 +15569,6 @@ size_t wallet2::import_multisig(std::vector<cryptonote::blobdata> blobs, bool re
     if (pi.size() < n_outputs)
       n_outputs = pi.size();
 
-  if (n_outputs == 0)
-    return 0;
-
-  // check signers are consistent
-  for (const auto &pi: info)
-  {
-    CHECK_AND_ASSERT_THROW_MES(std::find(m_multisig_signers.begin(), m_multisig_signers.end(), pi[0].m_signer) != m_multisig_signers.end(),
-        "Signer is not a member of this multisig wallet");
-    for (size_t n = 1; n < n_outputs; ++n)
-      CHECK_AND_ASSERT_THROW_MES(pi[n].m_signer == pi[0].m_signer, "Mismatched signers in imported multisig info");
-  }
-
   // trim data we don't have info for from all participants
   for (auto &pi: info)
     pi.resize(n_outputs);
@@ -15574,6 +15578,11 @@ size_t wallet2::import_multisig(std::vector<cryptonote::blobdata> blobs, bool re
   {
     std::sort(info.begin(), info.end(), [](const std::vector<tools::wallet2::multisig_info> &i0, const std::vector<tools::wallet2::multisig_info> &i1){ return memcmp(&i0[0].m_signer, &i1[0].m_signer, sizeof(i0[0].m_signer)) < 0; });
   }
+
+  m_fcmp_msig_state.announcements = std::move(updated_announcements);
+
+  if (n_outputs == 0)
+    return 0;
 
   // wipe prior pending rescan state and install its replacement only after full validation
   for (auto &v: m_multisig_rescan_k)
