@@ -161,9 +161,9 @@ const command_line::arg_descriptor<bool> arg_db_salvage  = {
 , false
 };
 
-BlockchainDB *new_db()
+BlockchainDB *new_db(const network_type nettype)
 {
-  return new BlockchainLMDB();
+  return new BlockchainLMDB(nettype);
 }
 
 void BlockchainDB::init_options(boost::program_options::options_description& desc)
@@ -532,7 +532,7 @@ uint64_t BlockchainDB::get_path_by_unified_id(const std::vector<uint64_t> &unifi
   last_locked_block_idxs.reserve(out_keys.size());
   for (const auto &outkey : out_keys)
   {
-    const uint64_t last_locked_block_idx = cryptonote::get_last_locked_block_index(outkey.data.unlock_time, outkey.data.height);
+    const uint64_t last_locked_block_idx = cryptonote::get_last_locked_block_index(outkey.data.unlock_time, outkey.data.height, m_nettype);
     last_locked_block_idxs.emplace_back(last_locked_block_idx);
   }
 

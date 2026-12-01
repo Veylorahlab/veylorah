@@ -158,7 +158,7 @@ int main(int argc, char* argv[])
   LOG_PRINT_L0("Initializing source blockchain (BlockchainDB)");
   std::unique_ptr<BlockchainAndPool> core_storage = std::make_unique<BlockchainAndPool>();
 
-  BlockchainDB *db = new_db();
+  BlockchainDB *db = new_db(net_type);
   if (db == NULL)
   {
     LOG_ERROR("Failed to initialize a database");

@@ -43,7 +43,7 @@ namespace cryptonote
 
 class BaseTestDB: public cryptonote::BlockchainDB {
 public:
-  BaseTestDB() {}
+  BaseTestDB(): BlockchainDB(FAKECHAIN) {}
   virtual void open(const std::string& filename, const int db_flags = 0) override { }
   virtual void close() override {}
   virtual void sync() override {}

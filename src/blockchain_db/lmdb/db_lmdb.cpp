@@ -1199,7 +1199,7 @@ void BlockchainLMDB::remove_output(const uint64_t amount, const uint64_t& out_in
   // from the chain, then progress the chain again.
   CURSOR(locked_outputs);
 
-  const uint64_t last_locked_block = cryptonote::get_last_locked_block_index(ok->data.unlock_time, ok->data.height);
+  const uint64_t last_locked_block = cryptonote::get_last_locked_block_index(ok->data.unlock_time, ok->data.height, m_nettype);
 
   MDB_val_set(k_block_id, last_locked_block);
   MDB_val_set(v_output, ok->unified_id);
@@ -2548,7 +2548,7 @@ BlockchainLMDB::~BlockchainLMDB()
     BlockchainLMDB::close();
 }
 
-BlockchainLMDB::BlockchainLMDB(bool batch_transactions, std::shared_ptr<fcmp_pp::curve_trees::CurveTreesV1> curve_trees): BlockchainDB()
+BlockchainLMDB::BlockchainLMDB(network_type nettype, bool batch_transactions, std::shared_ptr<fcmp_pp::curve_trees::CurveTreesV1> curve_trees): BlockchainDB(nettype)
 {
   LOG_PRINT_L3("BlockchainLMDB::" << __func__);
   // initialize folder to something "safe" just in case
@@ -7357,7 +7357,7 @@ void BlockchainLMDB::migrate_5_6()
         const cryptonote::blobdata output_blob = cryptonote::t_serializable_object_to_blob(unified_output);
 
         // Get the output's last locked block
-        const uint64_t last_locked_block = cryptonote::get_last_locked_block_index(output_data.unlock_time, output_data.height);
+        const uint64_t last_locked_block = cryptonote::get_last_locked_block_index(output_data.unlock_time, output_data.height, m_nettype);
 
         // Add the output to the locked outputs table
         MDB_val_set(k_block_id, last_locked_block);

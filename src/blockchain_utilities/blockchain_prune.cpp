@@ -612,7 +612,7 @@ int main(int argc, char* argv[])
   bool already_pruned = false;
   for (size_t n = 0; n < core_storage.size(); ++n)
   {
-    BlockchainDB* db = new_db();
+    BlockchainDB* db = new_db(net_type);
     if (db == NULL)
     {
       MERROR("Failed to initialize a database");

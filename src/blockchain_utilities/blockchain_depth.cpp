@@ -127,7 +127,7 @@ int main(int argc, char* argv[])
   // 2. exporter needs to use get_current_blockchain_height(), get_block_id_by_height(), get_block_by_hash()
   LOG_PRINT_L0("Initializing source blockchain (BlockchainDB)");
   std::unique_ptr<BlockchainAndPool> core_storage = std::make_unique<BlockchainAndPool>();
-  BlockchainDB *db = new_db();
+  BlockchainDB *db = new_db(net_type);
   if (db == NULL)
   {
     LOG_ERROR("Failed to initialize a database");

@@ -106,6 +106,8 @@ int main(int argc, char* argv[])
 
   LOG_PRINT_L0("Starting...");
 
+  const network_type net_type = core::get_network_type_from_args(vm);
+
   bool opt_blocks_dat = command_line::get_arg(vm, arg_blocks_dat);
 
   std::string m_config_folder;
@@ -126,7 +128,7 @@ int main(int argc, char* argv[])
   LOG_PRINT_L0("Initializing source blockchain (BlockchainDB)");
   std::unique_ptr<BlockchainAndPool> core_storage = std::make_unique<BlockchainAndPool>();
 
-  BlockchainDB* db = new_db();
+  BlockchainDB* db = new_db(net_type);
   if (db == NULL)
   {
     LOG_ERROR("Failed to initialize a database");
@@ -148,7 +150,6 @@ int main(int argc, char* argv[])
     LOG_PRINT_L0("Error opening database: " << e.what());
     return 1;
   }
-  const network_type net_type = core::get_network_type_from_args(vm);
   r = core_storage->blockchain.init(db, net_type);
 
   if (core_storage->blockchain.get_blockchain_pruning_seed() && !opt_blocks_dat)

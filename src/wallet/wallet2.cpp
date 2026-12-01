@@ -2040,9 +2040,9 @@ void wallet2::handle_needed_path_data(const uint64_t n_blocks_synced,
   const std::vector<process_tx_entry_t> &scan_tx_entries, const std::vector<process_tx_entry_t> &rescan_tx_entries)
 {
   // Only need path data for unlocked outputs aka outputs already in the tree
-  const auto need_path_data = [n_blocks_synced](const transfer_details &td) -> bool
+  const auto need_path_data = [this, n_blocks_synced](const transfer_details &td) -> bool
   {
-    return cryptonote::get_last_locked_block_index(td.m_tx.unlock_time, td.m_block_height) < n_blocks_synced;
+    return cryptonote::get_last_locked_block_index(td.m_tx.unlock_time, td.m_block_height, m_nettype) < n_blocks_synced;
   };
 
   // Collect global output id's for outputs we need path data for
@@ -3199,6 +3199,7 @@ struct TreeSyncStartParams
 static void prepare_tree_state_change(const TreeSyncStartParams &tree_sync_start_params,
     const std::vector<tools::wallet2::parsed_block> &parsed_blocks,
     const tools::wallet2::TreeCacheV1 &tree_cache,
+    const cryptonote::network_type nettype,
     uint64_t &outs_by_last_locked_time_ms_inout,
     uint64_t &sync_blocks_time_ms_inout,
     std::vector<crypto::hash> &new_block_hashes_out,
@@ -3235,7 +3236,7 @@ static void prepare_tree_state_change(const TreeSyncStartParams &tree_sync_start
 
     // Slow: collect transparent amount commitments
     const auto tx_refs = cryptonote::collect_transparent_amount_commitments(parsed_blocks[i].block.miner_tx, parsed_blocks[i].txes, transparent_amount_commitments);
-    auto res = cryptonote::get_outs_by_last_locked_block(tx_refs, transparent_amount_commitments, first_unified_id, created_block_idx);
+    auto res = cryptonote::get_outs_by_last_locked_block(tx_refs, transparent_amount_commitments, first_unified_id, created_block_idx, nettype);
 
     outs_by_last_locked_blocks.emplace_back(std::move(res.outs_by_last_locked_block));
     first_unified_id = res.next_unified_id;
@@ -3639,7 +3640,7 @@ void wallet2::process_parsed_blocks(const uint64_t start_height, const uint64_t 
   // the tree extension, saving any path elements we need for received outputs,
   // and throwing away excess tree elems we won't need to continue syncing.
   tpool.submit(&tree_sync_blocks_waiter, [this, &parsed_blocks, &new_block_hashes, &tree_cache_state_change, tree_sync_start_params]() {
-      prepare_tree_state_change(tree_sync_start_params, parsed_blocks, m_tree_cache, m_outs_by_last_locked_time_ms, m_sync_blocks_time_ms, new_block_hashes, tree_cache_state_change);
+      prepare_tree_state_change(tree_sync_start_params, parsed_blocks, m_tree_cache, m_nettype, m_outs_by_last_locked_time_ms, m_sync_blocks_time_ms, new_block_hashes, tree_cache_state_change);
     });
 
   // Count num_txes and num_tx_outputs we're going to scan
@@ -3978,7 +3979,7 @@ void wallet2::pull_and_parse_next_blocks(bool check_pool, uint64_t &blocks_start
 
         std::vector<crypto::hash> new_block_hashes;
         fcmp_pp::curve_trees::TreeCacheV1::CacheStateChange tree_cache_state_change;
-        prepare_tree_state_change(tree_sync_start_params, blocks_slice, m_tree_cache, m_outs_by_last_locked_time_ms, m_sync_blocks_time_ms, new_block_hashes, tree_cache_state_change);
+        prepare_tree_state_change(tree_sync_start_params, blocks_slice, m_tree_cache, m_nettype, m_outs_by_last_locked_time_ms, m_sync_blocks_time_ms, new_block_hashes, tree_cache_state_change);
         m_tree_cache.grow_cache(tree_sync_start_params.start_block_idx, new_block_hashes, std::move(tree_cache_state_change));
 
         // Now m_blockchain <> m_tree_cache should be synced to the same block
@@ -7761,7 +7762,7 @@ bool wallet2::is_tx_spendtime_unlocked(uint64_t unlock_time, uint64_t block_heig
     use_fcmp_pp_unlock_rules = use_fork_rules_offline(HF_VERSION_FCMP_PLUS_PLUS, 0);
   }
   if (use_fcmp_pp_unlock_rules)
-    return get_blockchain_current_height() >= (cryptonote::get_last_locked_block_index(unlock_time, block_height)+1);
+    return get_blockchain_current_height() >= (cryptonote::get_last_locked_block_index(unlock_time, block_height, m_nettype)+1);
 
   // else, use pre-FCMP++ unlock rules...
 
@@ -10792,7 +10793,8 @@ std::vector<wallet2::pending_tx> wallet2::create_transactions_2(
       ignore_outputs_below(),
       max_n_inputs,
       subtract_fee_from_outputs,
-      get_top_block_index(*this));
+      get_top_block_index(*this),
+      m_nettype);
 
     return carrot_tx_proposals_to_pending_txs(tx_proposals, *this);
   }
@@ -11629,7 +11631,8 @@ std::vector<wallet2::pending_tx> wallet2::create_transactions_all(uint64_t below
       extra,
       subaddr_account,
       subaddr_indices,
-      get_top_block_index(*this));
+      get_top_block_index(*this),
+      m_nettype);
 
     return carrot_tx_proposals_to_pending_txs(tx_proposals, *this);
   }
@@ -11720,7 +11723,8 @@ std::vector<wallet2::pending_tx> wallet2::create_transactions_single(const crypt
       outputs,
       get_fee_per_weight_from_priority(priority, *this),
       extra,
-      get_top_block_index(*this));
+      get_top_block_index(*this),
+      m_nettype);
 
     return carrot_tx_proposals_to_pending_txs(tx_proposals, *this);
   }
@@ -11765,7 +11769,8 @@ std::vector<wallet2::pending_tx> wallet2::create_transactions_from(const crypton
         outputs,
         get_fee_per_weight_from_priority(priority, *this),
         extra,
-        get_top_block_index(*this));
+        get_top_block_index(*this),
+        m_nettype);
 
     return carrot_tx_proposals_to_pending_txs(tx_proposals, *this);
   }
