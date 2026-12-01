@@ -77,8 +77,19 @@ repository:
 
 ```
 git -C <path/to/guix.sigs> pull
-env GUIX_SIGS_REPO=<path/to/guix.sigs> ./contrib/guix/guix-verify
+env GUIX_SIGS_REPO=<path/to/guix.sigs> \
+    GUIX_TRUSTED_SIGNERS='<name>=<full-primary-key-fingerprint> <name>=<full-primary-key-fingerprint>' \
+    GUIX_SIGNER_THRESHOLD=2 \
+  ./contrib/guix/guix-verify
 ```
+
+The trusted fingerprints are the authorization policy, so obtain them through
+an independently authenticated channel rather than from the `guix.sigs`
+checkout. Verification requires at least two distinct authorized primary keys.
+Each signature covers the repository identity, full source commit, Guix recipe
+digest, build targets, artifact names, and artifact hashes. `SIGNER=<name>` may
+select an authorized signer as the comparison base; a missing or unauthorized
+selection is an error.
 
 ## Common `guix-build` invocation patterns and examples
 
@@ -223,6 +234,18 @@ details.
   emptiness. More concretely, this means that `V=` (setting `V` to the empty
   string) is interpreted the same way as not setting `V` at all, and that `V=0`
   has the same effect as `V=1`.
+
+* _**GUIX_TRUSTED_SIGNERS**_
+
+  Required by `guix-verify`. A space-separated authorization policy in the
+  form `<signer-directory>=<full-primary-key-fingerprint>`. Signer names and
+  fingerprints must be unique, and fingerprints must be obtained independently
+  of the signatures repository.
+
+* _**GUIX_SIGNER_THRESHOLD**_
+
+  Required by `guix-verify`. The minimum number of distinct authorized
+  signatures over matching attestations. Values below two are rejected.
 
 * _**SUBSTITUTE_URLS**_
 

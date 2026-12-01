@@ -9,6 +9,9 @@ set -e -o pipefail
 # shellcheck source=libexec/prelude.bash
 source "$(dirname "${BASH_SOURCE[0]}")/libexec/prelude.bash"
 
+# shellcheck source=libexec/attestation.bash
+source "$(dirname "${BASH_SOURCE[0]}")/libexec/attestation.bash"
+
 
 ###################
 ## Sanity Checks ##
@@ -18,7 +21,7 @@ source "$(dirname "${BASH_SOURCE[0]}")/libexec/prelude.bash"
 # Required non-builtin commands should be invokable
 ################
 
-check_tools cat diff gpg
+check_tools awk cat diff git gpg sha256sum
 
 ################
 # Required env vars should be non-empty
@@ -28,16 +31,26 @@ cmd_usage() {
 cat <<EOF
 Synopsis:
 
-    env GUIX_SIGS_REPO=<path/to/guix.sigs> [ SIGNER=<signer> ] ./contrib/guix/guix-verify
+    env GUIX_SIGS_REPO=<path/to/guix.sigs> \\
+        GUIX_TRUSTED_SIGNERS='name=FULL_FINGERPRINT name=FULL_FINGERPRINT ...' \\
+        GUIX_SIGNER_THRESHOLD=<number-at-least-2> \\
+        [ SIGNER=<signer> ] \\
+      ./contrib/guix/guix-verify
 
-Example overriding signer's manifest to use as base
+Example requiring two authorized signers and using one as the comparison base:
 
-    env GUIX_SIGS_REPO=/home/user/guix.sigs SIGNER=achow101 ./contrib/guix/guix-verify
+    env GUIX_SIGS_REPO=/home/user/guix.sigs \\
+        GUIX_TRUSTED_SIGNERS='alice=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA bob=BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB' \\
+        GUIX_SIGNER_THRESHOLD=2 \\
+        SIGNER=alice \\
+      ./contrib/guix/guix-verify
+
+Use full primary-key fingerprints obtained independently of GUIX_SIGS_REPO.
 
 EOF
 }
 
-if [ -z "$GUIX_SIGS_REPO" ]; then
+if [[ -z "$GUIX_SIGS_REPO" || -z "$GUIX_TRUSTED_SIGNERS" || -z "$GUIX_SIGNER_THRESHOLD" ]]; then
     cmd_usage
     exit 1
 fi
@@ -60,6 +73,69 @@ cmd_usage
 exit 1
 fi
 
+################
+# The trust policy should contain distinct signer names and fingerprints
+################
+
+declare -A trusted_fingerprints=()
+declare -A fingerprint_owners=()
+trusted_signers=()
+trusted_signer_entries=()
+read -r -a trusted_signer_entries <<< "$GUIX_TRUSTED_SIGNERS"
+
+for signer_entry in "${trusted_signer_entries[@]}"; do
+    if [[ "$signer_entry" != *=* ]]; then
+        echo "ERR: Invalid GUIX_TRUSTED_SIGNERS entry: '${signer_entry}'"
+        exit 1
+    fi
+
+    signer_name="${signer_entry%%=*}"
+    signer_fingerprint="${signer_entry#*=}"
+    signer_fingerprint="${signer_fingerprint^^}"
+    if [[ ! "$signer_name" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]]; then
+        echo "ERR: Invalid trusted signer name: '${signer_name}'"
+        exit 1
+    fi
+    if [[ ! "$signer_fingerprint" =~ ^([A-F0-9]{40}|[A-F0-9]{64})$ ]]; then
+        echo "ERR: Trusted signer '${signer_name}' does not have a full GPG fingerprint"
+        exit 1
+    fi
+    if [[ -n "${trusted_fingerprints[$signer_name]+present}" ]]; then
+        echo "ERR: Trusted signer name is configured more than once: '${signer_name}'"
+        exit 1
+    fi
+    if [[ -n "${fingerprint_owners[$signer_fingerprint]+present}" ]]; then
+        echo "ERR: Fingerprint is assigned to more than one trusted signer: '${signer_fingerprint}'"
+        exit 1
+    fi
+
+    trusted_signers+=( "$signer_name" )
+    trusted_fingerprints["$signer_name"]="$signer_fingerprint"
+    fingerprint_owners["$signer_fingerprint"]="$signer_name"
+done
+
+if [[ ! "$GUIX_SIGNER_THRESHOLD" =~ ^[1-9][0-9]{0,8}$ ]]; then
+    echo "ERR: GUIX_SIGNER_THRESHOLD must be a decimal integer of at least 2"
+    exit 1
+fi
+signer_threshold=$((10#$GUIX_SIGNER_THRESHOLD))
+if (( signer_threshold < 2 )); then
+    echo "ERR: GUIX_SIGNER_THRESHOLD must be an integer of at least 2"
+    exit 1
+fi
+if (( signer_threshold > ${#trusted_signers[@]} )); then
+    echo "ERR: GUIX_SIGNER_THRESHOLD exceeds the number of trusted signers"
+    exit 1
+fi
+if [[ -n "$SIGNER" && ! "$SIGNER" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]]; then
+    echo "ERR: Requested SIGNER has an invalid name: '${SIGNER}'"
+    exit 1
+fi
+if [[ -n "$SIGNER" && -z "${trusted_fingerprints[$SIGNER]+present}" ]]; then
+    echo "ERR: Requested SIGNER is not in GUIX_TRUSTED_SIGNERS: '${SIGNER}'"
+    exit 1
+fi
+
 ##############
 ##  Verify  ##
 ##############
@@ -68,57 +144,124 @@ OUTSIGDIR_BASE="${GUIX_SIGS_REPO}/${VERSION}"
 echo "Looking for signature directories in '${OUTSIGDIR_BASE}'"
 echo ""
 
-# Usage: verify compare_manifest current_manifest
-verify() {
-    local compare_manifest="$1"
-    local current_manifest="$2"
-    if ! gpg --quiet --batch --verify "$current_manifest".asc "$current_manifest" 1>&2; then
-        echo "ERR: Failed to verify GPG signature in '${current_manifest}'"
-        echo ""
-        echo "Hint: Either the signature is invalid or the public key is missing"
-        echo ""
-        failure=1
-    elif ! diff --text --report-identical "$compare_manifest" "$current_manifest" 1>&2; then
-        echo "ERR: The SHA256SUMS attestation in these two directories differ:"
-        echo "    '${compare_manifest}'"
-        echo "    '${current_manifest}'"
-        echo ""
-        failure=1
-    else
-        echo "Verified: '${current_manifest}'"
-        echo ""
+# Usage: read_valid_signature_fingerprint signature signed_file
+# Sets VERIFIED_FINGERPRINT to the full primary-key fingerprint from VALIDSIG.
+read_valid_signature_fingerprint() {
+    local signature="$1"
+    local signed_file="$2"
+    local status_output status_line fingerprint
+    local status_fields=()
+    local valid_fingerprints=()
+
+    VERIFIED_FINGERPRINT=""
+    if ! status_output="$(gpg --quiet --batch --status-fd=1 --verify -- "$signature" "$signed_file" 2>/dev/null)"; then
+        return 1
     fi
+
+    while IFS= read -r status_line; do
+        read -r -a status_fields <<< "$status_line"
+        if [[ "${status_fields[0]}" == "[GNUPG:]" && "${status_fields[1]}" == "VALIDSIG" ]]; then
+            fingerprint="${status_fields[11]:-${status_fields[2]}}"
+            fingerprint="${fingerprint^^}"
+            if [[ ! "$fingerprint" =~ ^([A-F0-9]{40}|[A-F0-9]{64})$ ]]; then
+                return 1
+            fi
+            valid_fingerprints+=( "$fingerprint" )
+        fi
+    done <<< "$status_output"
+
+    if (( ${#valid_fingerprints[@]} != 1 )); then
+        return 1
+    fi
+    VERIFIED_FINGERPRINT="${valid_fingerprints[0]}"
 }
 
-shopt -s nullglob
-all_all=( "$OUTSIGDIR_BASE"/*/all.SHA256SUMS )
-shopt -u nullglob
+valid_signers=()
+valid_manifests=()
+valid_attestations=()
+failure=""
 
-if (( ${#all_all[@]} )); then
-    compare_all="${all_all[0]}"
-    if [[ -n "$SIGNER" ]]; then
-        signer_all="$OUTSIGDIR_BASE/$SIGNER/all.SHA256SUMS"
-        if [[ -f "$signer_all" ]]; then
-            echo "Using $SIGNER's manifest as the base to compare against"
-            compare_all="$signer_all"
-        else
-            echo "Unable to find $SIGNER's manifest, using the first one found"
-        fi
-    else
-        echo "No SIGNER provided, using the first manifest found"
+for signer_name in "${trusted_signers[@]}"; do
+    signer_dir="$OUTSIGDIR_BASE/$signer_name"
+    current_manifest="$signer_dir/all.SHA256SUMS"
+    current_attestation="$signer_dir/all.ATTESTATION"
+    current_signature="$current_attestation.asc"
+
+    if [[ ! -e "$current_manifest" && ! -e "$current_attestation" && ! -e "$current_signature" ]]; then
+        continue
+    fi
+    if [[ ! -f "$current_manifest" || ! -f "$current_attestation" || ! -f "$current_signature" ]]; then
+        echo "ERR: Trusted signer '${signer_name}' has an incomplete attestation"
+        failure=1
+        continue
+    fi
+    if ! read_valid_signature_fingerprint "$current_signature" "$current_attestation"; then
+        echo "ERR: Failed to verify exactly one GPG signature for trusted signer '${signer_name}'"
+        failure=1
+        continue
+    fi
+    if [[ "$VERIFIED_FINGERPRINT" != "${trusted_fingerprints[$signer_name]}" ]]; then
+        echo "ERR: Signature for '${signer_name}' is from unauthorized fingerprint '${VERIFIED_FINGERPRINT}'"
+        failure=1
+        continue
+    fi
+    if ! guix_validate_attestation "$current_attestation" "$current_manifest" "$VERSION"; then
+        echo "ERR: Signed context is invalid for trusted signer '${signer_name}'"
+        failure=1
+        continue
     fi
 
-    for current_manifest in "${all_all[@]}"; do
-        verify "$compare_all" "$current_manifest"
+    valid_signers+=( "$signer_name" )
+    valid_manifests+=( "$current_manifest" )
+    valid_attestations+=( "$current_attestation" )
+done
+
+if [[ -n "$SIGNER" ]]; then
+    compare_index=""
+    for index in "${!valid_signers[@]}"; do
+        if [[ "${valid_signers[$index]}" == "$SIGNER" ]]; then
+            compare_index="$index"
+            break
+        fi
     done
-
-    echo "DONE: Checking output signatures for all.SHA256SUMS"
-    echo ""
+    if [[ -z "$compare_index" ]]; then
+        echo "ERR: Requested SIGNER does not have a complete, authorized attestation: '${SIGNER}'"
+        exit 1
+    fi
+    echo "Using $SIGNER's authorized manifest as the comparison base"
 else
-    echo "ERR: No signature directories with all.SHA256SUMS found"
+    compare_index=0
+    echo "Using ${valid_signers[0]:-no signer}'s authorized manifest as the comparison base"
+fi
+
+if (( ${#valid_signers[@]} < signer_threshold )); then
+    echo "ERR: Found ${#valid_signers[@]} valid authorized signer(s), but ${signer_threshold} are required"
     exit 1
 fi
 
-if [ -n "$failure" ]; then
+compare_manifest="${valid_manifests[$compare_index]}"
+compare_attestation="${valid_attestations[$compare_index]}"
+for index in "${!valid_signers[@]}"; do
+    if ! diff --text --report-identical -- "$compare_manifest" "${valid_manifests[$index]}" 1>&2; then
+        echo "ERR: The SHA256SUMS attestations from authorized signers differ:"
+        echo "    '${compare_manifest}'"
+        echo "    '${valid_manifests[$index]}'"
+        echo ""
+        failure=1
+    elif ! diff --text --report-identical -- "$compare_attestation" "${valid_attestations[$index]}" 1>&2; then
+        echo "ERR: The signed contexts from authorized signers differ:"
+        echo "    '${compare_attestation}'"
+        echo "    '${valid_attestations[$index]}'"
+        echo ""
+        failure=1
+    else
+        echo "Verified authorized signer: '${valid_signers[$index]}'"
+        echo ""
+    fi
+done
+
+if [[ -n "$failure" ]]; then
     exit 1
 fi
+
+echo "DONE: Verified matching output attestations from ${#valid_signers[@]} authorized signers"
