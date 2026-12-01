@@ -70,6 +70,7 @@ set(unit_tests_sources
   hashchain.cpp
   hmac_keccak.cpp
   http.cpp
+  http_bin_request_limits.cpp
   http_client_response_limit.cpp
   keccak.cpp
   levin.cpp
