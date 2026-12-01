@@ -34,6 +34,7 @@
 #include <boost/asio/ip/address.hpp>
 #include "misc_log_ex.h"
 #include "daemon/daemon.h"
+#include "rpc/zmq_restricted_methods.h"
 #include "rpc/daemon_handler.h"
 #include "rpc/zmq_pub.h"
 #include "rpc/zmq_server.h"
@@ -139,9 +140,13 @@ public:
     {
       // ZMQ RPC has no client identity to score or ban, so a remote client could make the node
       // verify invalid transactions without limit. Only a loopback bind may submit transactions.
-      const bool allow_tx_submission = verify_zmq_rpc_bind(vm);
+      const bool loopback = verify_zmq_rpc_bind(vm);
+      const bool allow_tx_submission = loopback;
 
-      const bool restricted = command_line::get_arg(vm, daemon_args::arg_restricted_zmq_rpc);
+      // ZMQ RPC has no login. Off this machine it only ever serves the restricted method set,
+      // whether or not --restricted-zmq-rpc was given.
+      const bool restricted = cryptonote::rpc::should_restrict_zmq_rpc(
+        loopback, command_line::get_arg(vm, daemon_args::arg_restricted_zmq_rpc));
       zmq.reset(new zmq_internals{core, p2p, restricted, allow_tx_submission});
 
       const std::string zmq_port = command_line::get_arg(vm, daemon_args::arg_zmq_rpc_bind_port);
