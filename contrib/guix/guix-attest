@@ -9,6 +9,9 @@ set -e -o pipefail
 # shellcheck source=libexec/prelude.bash
 source "$(dirname "${BASH_SOURCE[0]}")/libexec/prelude.bash"
 
+# shellcheck source=libexec/attestation.bash
+source "$(dirname "${BASH_SOURCE[0]}")/libexec/attestation.bash"
+
 
 ###################
 ## Sanity Checks ##
@@ -18,7 +21,7 @@ source "$(dirname "${BASH_SOURCE[0]}")/libexec/prelude.bash"
 # Required non-builtin commands should be invokable
 ################
 
-check_tools cat env basename mkdir diff sort xargs tee
+check_tools awk cat env basename diff find git mkdir mktemp mv rm sha256sum sort xargs tee
 
 if [ -z "$NO_SIGN" ]; then
     # make it possible to override the gpg binary
@@ -155,10 +158,30 @@ mkdir -p "$outsigdir"
     cd "$outsigdir"
 
     temp_all="$(mktemp)"
-    trap 'rm -rf -- "$temp_all"' EXIT
+    temp_attestation="$(mktemp)"
+    trap 'rm -f -- "$temp_all" "$temp_attestation"' EXIT
 
     echo "Looking for build output SHA256SUMS fragments in ${LOGDIR_BASE}"
-    all_fragments=$(find "$LOGDIR_BASE" -name "SHA256SUMS.part" -print0 | xargs -0 sort -u /dev/null | basenameify_SHA256SUMS | sort -k2 | tee "$temp_all")
+    fragments=()
+    targets=()
+    while IFS= read -r -d '' fragment; do
+        relative_fragment="${fragment#"$LOGDIR_BASE"/}"
+        target="${relative_fragment%/SHA256SUMS.part}"
+        if [[ "$relative_fragment" == "$fragment" || "$target" == "$relative_fragment" || "$target" == */* ]]; then
+            echo "ERR: Unexpected SHA256SUMS fragment path: '${fragment}'"
+            exit 1
+        fi
+        fragments+=( "$fragment" )
+        targets+=( "$target" )
+    done < <(find "$LOGDIR_BASE" -name "SHA256SUMS.part" -print0)
+
+    if (( ${#fragments[@]} == 0 )); then
+        echo "ERR: Could not find any build output SHA256SUMS fragments in ${LOGDIR_BASE}"
+        exit 1
+    fi
+
+    mapfile -t targets < <(printf '%s\n' "${targets[@]}" | sort -u)
+    all_fragments=$(printf '%s\0' "${fragments[@]}" | xargs -0 sort -u /dev/null | basenameify_SHA256SUMS | sort -k2 | tee "$temp_all")
 
     if [ -z "${all_fragments}" ]; then
         echo "ERR: Could not find any build output SHA256SUMS fragments in ${LOGDIR_BASE}"
@@ -179,19 +202,32 @@ mkdir -p "$outsigdir"
         mv "$temp_all" "$all_file"
     fi
 
-    if [ -z "$NO_SIGN" ]; then
-        echo "Signing ${all_file} to produce ${all_file}.asc"
+    attestation_file="all.ATTESTATION"
+    guix_write_attestation "$all_file" "$VERSION" "${targets[@]}" > "$temp_attestation"
+    if [ -e "$attestation_file" ]; then
+        if diff -u "$attestation_file" "$temp_attestation"; then
+            echo "An ${attestation_file} file already exists for '${VERSION}' and is up-to-date."
+        else
+            shasum_already_exists "$attestation_file"
+            exit 1
+        fi
+    else
+        mv "$temp_attestation" "$attestation_file"
+    fi
 
-        if [ ! -e "$all_file".asc ]; then
+    if [ -z "$NO_SIGN" ]; then
+        echo "Signing ${attestation_file} to produce ${attestation_file}.asc"
+
+        if [ ! -e "$attestation_file".asc ]; then
             ${GPG} --detach-sign \
                    --digest-algo sha256 \
                    --local-user "$gpg_key_name" \
                    --armor \
-                   --output "$all_file".asc "$all_file"
+                   --output "$attestation_file".asc "$attestation_file"
         else
             echo "Signature already there"
         fi
     else
-        echo "Not signing ${all_file} as \$NO_SIGN is not empty"
+        echo "Not signing ${attestation_file} as \$NO_SIGN is not empty"
     fi
 )
