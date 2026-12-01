@@ -154,13 +154,15 @@ struct http_request_capture
   std::string sent;
 };
 
-http_request_capture feed_http_request(const std::vector<std::string>& chunks)
+http_request_capture feed_http_request(const std::vector<std::string>& chunks, std::vector<std::string> access_control_origins = {})
 {
   capturing_http_handler handler;
   test_http_endpoint endpoint;
   epee::net_utils::connection_context_base context;
   http::custum_handler_config<epee::net_utils::connection_context_base> config;
   config.m_phandler = &handler;
+  std::sort(access_control_origins.begin(), access_control_origins.end());
+  config.m_access_control_origins = std::move(access_control_origins);
 
   http::http_custom_handler<epee::net_utils::connection_context_base> connection(&endpoint, config, context);
   std::vector<bool> results;
@@ -170,9 +172,9 @@ http_request_capture feed_http_request(const std::vector<std::string>& chunks)
   return {results, handler.requests, endpoint.sent};
 }
 
-http_request_capture feed_http_request(const std::string& request)
+http_request_capture feed_http_request(const std::string& request, std::vector<std::string> access_control_origins = {})
 {
-  return feed_http_request(std::vector<std::string>{request});
+  return feed_http_request(std::vector<std::string>{request}, std::move(access_control_origins));
 }
 
 http::http_response_info parse_auth_response_headers(const std::string& response)
@@ -1248,4 +1250,98 @@ TEST(HTTP, Add_Field)
   epee::net_utils::http::add_field(str, {"moarbars", "moarfoo"});
 
   EXPECT_STREQ("leading textfoo: bar\r\nbar: foo\r\nmoarbars: moarfoo\r\n", str.c_str());
+}
+
+TEST(HTTP, Server_Rejects_Disallowed_Origin_Before_Dispatch)
+{
+  for (const char* origin : {"https://attacker.example", "null"})
+  {
+    const auto capture = feed_http_request(
+      "POST /json_rpc HTTP/1.1\r\n"
+      "Content-Type: text/plain\r\n"
+      "Content-Length: 2\r\n"
+      "Host: localhost\r\n"
+      "Origin: " + std::string(origin) + "\r\n"
+      "\r\n"
+      "{}"
+    );
+
+    ASSERT_EQ(1u, capture.results.size());
+    EXPECT_TRUE(capture.results.front());
+    EXPECT_TRUE(capture.requests.empty()) << origin;
+    EXPECT_NE(std::string::npos, capture.sent.find("HTTP/1.1 403 Forbidden\r\n")) << origin;
+  }
+}
+
+TEST(HTTP, Server_Allows_Configured_Origin)
+{
+  for (const char* allowed : {"https://trusted.example", "*"})
+  {
+    const auto capture = feed_http_request(
+      "POST /json_rpc HTTP/1.1\r\n"
+      "Content-Type: application/json\r\n"
+      "Content-Length: 2\r\n"
+      "Host: localhost\r\n"
+      "Origin: https://trusted.example\r\n"
+      "Sec-Fetch-Site: cross-site\r\n"
+      "\r\n"
+      "{}",
+      {allowed}
+    );
+
+    ASSERT_EQ(1u, capture.requests.size()) << allowed;
+    EXPECT_EQ("{}", capture.requests.front().m_body);
+    EXPECT_NE(std::string::npos, capture.sent.find("HTTP/1.1 200 OK\r\n"));
+    EXPECT_NE(std::string::npos, capture.sent.find("Access-Control-Allow-Origin: https://trusted.example\r\n"));
+  }
+}
+
+TEST(HTTP, Server_Rejects_Cross_Site_Get_Without_Origin)
+{
+  // what a browser sends for <img src="http://127.0.0.1:.../stop_daemon"> on another site
+  for (const char* site : {"cross-site", "same-site", "same-origin"})
+  {
+    const auto capture = feed_http_request(
+      "GET /stop_daemon HTTP/1.1\r\n"
+      "Host: 127.0.0.1\r\n"
+      "sec-fetch-site: " + std::string(site) + "\r\n"
+      "\r\n"
+    );
+
+    EXPECT_TRUE(capture.requests.empty()) << site;
+    EXPECT_NE(std::string::npos, capture.sent.find("HTTP/1.1 403 Forbidden\r\n")) << site;
+  }
+}
+
+TEST(HTTP, Server_Still_Serves_Non_Browser_Clients)
+{
+  // a command line tool: no Origin, no Sec-Fetch-Site
+  auto capture = feed_http_request(
+    "GET /get_info HTTP/1.1\r\n"
+    "Host: 127.0.0.1\r\n"
+    "User-Agent: curl/8.5.0\r\n"
+    "\r\n"
+  );
+  ASSERT_EQ(1u, capture.requests.size());
+  EXPECT_EQ("/get_info", capture.requests.front().m_URI);
+  EXPECT_NE(std::string::npos, capture.sent.find("HTTP/1.1 200 OK\r\n"));
+
+  capture = feed_http_request(
+    "POST /json_rpc HTTP/1.1\r\n"
+    "Host: 127.0.0.1\r\n"
+    "Content-Length: 2\r\n"
+    "\r\n"
+    "{}"
+  );
+  ASSERT_EQ(1u, capture.requests.size());
+  EXPECT_EQ("{}", capture.requests.front().m_body);
+
+  // the user typing the address into the browser's address bar
+  capture = feed_http_request(
+    "GET /get_height HTTP/1.1\r\n"
+    "Host: 127.0.0.1\r\n"
+    "Sec-Fetch-Site: none\r\n"
+    "\r\n"
+  );
+  ASSERT_EQ(1u, capture.requests.size());
 }
