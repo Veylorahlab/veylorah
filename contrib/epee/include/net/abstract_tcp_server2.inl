@@ -968,17 +968,23 @@ namespace net_utils
         }
       );
     }
-    auto *filter = static_cast<shared_state&>(
+    auto &server_state = static_cast<shared_state&>(
       connection_basic::get_state()
-    ).pfilter;
+    );
+    auto *filter = server_state.pfilter;
     if (filter && !filter->is_remote_host_allowed(*real_remote))
       return false;
 
-    auto *limit = static_cast<shared_state&>(
-      connection_basic::get_state()
-    ).plimit;
-    if (is_income && limit && limit->is_host_limit(*real_remote))
-      return false;
+    // The limit counts registered connections. Keep the check and the registration
+    // below under one lock; it is released on every early return.
+    std::unique_lock<std::mutex> connection_limit_guard;
+    auto *limit = server_state.plimit;
+    if (is_income && limit)
+    {
+      connection_limit_guard = std::unique_lock<std::mutex>{server_state.connection_limit_mutex};
+      if (limit->is_host_limit(*real_remote))
+        return false;
+    }
 
     ec_t ec;
     #if !defined(_WIN32) || !defined(__i686)
@@ -1024,7 +1030,9 @@ namespace net_utils
     );
     m_state.protocol.wait_init = true;
     guard.unlock();
-    static_cast<shared_state&>(connection_basic::get_state()).after_init_connection(connection<T>::shared_from_this());
+    server_state.after_init_connection(connection<T>::shared_from_this());
+    if (connection_limit_guard.owns_lock())
+      connection_limit_guard.unlock();
     guard.lock();
     m_state.protocol.wait_init = false;
     m_state.protocol.initialized = true;

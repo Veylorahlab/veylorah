@@ -44,6 +44,7 @@
 #include <cassert>
 #include <map>
 #include <memory>
+#include <mutex>
 #include <condition_variable>
 
 #include <boost/asio/post.hpp>
@@ -279,6 +280,9 @@ namespace net_utils
           stop_signal_sent(false)
       {}
 
+      // Held from the per-host limit check until the connection is registered, so
+      // that connections accepted in parallel cannot all pass the same check.
+      std::mutex connection_limit_mutex;
       i_connection_filter* pfilter;
       i_connection_limit* plimit;
       std::size_t response_soft_limit;
