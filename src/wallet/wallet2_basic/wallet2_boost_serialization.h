@@ -68,6 +68,11 @@ template <class Archive>
 std::enable_if_t<Archive::is_loading::value>
 initialize_transfer_details(Archive &a, wallet2_basic::transfer_details &x, const unsigned int ver)
 {
+    // Records older than version 4 take their amount from the stored transaction, so the
+    // stored output index has to name an output that transaction actually has.
+    if (ver < 4 && x.m_internal_output_index >= x.m_tx.vout.size())
+        throw boost::archive::archive_exception(boost::archive::archive_exception::other_exception, "Invalid transfer output index");
+
     if (ver < 1)
     {
         x.m_mask = rct::identity();

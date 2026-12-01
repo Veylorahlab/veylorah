@@ -33,6 +33,9 @@
 
 #include "file_io_utils.h"
 #include "wallet/wallet2.h"
+#include "wallet/wallet2_basic/wallet2_boost_serialization.h"
+#include <boost/archive/binary_iarchive.hpp>
+#include <sstream>
 #include "common/util.h"
 
 using namespace boost::filesystem;
@@ -251,6 +254,50 @@ TEST(wallet_storage, foreign_chain_cache_is_refused)
 
     tools::wallet2 w(cryptonote::TESTNET);
     EXPECT_THROW(w.load(wallet_file.string(), password), tools::error::wallet_internal_error);
+}
+
+TEST(wallet_storage, legacy_transfer_output_index_is_checked)
+{
+  std::stringstream stream;
+  boost::archive::binary_iarchive archive(stream, boost::archive::no_header);
+
+  // a record whose transaction has no outputs
+  {
+    wallet2_basic::transfer_details td{};
+    td.m_internal_output_index = 0;
+    for (unsigned int ver = 0; ver < 4; ++ver)
+      EXPECT_THROW(boost::serialization::initialize_transfer_details(archive, td, ver), boost::archive::archive_exception);
+  }
+
+  // an index one past the last output, and a very large one
+  {
+    wallet2_basic::transfer_details td{};
+    td.m_tx.vout.resize(2);
+    for (const uint64_t index : {uint64_t(2), std::numeric_limits<uint64_t>::max()})
+    {
+      td.m_internal_output_index = index;
+      for (unsigned int ver = 0; ver < 4; ++ver)
+        EXPECT_THROW(boost::serialization::initialize_transfer_details(archive, td, ver), boost::archive::archive_exception);
+    }
+  }
+
+  // an in-range record is initialised as before
+  {
+    wallet2_basic::transfer_details td{};
+    td.m_tx.vout.resize(2);
+    td.m_tx.vout[1].amount = 7;
+    td.m_internal_output_index = 1;
+    EXPECT_NO_THROW(boost::serialization::initialize_transfer_details(archive, td, 0));
+    EXPECT_EQ(7u, td.m_amount);
+    EXPECT_FALSE(td.m_rct);
+  }
+
+  // records from version 4 on never read the amount this way
+  {
+    wallet2_basic::transfer_details td{};
+    td.m_internal_output_index = 5;
+    EXPECT_NO_THROW(boost::serialization::initialize_transfer_details(archive, td, 4));
+  }
 }
 
 TEST(wallet_storage, export_key_images_uses_generated_key_image)
