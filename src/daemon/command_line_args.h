@@ -135,13 +135,13 @@ namespace daemon_args
 
   const command_line::arg_descriptor<bool> arg_restricted_zmq_rpc = {
     "restricted-zmq-rpc"
-  , "Restrict ZMQ RPC by disabling some sensitive methods; does not guarantee filtering of sensitive data"
+  , "Restrict ZMQ RPC by disabling some sensitive methods; always on for a non-loopback bind; does not guarantee filtering of sensitive data"
   , false
   };
 
   const command_line::arg_descriptor<bool> arg_confirm_zmq_rpc_external_bind = {
     "confirm-zmq-rpc-external-bind"
-  , "Confirm zmq-rpc-bind-ip value is NOT a loopback (local) IP; transaction submission stays disabled on an externally bound ZMQ RPC"
+  , "Confirm zmq-rpc-bind-ip value is NOT a loopback (local) IP; restricted mode stays on and transaction submission stays disabled on an externally bound ZMQ RPC"
   , false
   };
 

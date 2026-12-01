@@ -62,6 +62,11 @@ namespace rpc
     );
   }
 
+  bool should_restrict_zmq_rpc(const bool loopback, const bool restricted_requested) noexcept
+  {
+    return restricted_requested || !loopback;
+  }
+
   bool is_zmq_tx_submission_method(const std::string_view method) noexcept
   {
     return method == "send_raw_tx" || method == "send_raw_tx_hex";

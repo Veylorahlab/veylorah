@@ -39,6 +39,10 @@ namespace rpc
   //! restricted mode. Keep this list in sync with daemon RPC method
   bool is_blocked_in_restricted_mode(std::string_view method) noexcept;
 
+  //! Whether ZMQ RPC must run in restricted mode: always when it is not bound
+  //! to loopback, otherwise when the operator asked for it.
+  bool should_restrict_zmq_rpc(bool loopback, bool restricted_requested) noexcept;
+
   //! Returns true for methods that hand an untrusted transaction to core
   //! validation. These are refused when ZMQ RPC is bound externally.
   bool is_zmq_tx_submission_method(std::string_view method) noexcept;

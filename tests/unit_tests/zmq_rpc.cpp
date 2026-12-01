@@ -115,6 +115,18 @@ TEST(ZmqRestrictedMethods, BasicCoverage)
   EXPECT_FALSE(cryptonote::rpc::is_blocked_in_restricted_mode("send_raw_tx"));
 }
 
+TEST(ZmqRestrictionPolicy, ExternalBindIsAlwaysRestricted)
+{
+  EXPECT_TRUE(cryptonote::rpc::should_restrict_zmq_rpc(false, false));
+  EXPECT_TRUE(cryptonote::rpc::should_restrict_zmq_rpc(false, true));
+}
+
+TEST(ZmqRestrictionPolicy, LoopbackBindFollowsTheOption)
+{
+  EXPECT_FALSE(cryptonote::rpc::should_restrict_zmq_rpc(true, false));
+  EXPECT_TRUE(cryptonote::rpc::should_restrict_zmq_rpc(true, true));
+}
+
 TEST(ZmqExternalMethods, TransactionSubmissionCoverage)
 {
   EXPECT_TRUE(cryptonote::rpc::is_zmq_tx_submission_method("send_raw_tx"));
