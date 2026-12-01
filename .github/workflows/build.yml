@@ -10,6 +10,9 @@ on:
       - 'docs/**'
       - '**/README.md'
 
+permissions:
+  contents: read
+
 # The below variables reduce repetitions across similar targets
 env:
   REMOVE_BUNDLED_PACKAGES : sudo rm -rf /usr/local
@@ -290,21 +293,64 @@ jobs:
       - name: update apt
         run: apt update
       - name: install dependencies
-        run: apt install -y git python3-pip
+        run: apt install -y git
       - name: configure git
         run: git config --global --add safe.directory '*'
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
           fetch-depth: 0
+          persist-credentials: false
           submodules: recursive
       - name: archive
+        shell: bash
         run: |
-          pip install git-archive-all
-          export VERSION="veylorah-$(git describe)"
-          export OUTPUT="$VERSION.tar"
-          echo "OUTPUT=$OUTPUT" >> $GITHUB_ENV
-          git-archive-all --prefix "$VERSION/" --force-submodules "$OUTPUT"
+          set -euo pipefail
+
+          # Built with git and tar only: no tool is downloaded to produce the archive.
+          # --always: fall back to the commit id when the repository has no tag yet.
+          VERSION="veylorah-$(git describe --always)"
+          OUTPUT="$VERSION.tar"
+          OUTPUT_SHA256="$OUTPUT.sha256"
+          SOURCE_MANIFEST="$OUTPUT.manifest"
+          ARCHIVE_ROOT="$(pwd)"
+          ARCHIVE_TMP="$(mktemp -d)"
+          trap 'rm -rf "$ARCHIVE_TMP"' EXIT
+
+          # The archive must be of the commit this job was started for, with every
+          # submodule at the commit the repository records for it.
+          ROOT_COMMIT="$(git rev-parse HEAD)"
+          test "$ROOT_COMMIT" = "$GITHUB_SHA"
+          SUBMODULE_STATUS="$(git submodule status --recursive)"
+          if printf '%s\n' "$SUBMODULE_STATUS" | grep -Eq '^[-+U]'; then
+            echo "Submodule checkout does not match recorded gitlinks" >&2
+            exit 1
+          fi
+          printf '%s  %s\n' "$ROOT_COMMIT" . > "$SOURCE_MANIFEST"
+          git archive --format=tar --prefix="$VERSION/" "$ROOT_COMMIT" > "$OUTPUT"
+
+          export VERSION OUTPUT SOURCE_MANIFEST ARCHIVE_ROOT ARCHIVE_TMP
+          git submodule foreach --quiet --recursive '
+            set -eu
+            test "$(git rev-parse HEAD)" = "$sha1"
+            printf "%s  %s\n" "$sha1" "$displaypath" >> "$ARCHIVE_ROOT/$SOURCE_MANIFEST"
+            submodule_archive="$(mktemp "$ARCHIVE_TMP/submodule.XXXXXX")"
+            git archive --format=tar --prefix="$VERSION/$displaypath/" "$sha1" > "$submodule_archive"
+            tar --concatenate --file="$ARCHIVE_ROOT/$OUTPUT" "$submodule_archive"
+          '
+
+          mkdir -p "$ARCHIVE_TMP/$VERSION"
+          cp "$SOURCE_MANIFEST" "$ARCHIVE_TMP/$VERSION/source-manifest.txt"
+          tar --append --file="$OUTPUT" -C "$ARCHIVE_TMP" "$VERSION/source-manifest.txt"
+          sha256sum "$OUTPUT" > "$OUTPUT_SHA256"
+          {
+            echo "OUTPUT=$OUTPUT"
+            echo "OUTPUT_SHA256=$OUTPUT_SHA256"
+            echo "SOURCE_MANIFEST=$SOURCE_MANIFEST"
+          } >> "$GITHUB_ENV"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ${{ env.OUTPUT }}
-          path: ${{ env.OUTPUT }}
+          path: |
+            ${{ env.OUTPUT }}
+            ${{ env.OUTPUT_SHA256 }}
+            ${{ env.SOURCE_MANIFEST }}
