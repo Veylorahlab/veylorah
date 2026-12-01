@@ -33,6 +33,7 @@
 #include <cstdint>
 #include <string>
 #include <thread>
+#include <vector>
 
 #include <boost/asio.hpp>
 
@@ -45,6 +46,11 @@ namespace
   {
   public:
     explicit canned_http_server(std::string response)
+      : canned_http_server(std::vector<std::string>{std::move(response)})
+    {}
+
+    //! Sends the response in the given pieces, one write each.
+    explicit canned_http_server(std::vector<std::string> response)
       : m_response(std::move(response)),
         m_io(),
         m_acceptor(m_io, boost::asio::ip::tcp::endpoint(boost::asio::ip::make_address("127.0.0.1"), 0)),
@@ -78,12 +84,19 @@ namespace
         boost::asio::read_until(socket, request, "\r\n\r\n", ec);
         if (ec)
           continue;
-        boost::asio::write(socket, boost::asio::buffer(m_response), ec);
+        for (const std::string &piece : m_response)
+        {
+          boost::asio::write(socket, boost::asio::buffer(piece), ec);
+          if (ec)
+            break;
+          // let the client see this piece on its own
+          std::this_thread::sleep_for(std::chrono::milliseconds(20));
+        }
         socket.shutdown(boost::asio::ip::tcp::socket::shutdown_both, ec);
       }
     }
 
-    const std::string m_response;
+    const std::vector<std::string> m_response;
     boost::asio::io_context m_io;
     boost::asio::ip::tcp::acceptor m_acceptor;
     std::atomic<bool> m_stop;
@@ -110,7 +123,7 @@ namespace
   }
 
   //! \return True iff the request succeeded; `body` is then the response body.
-  bool fetch(const std::string &response, const std::uint64_t limit, std::string &body)
+  bool fetch_fragments(const std::vector<std::string> &response, const std::uint64_t limit, std::string &body)
   {
     canned_http_server server(response);
     epee::net_utils::http::http_simple_client client;
@@ -122,6 +135,12 @@ namespace
       body = info->m_body;
     client.disconnect();
     return ok;
+  }
+
+  //! \return True iff the request succeeded; `body` is then the response body.
+  bool fetch(const std::string &response, const std::uint64_t limit, std::string &body)
+  {
+    return fetch_fragments({response}, limit, body);
   }
 }
 
@@ -190,4 +209,31 @@ TEST(http_client_response_limit, endless_chunk_size_line_is_refused)
   const std::string payload(50000, 'c');
   EXPECT_TRUE(fetch(chunked(payload, 4096), 0, body));
   EXPECT_EQ(payload, body);
+}
+
+TEST(http_client_response_limit, fragmented_framing_is_accepted)
+{
+  // a header and chunk framing split across reads at awkward places
+  std::string body;
+  EXPECT_TRUE(fetch_fragments({"HTTP/1.1 200 OK\r\nContent-Len", "gth: 5\r\n\r\nhe", "llo"}, 0, body));
+  EXPECT_EQ("hello", body);
+
+  body.clear();
+  EXPECT_TRUE(fetch_fragments({"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n", "5\r", "\nhello\r\n0\r", "\n\r\n"}, 0, body));
+  EXPECT_EQ("hello", body);
+}
+
+TEST(http_client_response_limit, oversized_fragmented_header_is_refused)
+{
+  std::string body;
+  EXPECT_FALSE(fetch_fragments({"HTTP/1.1 200 OK\r\nX-Test: ", std::string(1024 * 1024, 'h')}, 0, body));
+}
+
+TEST(http_client_response_limit, endless_chunk_terminator_is_refused)
+{
+  // after the last chunk, carriage returns that never complete the terminator
+  const std::string head = "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n";
+  std::string body;
+  EXPECT_FALSE(fetch_fragments({head + "0\r\n", std::string(64 * 1024, '\r')}, 0, body));
+  EXPECT_FALSE(fetch_fragments({head, std::string(64 * 1024 + 1, 'f')}, 0, body));
 }
