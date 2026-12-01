@@ -121,8 +121,8 @@ namespace rpc
     };
   } // anonymous
 
-  DaemonHandler::DaemonHandler(cryptonote::core& c, t_p2p& p2p, bool restricted)
-    : m_core(c), m_p2p(p2p), m_restricted(restricted)
+  DaemonHandler::DaemonHandler(cryptonote::core& c, t_p2p& p2p, bool restricted, bool allow_tx_submission)
+    : m_core(c), m_p2p(p2p), m_restricted(restricted), m_allow_tx_submission(allow_tx_submission)
   {
     const auto last_sorted = std::is_sorted_until(std::begin(handlers), std::end(handlers));
     if (last_sorted != std::end(handlers))
@@ -1000,6 +1000,14 @@ namespace rpc
       FullMessage req_full(std::move(request), true);
 
       const std::string request_type = req_full.getRequestType();
+      if (!m_allow_tx_submission && is_zmq_tx_submission_method(request_type))
+      {
+        Message fail;
+        fail.status = Message::STATUS_FAILED;
+        fail.error_details = "\"" + request_type + "\" is not available over an externally bound ZMQ RPC.";
+        return FullMessage::getResponse(fail, req_full.getID());
+      }
+
       if (m_restricted && is_blocked_in_restricted_mode(request_type))
       {
         Message fail;

@@ -39,6 +39,10 @@ namespace rpc
   //! restricted mode. Keep this list in sync with daemon RPC method
   bool is_blocked_in_restricted_mode(std::string_view method) noexcept;
 
+  //! Returns true for methods that hand an untrusted transaction to core
+  //! validation. These are refused when ZMQ RPC is bound externally.
+  bool is_zmq_tx_submission_method(std::string_view method) noexcept;
+
   //! Throws std::logic_error if the internal method table is not sorted.
   void check_blocked_methods_sorted();
 } // rpc

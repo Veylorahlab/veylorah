@@ -61,11 +61,12 @@ namespace daemonize {
 
 namespace
 {
-  void verify_zmq_rpc_bind(const boost::program_options::variables_map& vm)
+  //! \return True if ZMQ RPC is bound to loopback only. Throws if an external bind was not confirmed.
+  bool verify_zmq_rpc_bind(const boost::program_options::variables_map& vm)
   {
     std::string bind_ip = command_line::get_arg(vm, daemon_args::arg_zmq_rpc_bind_ip);
     if (bind_ip.empty())
-      return; // ZmqServer::init_rpc binds an empty address to loopback only
+      return true; // ZmqServer::init_rpc binds an empty address to loopback only
 
     // ZMQ bind input already accepts bracketed IPv6 literals, but
     // boost::asio::ip::make_address does not.
@@ -85,13 +86,15 @@ namespace
         daemon_args::arg_confirm_zmq_rpc_external_bind.name
       };
     }
+
+    return parsed_ip.is_loopback();
   }
 }
 
 struct zmq_internals
 {
-  explicit zmq_internals(t_core& core, t_p2p& p2p, const bool restricted)
-    : rpc_handler{core.get(), p2p.get(), restricted}
+  explicit zmq_internals(t_core& core, t_p2p& p2p, const bool restricted, const bool allow_tx_submission)
+    : rpc_handler{core.get(), p2p.get(), restricted, allow_tx_submission}
     , server{rpc_handler, restricted}
   {}
 
@@ -134,10 +137,12 @@ public:
 
     if (!command_line::get_arg(vm, daemon_args::arg_zmq_rpc_disabled))
     {
-      verify_zmq_rpc_bind(vm);
+      // ZMQ RPC has no client identity to score or ban, so a remote client could make the node
+      // verify invalid transactions without limit. Only a loopback bind may submit transactions.
+      const bool allow_tx_submission = verify_zmq_rpc_bind(vm);
 
       const bool restricted = command_line::get_arg(vm, daemon_args::arg_restricted_zmq_rpc);
-      zmq.reset(new zmq_internals{core, p2p, restricted});
+      zmq.reset(new zmq_internals{core, p2p, restricted, allow_tx_submission});
 
       const std::string zmq_port = command_line::get_arg(vm, daemon_args::arg_zmq_rpc_bind_port);
       const std::string zmq_address = command_line::get_arg(vm, daemon_args::arg_zmq_rpc_bind_ip);
