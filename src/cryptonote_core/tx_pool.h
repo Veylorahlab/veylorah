@@ -150,6 +150,7 @@ namespace cryptonote
      * @param tx_weight return-by-reference the transaction's weight
      * @param fee the transaction fee
      * @param[out] valid_input_verification_id return-by-reference was a previously valid verID if non-null
+     * @param[out] nic_verified_hf_version hard fork under which non-input consensus was verified
      * @param[out] relayed return-by-reference was transaction relayed to us by the network?
      * @param[out] do_not_relay return-by-reference is transaction not to be relayed to the network?
      * @param[out] double_spend_seen return-by-reference was a double spend seen for that transaction?
@@ -164,6 +165,7 @@ namespace cryptonote
       size_t& tx_weight,
       uint64_t& fee,
       crypto::hash &valid_input_verification_id,
+      uint8_t &nic_verified_hf_version,
       bool &relayed,
       bool &do_not_relay,
       bool &double_spend_seen,

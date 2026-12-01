@@ -307,6 +307,7 @@ namespace cryptonote
         meta.set_relay_method(tx_relay);
         meta.double_spend_seen = have_tx_keyimges_as_spent(tx, id);
         meta.pruned = tx.pruned;
+        meta.nic_verified_hf_version = version;
         meta.bf_padding = 0;
         memset(meta.padding, 0, sizeof(meta.padding));
         try
@@ -359,7 +360,8 @@ namespace cryptonote
         else
           meta.set_relay_method(relay_method::none);
 
-        if (meta.upgrade_relay_method(tx_relay) || !existing_tx) // synchronize with embargo timer or stem/fluff out-of-order messages
+        const bool relay_method_updated = meta.upgrade_relay_method(tx_relay);
+        if (relay_method_updated || !existing_tx) // synchronize with embargo timer or stem/fluff out-of-order messages
         {
           using clock = std::chrono::system_clock;
           auto last_relayed_time = std::numeric_limits<decltype(meta.last_relayed_time)>::max();
@@ -383,6 +385,7 @@ namespace cryptonote
           meta.relayed = relayed;
           meta.double_spend_seen = false;
           meta.pruned = tx.pruned;
+          meta.nic_verified_hf_version = version;
           meta.bf_padding = 0;
           memset(meta.padding, 0, sizeof(meta.padding));
 
@@ -392,6 +395,12 @@ namespace cryptonote
           m_blockchain.remove_txpool_tx(id);
           m_blockchain.add_txpool_tx(id, blob, meta);
           add_tx_to_transient_lists(id, meta.fee / (double)(tx_weight ? tx_weight : 1), receive_time, !meta.matches(relay_category::broadcasted));
+        }
+        else if (meta.nic_verified_hf_version != version)
+        {
+          // The transaction was just checked under this version even if its relay state did not change.
+          meta.nic_verified_hf_version = version;
+          m_blockchain.update_txpool_tx(id, meta);
         }
         lock.commit();
         tvc.m_added_to_pool = !existing_tx;
@@ -619,6 +628,7 @@ namespace cryptonote
     size_t& tx_weight,
     uint64_t& fee,
     crypto::hash &valid_input_verification_id,
+    uint8_t &nic_verified_hf_version,
     bool &relayed,
     bool &do_not_relay,
     bool &double_spend_seen,
@@ -626,6 +636,7 @@ namespace cryptonote
     const bool suppress_missing_msgs)
   {
     valid_input_verification_id = crypto::null_hash;
+    nic_verified_hf_version = 0;
 
     CRITICAL_REGION_LOCAL(m_transactions_lock);
     CRITICAL_REGION_LOCAL1(m_blockchain);
@@ -665,6 +676,7 @@ namespace cryptonote
       double_spend_seen = meta.double_spend_seen;
       pruned = meta.pruned;
       valid_input_verification_id = meta.valid_input_verification_id;
+      nic_verified_hf_version = meta.nic_verified_hf_version;
       sensitive = !meta.matches(relay_category::broadcasted);
 
       // remove first, in case this throws, so key images aren't removed
@@ -1553,6 +1565,16 @@ namespace cryptonote
       return false; // we are already sure that this tx isn't passing for this exact chain
 
     tx_verification_context tvc{};
+    const uint8_t hf_version = m_blockchain.get_current_hard_fork_version();
+    if (txd.nic_verified_hf_version != hf_version &&
+        !cryptonote::ver_non_input_consensus(lazy_tx(), tvc, hf_version))
+    {
+      txd.last_failed_height = top_block_height;
+      txd.last_failed_id = top_block_hash;
+      return false;
+    }
+    txd.nic_verified_hf_version = hf_version;
+
     if (!check_tx_inputs([&lazy_tx]()->cryptonote::transaction&{ return lazy_tx(); },
       txid,
       txd.valid_input_verification_id,
@@ -1859,7 +1881,9 @@ namespace cryptonote
         cryptonote::blobdata blob;
         bool relayed, do_not_relay, double_spend_seen, pruned;
         crypto::hash valid_input_verification_id;
-        if (!take_tx(e.txid, tx, blob, weight, fee, valid_input_verification_id, relayed, do_not_relay, double_spend_seen, pruned))
+        uint8_t nic_verified_hf_version;
+        if (!take_tx(e.txid, tx, blob, weight, fee, valid_input_verification_id,
+          nic_verified_hf_version, relayed, do_not_relay, double_spend_seen, pruned))
           MERROR("Failed to get tx " << e.txid << " from txpool for re-validation");
 
         cryptonote::tx_verification_context tvc{};
@@ -1870,6 +1894,7 @@ namespace cryptonote
           MINFO("Failed to re-validate tx " << e.txid << " for v" << (unsigned)version << ", dropped");
           continue;
         }
+        e.meta.nic_verified_hf_version = version;
         m_blockchain.update_txpool_tx(e.txid, e.meta);
         ++added;
       }
