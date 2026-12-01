@@ -1362,6 +1362,16 @@ namespace cryptonote
       ++m_sync_bad_spans_downloaded;
       return LEVIN_ERROR_CONNECTION;
     }
+    // No chain can reach this height. Refuse it before it is recorded as this peer's height or
+    // as the height this node believes it has to reach.
+    if(arg.current_blockchain_height >= CRYPTONOTE_MAX_BLOCK_NUMBER)
+    {
+      LOG_ERROR_CCONTEXT("sent wrong NOTIFY_HAVE_OBJECTS: impossible arg.m_current_blockchain_height=" << arg.current_blockchain_height
+        << ", dropping connection");
+      drop_connection(context, true, false);
+      ++m_sync_bad_spans_downloaded;
+      return LEVIN_ERROR_CONNECTION;
+    }
     if(context.m_last_response_height > arg.current_blockchain_height)
     {
       LOG_ERROR_CCONTEXT("sent wrong NOTIFY_HAVE_OBJECTS: arg.m_current_blockchain_height=" << arg.current_blockchain_height
