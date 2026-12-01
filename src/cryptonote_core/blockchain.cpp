@@ -2715,6 +2715,14 @@ fcmp_pp::OutsByLastLockedBlock Blockchain::get_recent_locked_outputs(uint64_t en
 bool Blockchain::find_blockchain_supplement(const std::list<crypto::hash>& qblock_ids, uint64_t& starter_offset) const
 {
   LOG_PRINT_L3("Blockchain::" << __func__);
+
+  if (qblock_ids.size() > BLOCKCHAIN_SHORT_HISTORY_MAX_SIZE)
+  {
+    MCERROR("net.p2p", "Client sent invalid blockchain supplement request: block_ids.size()=" << qblock_ids.size()
+        << ", maximum=" << BLOCKCHAIN_SHORT_HISTORY_MAX_SIZE);
+    return false;
+  }
+
   CRITICAL_REGION_LOCAL(m_blockchain_lock);
 
   // make sure the request includes at least the genesis block, otherwise
