@@ -8833,7 +8833,7 @@ std::string wallet2::save_multisig_tx(multisig_tx_set txs)
   {
     return std::string();
   }
-  LOG_PRINT_L2("Saving multisig unsigned tx data: " << oss.str());
+  // The serialized tx set contains transaction secret keys and must never be logged.
   std::string ciphertext = encrypt_with_view_secret_key(oss.str());
 
   // The transaction creator has already signed, so do not expose the txset
