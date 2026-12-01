@@ -87,7 +87,8 @@ Offline alternative: export with the live v0.18 tools and import with verificati
 Run the candidate as its **own** transient unit, never as an override of the live unit:
 ```
 sudo systemd-run --unit=veylorah-fcmp-replay --property=Nice=10 --property=CPUQuota=150% \
-   --property=MemoryMax=4G /opt/veylorah-fcmp-candidate/tools/replay-mainnet.sh \
+   --property=MemoryMax=4G --property=DynamicUser=yes --property=StateDirectory=veylorah-fcmp-replay \
+   --property=NoNewPrivileges=yes /opt/veylorah-fcmp-candidate/tools/replay-mainnet.sh \
    --bin /opt/veylorah-fcmp-candidate/bin --ref-rpc 127.0.0.1:58081 \
    --data-dir /var/lib/veylorah-fcmp-replay --peer 85.190.118.134:58080 --issuance-ref
 journalctl -u veylorah-fcmp-replay -f
