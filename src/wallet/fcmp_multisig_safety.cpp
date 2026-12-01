@@ -288,7 +288,7 @@ std::size_t purge_stale_nonces(fcmp_msig_state &state,
   for (auto it = state.nonces.begin(); it != state.nonces.end();)
   {
     const bool too_old = current_height > it->created_height && current_height - it->created_height > max_age;
-    if (too_old || !output_live(it->onetime_address))
+    if (!it->usable_in_current_process || too_old || !output_live(it->onetime_address))
     {
       memwipe(&it->seed, sizeof(it->seed));
       it = state.nonces.erase(it);
@@ -298,7 +298,7 @@ std::size_t purge_stale_nonces(fcmp_msig_state &state,
       ++it;
   }
   if (removed)
-    MINFO("FCMP++ multisig: expired " << removed << " stale nonce record(s)");
+    MINFO("FCMP++ multisig: discarded " << removed << " unavailable or stale nonce record(s)");
   return removed;
 }
 //----------------------------------------------------------------------------------------------------

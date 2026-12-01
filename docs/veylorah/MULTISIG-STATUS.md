@@ -103,7 +103,7 @@ What the C++ tests cover:
 - SA/L through the C++ wrappers for all 3 subsets of 2-of-3 and all 10 of 3-of-5, verified with `fcmp_pp::verify_sal`, with blame on a tampered share
 - wrong offset, foreign seed and replayed hash refused
 - journal: blocks a restored record, the per-user journal survives the wallet-side one, fail-closed cases
-- stale nonce expiry
+- restored nonce rejection and stale nonce expiry
 - tx set serialization
 
 Main e2e:
@@ -143,20 +143,15 @@ Rollback attack (`rollback_attack.py`): P = A, Q = B. After A's `transfer` the w
 4. A hard `rescan_blockchain` on a multisig wallet resets the multisig round counter in memory until the wallet is reopened (upstream `clear()`). The import fallback uses `clear_soft` and is not affected.
 5. **An import whose oldest partial output is deeper than the tree-cache reorg depth** triggers a soft rescan from the restore height. It is correct (exercised by M2, E1..E3) but costs a rescan.
 6. **The wallet cache is now version 4**, so older binaries cannot read it. Keys files are unchanged. The journal files must not be deleted or restored by operators.
-7. **A signer holding a stored nonce needs a reachable daemon to sign** (fail closed). Signers that complete round 1 sign immediately and do not need one: in 2-of-n that is every co-signer.
-8. **Limits:** at most 16 signers; legacy-hierarchy accounts only.
-9. **Reporting gaps:** `describe_transfer` reports `weight` 0 for incomplete sets, and the cli confirmation prints "min ring size 0".
-10. **Tooling:** rustc 1.97.0 (the pinned 1.97.1 was not available offline).
+7. **An unfinished signing round does not survive closing or reopening its wallet.** Nonce records read back from wallet storage are wiped before signing, so create a new transfer after reopening. In 2-of-n the proposer is the one affected: its wallet must stay open from `transfer` until it signs the co-signer's reply. This trades liveness for safety: a restored backup can no longer make an old nonce usable.
+8. **A signer holding a stored nonce needs a reachable daemon to sign** (fail closed). Signers that complete round 1 sign immediately and do not need one: in 2-of-n that is every co-signer.
+9. **Limits:** at most 16 signers; legacy-hierarchy accounts only.
+10. **Reporting gaps:** `describe_transfer` reports `weight` 0 for incomplete sets, and the cli confirmation prints "min ring size 0".
+11. **Tooling:** rustc 1.97.0 (the pinned 1.97.1 was not available offline).
 
 ## 5. Security notes for review
 
-- **Rollback (fixed, defence in depth).** Either layer alone stops the reproduced attack:
-  - The journal stops it whether or not tx1 was broadcast, as long as either journal survives.
-  - The daemon check stops it once tx1 is in the pool or on chain, even with both journals lost.
-  - What remains:
-    1. Both journals are lost (or restored from backup), **and** the restored signer is asked to aggregate again for a proposal whose first completion was never broadcast but did reach the attacker.
-    2. A malicious co-signer re-signs repeatedly: one more equation per restore, and three are needed for P's key share.
-  - Operational rules still apply: keep the per-user journal directory out of wallet backups and restores, and broadcast completed payouts promptly.
+- **Rollback (fixed, defence in depth).** A nonce is usable only in the wallet process that created it. That state is never stored, so loading or restoring a wallet marks every cached nonce unusable and it is wiped before signing. Rolling back both journals therefore cannot bring a nonce back, even when the first completed transaction was withheld. The journals still stop repeated use within one process, and the daemon check still stops use once a transaction is in the pool or on chain. Keep the per-user journal directory out of wallet backups, and broadcast completed payouts promptly.
 - **Proposal integrity.** The co-signer rebuilds outputs, hash and balance from its own view key. Where the money goes is still Cairnport's decision: keep checking `describe_transfer` recipients and fee.
 - **Identifiable abort.** An invalid share names the signer's key. A forged key-image share is blamed (Rust test). An aggregate L different from the expected key image aborts.
 - **FFI.** Stateless, inputs validated, no panic paths (`panic=abort`), `Zeroizing` secrets. C++ wipes offsets, y, seeds and serialized keys.

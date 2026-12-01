@@ -523,6 +523,7 @@ TEST(veylorah_fcmp_multisig, nonce_journal_blocks_rollback)
   // the wallet holds a nonce record; a backup of it is taken
   tools::wallet::fcmp_msig_state state;
   tools::wallet::fcmp_msig_nonce_record rec{h, ota, pre, rct::rct2sk(rct::skGen()), 10};
+  rec.usable_in_current_process = true;
   state.nonces.push_back(rec);
   const tools::wallet::fcmp_msig_state backup = state;
 
@@ -717,7 +718,11 @@ TEST(veylorah_fcmp_multisig, stale_nonce_expiry)
   tools::wallet::fcmp_msig_state state;
   const crypto::public_key live = rct::rct2pk(rct::pkGen()), dead = rct::rct2pk(rct::pkGen());
   auto rec = [&](const crypto::public_key &o, std::uint64_t h){
-    return tools::wallet::fcmp_msig_nonce_record{crypto::rand<crypto::hash>(), o, std::string(256, 'p'), rct::rct2sk(rct::skGen()), h}; };
+    tools::wallet::fcmp_msig_nonce_record result{
+      crypto::rand<crypto::hash>(), o, std::string(256, 'p'), rct::rct2sk(rct::skGen()), h};
+    result.usable_in_current_process = true;
+    return result;
+  };
   state.nonces = {rec(live, 100), rec(live, 900), rec(dead, 950), rec(live, 1000)};
   const auto is_live = [&](const crypto::public_key &o){ return o == live; };
   EXPECT_EQ(purge_stale_nonces(state, 1000, NONCE_MAX_AGE_BLOCKS, is_live), 2u);  // too old + spent output
@@ -727,6 +732,36 @@ TEST(veylorah_fcmp_multisig, stale_nonce_expiry)
   EXPECT_EQ(purge_stale_nonces(state, 1000 + NONCE_MAX_AGE_BLOCKS, NONCE_MAX_AGE_BLOCKS, is_live), 1u);
   EXPECT_EQ(purge_stale_nonces(state, 1000 + NONCE_MAX_AGE_BLOCKS + 1, NONCE_MAX_AGE_BLOCKS, is_live), 1u);
   EXPECT_TRUE(state.nonces.empty());
+}
+
+TEST(veylorah_fcmp_multisig, restored_nonce_is_not_usable)
+{
+  using namespace tools::wallet;
+  fcmp_msig_nonce_record rec{crypto::rand<crypto::hash>(), rct::rct2pk(rct::pkGen()),
+    std::string(256, 'p'), rct::rct2sk(rct::skGen()), 100};
+  rec.usable_in_current_process = true;
+  fcmp_msig_state state;
+  state.nonces.push_back(rec);
+
+  std::string blob;
+  ASSERT_TRUE(::serialization::dump_binary(state, blob));
+
+  // Read into an object whose record is marked usable too: reading must clear the mark itself
+  // and not rely on a freshly built object.
+  fcmp_msig_state restored = state;
+  ASSERT_TRUE(::serialization::parse_binary(blob, restored));
+  ASSERT_EQ(restored.nonces.size(), 1u);
+  EXPECT_FALSE(restored.nonces[0].usable_in_current_process);
+
+  const auto output_live = [](const crypto::public_key &){ return true; };
+  EXPECT_EQ(fcmp_safety::purge_stale_nonces(restored, 100, fcmp_safety::NONCE_MAX_AGE_BLOCKS,
+    output_live), 1u);
+  EXPECT_TRUE(restored.nonces.empty());
+
+  // the record that never left this process is kept
+  EXPECT_EQ(fcmp_safety::purge_stale_nonces(state, 100, fcmp_safety::NONCE_MAX_AGE_BLOCKS,
+    output_live), 0u);
+  EXPECT_EQ(state.nonces.size(), 1u);
 }
 
 TEST(veylorah_fcmp_multisig, tx_set_serialization)
