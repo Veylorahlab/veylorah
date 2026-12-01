@@ -4517,10 +4517,12 @@ bool Blockchain::flush_txes_from_pool(const std::vector<crypto::hash> &txids)
     size_t tx_weight;
     uint64_t fee;
     crypto::hash valid_input_verification_id;
+    uint8_t nic_verified_hf_version;
     bool relayed, do_not_relay, double_spend_seen, pruned;
     MINFO("Removing txid " << txid << " from the pool");
     if (m_tx_pool.have_tx(txid, relay_category::all) && !m_tx_pool.take_tx(txid, tx, txblob,
-      tx_weight, fee, valid_input_verification_id, relayed, do_not_relay, double_spend_seen, pruned))
+      tx_weight, fee, valid_input_verification_id, nic_verified_hf_version,
+      relayed, do_not_relay, double_spend_seen, pruned))
     {
       MERROR("Failed to remove txid " << txid << " from the pool");
       res = false;
@@ -4740,8 +4742,8 @@ leave:
   size_t cumulative_block_weight = coinbase_weight;
 
   std::vector<std::pair<transaction, blobdata>> txs;
-  //                          txid     weight mempool?  verID
-  std::vector<std::tuple<crypto::hash, size_t, bool, crypto::hash>> txs_meta;
+  //                          txid     weight mempool?  input verID   NIC hard fork
+  std::vector<std::tuple<crypto::hash, size_t, bool, crypto::hash, uint8_t>> txs_meta;
 
   // This will be the data sent to the ZMQ pool listeners for txs which skipped the mempool
   std::vector<txpool_event> txpool_events;
@@ -4767,17 +4769,18 @@ leave:
       const blobdata &tx_blob = txs[i].second;
       const size_t tx_weight = std::get<1>(txs_meta[i]);
       const crypto::hash &valid_input_verification_id = std::get<3>(txs_meta[i]);
+      const uint8_t nic_verified_hf_version = std::get<4>(txs_meta[i]);
 
       // We assume that if they were in a block, the transactions are already known to the network
       // as a whole. However, if we had mined that block, that might not be always true. Unlikely
       // though, and always relaying these again might cause a spike of traffic as many nodes
-      // re-relay all the transactions in a popped block when a reorg happens. You might notice that
-      // we also set the "nic_verified_hf_version" parameter. Since we know we took this transaction
-      // from the mempool earlier in this function call, when the mempool has the same current fork
-      // version, we can return it without re-verifying the consensus rules on it.
+      // re-relay all the transactions in a popped block when a reorg happens.
+      // Preserve the hard-fork version under which non-input consensus was actually checked. This
+      // may be historical for a transaction retained on behalf of an alternative branch.
       cryptonote::tx_verification_context tvc{};
       if (!m_tx_pool.add_tx(tx, txid, tx_blob, tx_weight, tvc, relay_method::block, true,
-          hf_version, hf_version, valid_input_verification_id))
+          nic_verified_hf_version ? nic_verified_hf_version : hf_version,
+          nic_verified_hf_version, valid_input_verification_id))
         MERROR("Failed to return taken transaction with hash: " << txid << " to tx_pool");
     }
   };
@@ -4830,6 +4833,7 @@ leave:
     size_t tx_weight{};
     uint64_t fee{};
     crypto::hash valid_input_verification_id{};
+    uint8_t nic_verified_hf_version{};
     bool pruned{};
 
     /* 
@@ -4841,7 +4845,8 @@ leave:
     bool _unused1, _unused2, _unused3;
     const bool found_tx_in_pool{
         m_tx_pool.take_tx(tx_id, tx, txblob, tx_weight, fee, valid_input_verification_id,
-          _unused1, _unused2, _unused3, pruned, /*suppress_missing_msgs=*/true)
+          nic_verified_hf_version, _unused1, _unused2, _unused3, pruned,
+          /*suppress_missing_msgs=*/true)
       };
     bool find_tx_failure{!found_tx_in_pool};
     if (!found_tx_in_pool) // if not in mempool:
@@ -4889,7 +4894,8 @@ leave:
     // add the transaction to the temp list of transactions, so we can either
     // store the list of transactions all at once or return the ones we've
     // taken from the tx_pool back to it if the block fails verification.
-    txs_meta.emplace_back(tx_id, tx_weight, found_tx_in_pool, valid_input_verification_id);
+    txs_meta.emplace_back(tx_id, tx_weight, found_tx_in_pool, valid_input_verification_id,
+      nic_verified_hf_version);
     TIME_MEASURE_START(dd);
 
     // FIXME: the storage should not be responsible for validation.
@@ -4913,8 +4919,20 @@ leave:
     if (!fast_check)
 #endif
     {
+      // Pool-resident transactions may have entered through a historical alternative block.
+      // Reapply the candidate block's non-input rules before trusting their pool provenance.
+      tx_verification_context tvc{};
+      if (found_tx_in_pool && !ver_non_input_consensus(tx, tvc, hf_version))
+      {
+        MERROR_VER("Block with id: " << id << " has at least one transaction (id: " << tx_id << ") with invalid non-input consensus rules.");
+        bvc.m_verifivation_failed = true;
+        return_txs_to_pool();
+        return false;
+      }
+      if (found_tx_in_pool)
+        std::get<4>(txs_meta.back()) = hf_version;
+
       // validate that transaction inputs and the keys spending them are correct.
-      tx_verification_context tvc;
       if(!check_tx_inputs(tx, tvc, valid_input_verification_id))
       {
         MERROR_VER("Block with id: " << id  << " has at least one transaction (id: " << tx_id << ") with wrong inputs.");
