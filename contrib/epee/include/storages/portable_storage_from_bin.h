@@ -197,6 +197,11 @@ namespace epee
         CHECK_AND_ASSERT_THROW_MES(size <= max_strings - m_strings, "Too many strings");
         m_strings += size;
       }
+      else if (std::is_same<type_name, array_entry>())
+      {
+        // arrays of arrays cannot be read; refuse before reserving room for them
+        CHECK_AND_ASSERT_THROW_MES(size == 0, "Reading array entry is not supported");
+      }
 
       sa.reserve(size);
       //TODO: add some optimization here later

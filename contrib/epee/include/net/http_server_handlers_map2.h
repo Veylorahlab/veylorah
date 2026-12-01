@@ -34,6 +34,22 @@
 #undef VEYLORAH_DEFAULT_LOG_CATEGORY
 #define VEYLORAH_DEFAULT_LOG_CATEGORY "net.http"
 
+namespace epee
+{
+  namespace net_utils
+  {
+    // How much structure one binary HTTP request may declare. Without a budget a small body can
+    // claim a very large number of entries and make the server reserve memory for them. The
+    // largest request a restricted server accepts (5000 outputs) needs about 5000 objects and
+    // 10000 fields; this leaves room for larger requests from a local wallet.
+    static constexpr serialization::portable_storage::limits_t default_http_bin_server_limits = {
+      32768, // objects
+      65536, // fields
+      65536, // strings
+    };
+  }
+}
+
 
 #define CHAIN_HTTP_TO_MAP2(context_type) bool handle_http_request(const epee::net_utils::http::http_request_info& query_info, \
               epee::net_utils::http::http_response_info& response, \
@@ -105,7 +121,7 @@
       handled = true; \
       uint64_t ticks = epee::misc_utils::get_tick_count(); \
       boost::value_initialized<command_type::request> req; \
-      bool parse_res = epee::serialization::load_t_from_binary(static_cast<command_type::request&>(req), epee::strspan<uint8_t>(query_info.m_body)); \
+      bool parse_res = epee::serialization::load_t_from_binary(static_cast<command_type::request&>(req), epee::strspan<uint8_t>(query_info.m_body), &epee::net_utils::default_http_bin_server_limits); \
       if (!parse_res) \
       { \
          MERROR("Failed to parse bin body data, body size=" << query_info.m_body.size()); \
