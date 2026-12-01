@@ -84,4 +84,9 @@ TAIL
 GLIBC=$(for e in "$OUT"/libexec/* "$OUT"/lib/*; do objdump -T "$e" 2>/dev/null; done | grep -o 'GLIBC_[0-9.]*' | sort -uV | tail -1)
 echo "$GLIBC" > "$OUT/REQUIRES-GLIBC"
 (cd "$OUT" && find bin libexec lib -type f -o -type l | sort | xargs sha256sum > SHA256SUMS && sha256sum BUILD-INFO FROZEN-FCMP.md deploy-testnet.sh check-testnet.sh uninstall-testnet.sh faucet-setup.sh faucet.py verify-external.sh README-TESTNET.md SOURCE-COMMIT VERSION REQUIRES-GLIBC xmrig/* >> SHA256SUMS)
+# The value an operator must get from outside the package and pass to deploy-testnet.sh.
+SUMS_SHA256=$(sha256sum "$OUT/SHA256SUMS" | cut -c1-64)
+echo "$SUMS_SHA256" > "${OUT%/}.SHA256SUMS.sha256"
 echo "package in $OUT (requires $GLIBC)"
+echo "publish with the release, NOT inside the package:"
+echo "  --package-sums-sha256 $SUMS_SHA256   (also written to ${OUT%/}.SHA256SUMS.sha256)"

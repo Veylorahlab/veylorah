@@ -30,6 +30,7 @@ Mainnet's schedule is unchanged by this package (mainnet v17 is still a far-futu
 
 ```
 unzip veylorah-fcmp-public-testnet.zip && cd veylorah-fcmp-public-testnet
+sha256sum SHA256SUMS                          # must equal the value published with the release
 sha256sum -c SHA256SUMS                       # every line must say OK
 ./bin/veylorahd --testnet --add-peer 85.190.118.82:48080 --data-dir ~/.veylorah-fcmp-testnet
 # in a second terminal:
@@ -51,9 +52,11 @@ Wallet note (two payments): a wallet never spends pre-v17 and Carrot outputs in 
 ```
 scp veylorah-fcmp-public-testnet.zip administrator@85.190.118.82:~/
 ssh administrator@85.190.118.82 "unzip -oq veylorah-fcmp-public-testnet.zip && cd veylorah-fcmp-public-testnet && sudo bash deploy-testnet.sh --dry-run"
-ssh administrator@85.190.118.82 "cd veylorah-fcmp-public-testnet && sudo bash deploy-testnet.sh --miner-address <testnet M... address> --apply-firewall"
+ssh administrator@85.190.118.82 "cd veylorah-fcmp-public-testnet && sudo bash deploy-testnet.sh --package-sums-sha256 <value published with the release> --miner-address <testnet M... address> --apply-firewall"
 ssh administrator@85.190.118.82 "bash veylorah-fcmp-public-testnet/check-testnet.sh"
 ```
+
+An install needs `--package-sums-sha256`: the SHA-256 of the package's `SHA256SUMS` file as published with the release, outside the package (`make-package.sh` prints it). The list inside a package cannot vouch for that package, so compare the downloaded archive with the published value before unpacking it. The miner address must be a plain 95-character testnet address.
 
 `deploy-testnet.sh` ends with `RESULT: PASS` or `RESULT: FAIL` and a list of every check. Every install step is checked. Before anything is installed, the binary is probed with `--version` only, as user `nobody`, with a 20 s timeout; on failure the script prints the host CPU model and flags.
 
