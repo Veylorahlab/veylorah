@@ -62,6 +62,11 @@ namespace rpc
     );
   }
 
+  bool is_zmq_tx_submission_method(const std::string_view method) noexcept
+  {
+    return method == "send_raw_tx" || method == "send_raw_tx_hex";
+  }
+
   void check_blocked_methods_sorted()
   {
     const auto last =

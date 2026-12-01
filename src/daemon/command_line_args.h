@@ -141,7 +141,7 @@ namespace daemon_args
 
   const command_line::arg_descriptor<bool> arg_confirm_zmq_rpc_external_bind = {
     "confirm-zmq-rpc-external-bind"
-  , "Confirm zmq-rpc-bind-ip value is NOT a loopback (local) IP"
+  , "Confirm zmq-rpc-bind-ip value is NOT a loopback (local) IP; transaction submission stays disabled on an externally bound ZMQ RPC"
   , false
   };
 

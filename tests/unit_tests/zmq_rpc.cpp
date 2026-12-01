@@ -115,6 +115,15 @@ TEST(ZmqRestrictedMethods, BasicCoverage)
   EXPECT_FALSE(cryptonote::rpc::is_blocked_in_restricted_mode("send_raw_tx"));
 }
 
+TEST(ZmqExternalMethods, TransactionSubmissionCoverage)
+{
+  EXPECT_TRUE(cryptonote::rpc::is_zmq_tx_submission_method("send_raw_tx"));
+  EXPECT_TRUE(cryptonote::rpc::is_zmq_tx_submission_method("send_raw_tx_hex"));
+
+  EXPECT_FALSE(cryptonote::rpc::is_zmq_tx_submission_method("get_height"));
+  EXPECT_FALSE(cryptonote::rpc::is_zmq_tx_submission_method("get_info"));
+}
+
 namespace
 {
   using published_json = std::pair<std::string, rapidjson::Document>;
