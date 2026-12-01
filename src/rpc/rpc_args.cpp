@@ -30,15 +30,105 @@
 
 #include <boost/algorithm/string.hpp>
 #include <boost/asio/ip/address.hpp>
+#include <cerrno>
+#include <cstdint>
+#include <cstring>
 #include <functional>
 #include "common/command_line.h"
 #include "common/i18n.h"
+#include "file_io_utils.h"
 #include "hex.h"
+#include "memwipe.h"
+
+#ifndef _WIN32
+#include <fcntl.h>
+#include <sys/stat.h>
+#include <unistd.h>
+#endif
 
 namespace cryptonote
 {
   namespace
   {
+    constexpr std::size_t max_rpc_login_file_size = 4096;
+
+    void wipe_string(std::string& s)
+    {
+      if (!s.empty())
+        memwipe(&s[0], s.size());
+      s.clear();
+    }
+
+    // Read "username:password" from a file only its owner can read.
+    bool read_rpc_login_file(const std::string& path, std::string& login)
+    {
+      login.clear();
+#ifdef _WIN32
+      if (!epee::file_io_utils::load_file_to_string(path, login, max_rpc_login_file_size + 1) || login.size() > max_rpc_login_file_size)
+      {
+        MERROR("Failed to read RPC login file " << path);
+        wipe_string(login);
+        return false;
+      }
+#else
+      int flags = O_RDONLY;
+#ifdef O_CLOEXEC
+      flags |= O_CLOEXEC;
+#endif
+      const int fd = ::open(path.c_str(), flags);
+      if (fd < 0)
+      {
+        MERROR("Failed to open RPC login file " << path << ": " << std::strerror(errno));
+        return false;
+      }
+
+      const auto fail = [&](const char* reason)
+      {
+        MERROR(reason << path);
+        ::close(fd);
+        wipe_string(login);
+        return false;
+      };
+
+      struct stat file_stat{};
+      if (::fstat(fd, &file_stat) != 0 || !S_ISREG(file_stat.st_mode))
+        return fail("RPC login file must be a regular file: ");
+      if (file_stat.st_uid != ::geteuid() || (file_stat.st_mode & (S_IRWXG | S_IRWXO)) != 0)
+        return fail("RPC login file must belong to the user running this program and be closed to everyone else (chmod 600): ");
+      if (file_stat.st_size < 0 || static_cast<std::uintmax_t>(file_stat.st_size) > max_rpc_login_file_size)
+        return fail("RPC login file is too large: ");
+
+      char buffer[256]{};
+      while (login.size() <= max_rpc_login_file_size)
+      {
+        const ssize_t count = ::read(fd, buffer, sizeof(buffer));
+        if (count < 0)
+        {
+          if (errno == EINTR)
+            continue;
+          memwipe(buffer, sizeof(buffer));
+          return fail("Failed to read RPC login file: ");
+        }
+        if (count == 0)
+          break;
+        login.append(buffer, static_cast<std::size_t>(count));
+      }
+      memwipe(buffer, sizeof(buffer));
+      if (login.size() > max_rpc_login_file_size)
+        return fail("RPC login file is too large: ");
+      ::close(fd);
+#endif
+
+      boost::trim_right_if(login, boost::is_any_of("\r\n"));
+      if (login.find_first_of("\r\n") != std::string::npos || login.find(':') == std::string::npos || login.front() == ':')
+      {
+        MERROR("RPC login file must hold exactly one line of the form username:password: " << path);
+        wipe_string(login);
+        return false;
+      }
+      return true;
+    }
+
     boost::optional<epee::net_utils::ssl_options_t> do_process_ssl(const boost::program_options::variables_map& vm, const rpc_args::descriptors& arg, const bool any_cert_option)
     {
       bool ssl_required = false;
@@ -95,7 +185,8 @@ namespace cryptonote
      , rpc_restricted_bind_ipv6_address({"rpc-restricted-bind-ipv6-address", rpc_args::tr("Specify IPv6 address to bind restricted RPC server"), "::1"})
      , rpc_use_ipv6({"rpc-use-ipv6", rpc_args::tr("Allow IPv6 for RPC"), false})
      , rpc_ignore_ipv4({"rpc-ignore-ipv4", rpc_args::tr("Ignore unsuccessful IPv4 bind for RPC"), false})
-     , rpc_login({"rpc-login", rpc_args::tr("Specify username[:password] required for RPC server"), "", true})
+     , rpc_login({"rpc-login", rpc_args::tr("Specify username[:password] required for RPC server. A password given here can be seen by other users of this machine; prefer --rpc-login-file"), "", true})
+     , rpc_login_file({"rpc-login-file", rpc_args::tr("Read username:password required for RPC server from a file only its owner can read"), "", true})
      , confirm_external_bind({"confirm-external-bind", rpc_args::tr("Confirm rpc-bind-ip value is NOT a loopback (local) IP")})
      , rpc_access_control_origins({"rpc-access-control-origins", rpc_args::tr("Specify a comma separated list of origins to allow cross origin resource sharing"), ""})
      , rpc_ssl({"rpc-ssl", rpc_args::tr("Enable SSL on RPC connections: enabled|disabled|autodetect"), "autodetect"})
@@ -120,6 +211,7 @@ namespace cryptonote
     command_line::add_arg(desc, arg.rpc_use_ipv6);
     command_line::add_arg(desc, arg.rpc_ignore_ipv4);
     command_line::add_arg(desc, arg.rpc_login);
+    command_line::add_arg(desc, arg.rpc_login_file);
     command_line::add_arg(desc, arg.confirm_external_bind);
     command_line::add_arg(desc, arg.rpc_access_control_origins);
     command_line::add_arg(desc, arg.rpc_ssl);
@@ -131,6 +223,31 @@ namespace cryptonote
     command_line::add_arg(desc, arg.disable_rpc_ban);
     if (any_cert_option)
       command_line::add_arg(desc, arg.rpc_ssl_allow_any_cert);
+  }
+
+  bool rpc_args::get_login_string(const boost::program_options::variables_map& vm, std::string& login)
+  {
+    const descriptors arg{};
+    login.clear();
+
+    const bool has_rpc_arg = command_line::has_arg(vm, arg.rpc_login);
+    const bool has_rpc_file = command_line::has_arg(vm, arg.rpc_login_file);
+    if (has_rpc_arg && has_rpc_file)
+    {
+      LOG_ERROR(tr("Cannot specify both --") << arg.rpc_login.name << tr(" and --") << arg.rpc_login_file.name);
+      return false;
+    }
+    if (has_rpc_file)
+      return read_rpc_login_file(command_line::get_arg(vm, arg.rpc_login_file), login);
+    if (has_rpc_arg)
+    {
+      login = command_line::get_arg(vm, arg.rpc_login);
+      return true;
+    }
+    const char *env_rpc_login = getenv("RPC_LOGIN");
+    if (env_rpc_login != nullptr && strlen(env_rpc_login) > 0)
+      login = env_rpc_login;
+    return true;
   }
 
   boost::optional<rpc_args> rpc_args::process(const boost::program_options::variables_map& vm, const bool any_cert_option, const external_bind_policy bind_policy)
@@ -229,14 +346,13 @@ namespace cryptonote
       }
     }
 
-    const char *env_rpc_login = nullptr;
-    const bool has_rpc_arg = command_line::has_arg(vm, arg.rpc_login);
-    const bool use_rpc_env = !has_rpc_arg && (env_rpc_login = getenv("RPC_LOGIN")) != nullptr && strlen(env_rpc_login) > 0;
-    boost::optional<tools::login> login{};
-    if (has_rpc_arg || use_rpc_env)
+    std::string login_string;
+    if (!get_login_string(vm, login_string))
+      return boost::none;
+    if (!login_string.empty())
     {
       config.login = tools::login::parse(
-          has_rpc_arg ? command_line::get_arg(vm, arg.rpc_login) : std::string(env_rpc_login), true, [](bool verify) {
+          std::move(login_string), true, [](bool verify) {
             return tools::password_container::prompt(verify, "RPC server password");
           });
 

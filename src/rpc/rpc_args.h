@@ -58,6 +58,7 @@ namespace cryptonote
       const command_line::arg_descriptor<bool> rpc_use_ipv6;
       const command_line::arg_descriptor<bool> rpc_ignore_ipv4;
       const command_line::arg_descriptor<std::string> rpc_login;
+      const command_line::arg_descriptor<std::string> rpc_login_file;
       const command_line::arg_descriptor<bool> confirm_external_bind;
       const command_line::arg_descriptor<std::string> rpc_access_control_origins;
       const command_line::arg_descriptor<std::string> rpc_ssl;
@@ -74,6 +75,11 @@ namespace cryptonote
 
     static const char* tr(const char* str);
     static void init_options(boost::program_options::options_description& desc, const bool any_cert_option = false);
+
+    //! Find the RPC login the user gave: --rpc-login-file, else --rpc-login, else the RPC_LOGIN
+    //! environment variable. `login` is left empty if none was given.
+    //! \return False on an error, which has been logged.
+    static bool get_login_string(const boost::program_options::variables_map& vm, std::string& login);
 
     //! \return Arguments specified by user, or `boost::none` if error
     //! What `process` requires of a listener bound to an address other than loopback.
