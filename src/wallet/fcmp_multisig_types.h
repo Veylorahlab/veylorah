@@ -36,6 +36,9 @@ struct fcmp_msig_nonce_record
   std::string preprocess;       // public commitment recorded in the tx set
   crypto::secret_key seed;      // single-use nonce seed (bound to this session inside the FFI)
   std::uint64_t created_height;
+  // Never stored. A nonce read back from a wallet cache, which may be a restored backup, must
+  // not become usable again; the signing round has to be proposed again instead.
+  bool usable_in_current_process = false;
 
   BEGIN_SERIALIZE_OBJECT()
     VERSION_FIELD(0)
@@ -44,6 +47,8 @@ struct fcmp_msig_nonce_record
     FIELD(preprocess)
     FIELD(seed)
     VARINT_FIELD(created_height)
+    if (!typename Archive<W>::is_saving())
+      usable_in_current_process = false;
   END_SERIALIZE()
 };
 

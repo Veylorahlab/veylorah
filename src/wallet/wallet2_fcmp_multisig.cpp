@@ -411,6 +411,7 @@ std::string wallet2::fcmp_multisig_propose(const std::vector<pending_tx> &ptx_ve
       rec.signable_tx_hash = tx.signable_tx_hash;
       rec.onetime_address = tx.inputs[i].onetime_address;
       rec.created_height = get_blockchain_current_height();
+      rec.usable_in_current_process = true;
       tx.inputs[i].preprocess_signers.push_back(me);
       tx.inputs[i].preprocesses.push_back(rec.preprocess);
       new_nonces.push_back(rec);
@@ -420,7 +421,8 @@ std::string wallet2::fcmp_multisig_propose(const std::vector<pending_tx> &ptx_ve
     set.txs.push_back(std::move(tx));
   }
 
-  // persist the nonce seeds before the commitments leave this wallet
+  // Store the nonce records before the commitments leave this wallet. They stay usable in this
+  // process only: reading them back from storage clears that, after a close or a restore.
   for (auto &r : new_nonces)
     m_fcmp_msig_state.nonces.push_back(r);
   store();
@@ -551,6 +553,9 @@ void wallet2::sign_fcmp_multisig_tx(fcmp_msig_tx_set &set, std::vector<crypto::h
       THROW_WALLET_EXCEPTION_IF(it == m_fcmp_msig_state.nonces.end(), error::wallet_internal_error,
         "The nonce this signer committed to for this transaction is not available (already used, or the wallet "
         "was restored): refusing to sign; create a new transfer");
+      THROW_WALLET_EXCEPTION_IF(!it->usable_in_current_process, error::wallet_internal_error,
+        "The nonce this signer committed to was loaded from wallet storage and cannot be used safely: "
+        "refusing to sign; create a new transfer");
       const std::size_t nonce_index = std::distance(m_fcmp_msig_state.nonces.begin(), it);
       THROW_WALLET_EXCEPTION_IF(!unique_nonce_indices.insert(nonce_index).second, error::wallet_internal_error,
         "FCMP++ multisig tx set: duplicate nonce cache entry");
@@ -626,6 +631,7 @@ void wallet2::sign_fcmp_multisig_tx(fcmp_msig_tx_set &set, std::vector<crypto::h
           rec.preprocess = pre;
           rec.seed = seed.seed;
           rec.created_height = get_blockchain_current_height();
+          rec.usable_in_current_process = true;
           new_nonces.push_back(rec);
           in.preprocess_signers.push_back(me);
           in.preprocesses.push_back(pre);

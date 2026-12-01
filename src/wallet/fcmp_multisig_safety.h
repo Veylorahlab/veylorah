@@ -2,15 +2,16 @@
 //
 // Nonce safety for FCMP++ multisig:
 //
-// 1. Anti-rollback journal. A FROST nonce seed persisted in the wallet cache comes back if the
-//    wallet is restored from a backup taken while a payout was open. Using it a second time (with a
-//    co-signer commitment set that differs from the first use) leaks the signer's key share. Every
-//    use of a stored seed is therefore recorded, *before* the seed is used, in an append-only journal
-//    that lives outside the wallet cache (next to the wallet file and in a per-user directory). A
-//    seed whose journal entry exists is never used again. Journal entries contain no secret.
-// 2. Expiry of stale nonce records: records older than a maximum age, or whose output is no longer
-//    an unspent output of the wallet, are wiped. Wiping a nonce can only cost liveness (the payout
-//    must be re-proposed), never safety.
+// 1. Process-local eligibility. A FROST nonce seed read back from the wallet cache is never usable.
+//    Restoring an open wallet therefore fails closed even if every journal is restored with it;
+//    an unfinished signing round must be proposed again after the wallet is reopened.
+// 2. Anti-rollback journal. Using a seed a second time with a different co-signer commitment set
+//    leaks the signer's key share. Every use of an eligible stored seed is therefore recorded,
+//    *before* the seed is used, in append-only journals next to the wallet and in a per-user
+//    directory. A seed whose journal entry exists is never used again. Entries contain no secret.
+// 3. Expiry of unusable or stale nonce records: records read back from storage, records older than
+//    a maximum age, and records whose output is no longer unspent are wiped. Wiping a nonce can
+//    only cost liveness (the payout must be proposed again), never safety.
 
 #pragma once
 
@@ -60,8 +61,8 @@ bool journal_check_and_append(const std::vector<std::string> &paths,
   bool &already_used_out,
   std::string &error_out);
 
-/// Remove (and wipe) nonce records that are older than max_age blocks or whose output is no longer
-/// spendable by this wallet (`output_live` false). Returns the number of records removed.
+/// Remove (and wipe) nonce records read back from storage, older than max_age blocks, or whose output
+/// is no longer spendable by this wallet (`output_live` false). Returns the number removed.
 std::size_t purge_stale_nonces(fcmp_msig_state &state,
   std::uint64_t current_height,
   std::uint64_t max_age,
