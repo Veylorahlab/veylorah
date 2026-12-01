@@ -33,6 +33,10 @@ namespace fcmp_safety
 static constexpr std::uint64_t NONCE_MAX_AGE_BLOCKS = 720;
 static constexpr const char JOURNAL_HEADER[] = "Veylorah FCMP++ multisig nonce journal v1";
 
+/// Reject a signing batch that repeats any transaction or input identity. This must run before the
+/// caller reads or mutates its nonce cache.
+bool validate_unique_signing_batch(const fcmp_msig_tx_set &set, std::string &error_out);
+
 /// Public identifier of one use of a stored nonce: H(domain || signer || signable tx hash || output || commitment)
 crypto::hash journal_entry_id(const crypto::public_key &signer,
   const crypto::hash &signable_tx_hash,
@@ -46,6 +50,14 @@ bool journal_contains(const std::vector<std::string> &paths, const crypto::hash 
 /// Append ids to every journal and flush them to stable storage. Returns false (error_out set) if
 /// any journal cannot be written; the caller must then not use the nonces.
 bool journal_append(const std::vector<std::string> &paths, const std::vector<crypto::hash> &ids, std::string &error_out);
+
+/// Check that none of `ids` has already been recorded, then append all of them while holding the
+/// process-wide journal lock. Returns false with `already_used_out` set for a prior use, or with
+/// `error_out` set for invalid input or an I/O failure.
+bool journal_check_and_append(const std::vector<std::string> &paths,
+  const std::vector<crypto::hash> &ids,
+  bool &already_used_out,
+  std::string &error_out);
 
 /// Remove (and wipe) nonce records that are older than max_age blocks or whose output is no longer
 /// spendable by this wallet (`output_live` false). Returns the number of records removed.

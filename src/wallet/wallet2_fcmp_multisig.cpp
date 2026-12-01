@@ -35,6 +35,7 @@
 
 #include <algorithm>
 #include <boost/multiprecision/cpp_int.hpp>
+#include <unordered_set>
 
 #undef VEYLORAH_DEFAULT_LOG_CATEGORY
 #define VEYLORAH_DEFAULT_LOG_CATEGORY "wallet.wallet2.fcmp_multisig"
@@ -438,17 +439,22 @@ void wallet2::sign_fcmp_multisig_tx(fcmp_msig_tx_set &set, std::vector<crypto::h
   const std::uint16_t t = static_cast<std::uint16_t>(m_multisig_threshold);
   const std::uint16_t n = static_cast<std::uint16_t>(m_multisig_signers.size());
 
-  if (fcmp_multisig_expire_nonces())
-    store();
+  std::string batch_error;
+  THROW_WALLET_EXCEPTION_IF(!wallet::fcmp_safety::validate_unique_signing_batch(set, batch_error),
+    error::wallet_internal_error, "FCMP++ multisig tx set: " + batch_error);
+
   epee::wipeable_string keys;
   std::uint16_t me = 0;
   fcmp_multisig_derive_keys(keys, me);
   const std::vector<crypto::public_key> sorted_signers = fcmp_multisig_sorted_signers();
+  const crypto::public_key local_signer = get_multisig_signer_public_key();
 
   // pass 1: verify everything and decide what this signer does; no secret is touched yet
   struct plan_t { std::vector<fcmp_msig_prepared_input> prepared; std::vector<carrot::RCTOutputEnoteProposal> enotes;
     carrot::encrypted_payment_id_t pid; bool have_pre; bool complete; };
   std::vector<plan_t> plans(set.txs.size());
+  std::vector<crypto::hash> journal_ids;
+  std::unordered_set<crypto::hash> unique_journal_ids;
   for (std::size_t k = 0; k < set.txs.size(); ++k)
   {
     wallet::fcmp_msig_tx &tx = set.txs[k];
@@ -490,7 +496,25 @@ void wallet2::sign_fcmp_multisig_tx(fcmp_msig_tx_set &set, std::vector<crypto::h
         "Waiting for commitments from other signers: pass this tx set to another signer first");
       plans[k].complete = H.size() + 1 == t;
     }
+
+    if (plans[k].have_pre)
+    {
+      for (const auto &in : tx.inputs)
+      {
+        const std::size_t pos = std::find(in.preprocess_signers.begin(), in.preprocess_signers.end(), me) -
+          in.preprocess_signers.begin();
+        const crypto::hash id = wallet::fcmp_safety::journal_entry_id(local_signer, tx.signable_tx_hash,
+          in.onetime_address, in.preprocesses.at(pos));
+        THROW_WALLET_EXCEPTION_IF(!unique_journal_ids.insert(id).second, error::wallet_internal_error,
+          "FCMP++ multisig tx set: duplicate nonce journal id");
+        journal_ids.push_back(id);
+      }
+    }
   }
+
+  // Duplicate identities and journal ids have now been rejected, so nonce state may be updated.
+  if (fcmp_multisig_expire_nonces())
+    store();
 
   // anti-rollback layer 2: inputs whose stored nonce is about to be used must be unspent and not in the pool
   {
@@ -504,11 +528,10 @@ void wallet2::sign_fcmp_multisig_tx(fcmp_msig_tx_set &set, std::vector<crypto::h
 
   // pass 2: consume stored nonces. Order: (a) find, (b) refuse if the journal already records a use,
   // (c) journal the use and flush it, (d) erase from the cache and store, (e) only then compute.
-  const crypto::public_key local_signer = get_multisig_signer_public_key();
   const std::vector<std::string> journal_paths = fcmp_multisig_journal_paths();
   std::vector<std::vector<nonce_seed_holder>> consumed(set.txs.size());
-  std::vector<crypto::hash> journal_ids;
-  std::vector<std::vector<wallet::fcmp_msig_nonce_record>::iterator> to_erase;
+  std::vector<std::size_t> to_erase;
+  std::unordered_set<std::size_t> unique_nonce_indices;
   for (std::size_t k = 0; k < set.txs.size(); ++k)
   {
     if (!plans[k].have_pre)
@@ -528,33 +551,31 @@ void wallet2::sign_fcmp_multisig_tx(fcmp_msig_tx_set &set, std::vector<crypto::h
       THROW_WALLET_EXCEPTION_IF(it == m_fcmp_msig_state.nonces.end(), error::wallet_internal_error,
         "The nonce this signer committed to for this transaction is not available (already used, or the wallet "
         "was restored): refusing to sign; create a new transfer");
-      const crypto::hash id = wallet::fcmp_safety::journal_entry_id(local_signer, tx.signable_tx_hash,
-        in.onetime_address, my_pre);
-      std::string jerr;
-      const bool used = wallet::fcmp_safety::journal_contains(journal_paths, id, jerr);
-      THROW_WALLET_EXCEPTION_IF(used && !jerr.empty(), error::wallet_internal_error,
-        "FCMP++ multisig nonce journal: " + jerr + "; refusing to sign");
-      THROW_WALLET_EXCEPTION_IF(used, error::wallet_internal_error,
-        "FCMP++ multisig: this nonce was already used according to the nonce journal (the wallet appears to have "
-        "been restored from a backup); refusing to sign again. Create a new transfer");
-      journal_ids.push_back(id);
+      const std::size_t nonce_index = std::distance(m_fcmp_msig_state.nonces.begin(), it);
+      THROW_WALLET_EXCEPTION_IF(!unique_nonce_indices.insert(nonce_index).second, error::wallet_internal_error,
+        "FCMP++ multisig tx set: duplicate nonce cache entry");
       consumed[k][i].seed = it->seed;
-      to_erase.push_back(it);
+      to_erase.push_back(nonce_index);
     }
   }
   if (!journal_ids.empty())
   {
     std::string jerr;
-    if (!wallet::fcmp_safety::journal_append(journal_paths, journal_ids, jerr))
+    bool already_used = false;
+    if (!wallet::fcmp_safety::journal_check_and_append(journal_paths, journal_ids, already_used, jerr))
     {
       for (auto &v : consumed) for (auto &h : v) memwipe(&h.seed, sizeof(h.seed));
+      THROW_WALLET_EXCEPTION_IF(already_used, error::wallet_internal_error,
+        "FCMP++ multisig: this nonce was already used according to the nonce journal (the wallet appears to have "
+        "been restored from a backup); refusing to sign again. Create a new transfer");
       THROW_WALLET_EXCEPTION(error::wallet_internal_error, "FCMP++ multisig nonce journal: " + jerr + "; refusing to sign");
     }
     std::sort(to_erase.begin(), to_erase.end(), [](const auto &a, const auto &b){ return a > b; });
-    for (auto it : to_erase)
+    for (const std::size_t nonce_index : to_erase)
     {
-      memwipe(&it->seed, sizeof(it->seed));
-      m_fcmp_msig_state.nonces.erase(it);
+      auto &nonce = m_fcmp_msig_state.nonces.at(nonce_index);
+      memwipe(&nonce.seed, sizeof(nonce.seed));
+      m_fcmp_msig_state.nonces.erase(m_fcmp_msig_state.nonces.begin() + nonce_index);
     }
     store();
   }

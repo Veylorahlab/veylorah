@@ -13,7 +13,9 @@
 #include <cstdio>
 #include <cstring>
 #include <fstream>
+#include <mutex>
 #include <set>
+#include <unordered_set>
 #ifndef _WIN32
 #include <unistd.h>
 #else
@@ -30,6 +32,36 @@ namespace wallet
 namespace fcmp_safety
 {
 static constexpr const char JOURNAL_DOMAIN[] = "Veylorah FCMP++ multisig nonce use v1";
+//----------------------------------------------------------------------------------------------------
+bool validate_unique_signing_batch(const fcmp_msig_tx_set &set, std::string &error_out)
+{
+  error_out.clear();
+  std::unordered_set<crypto::hash> tx_hashes;
+  std::unordered_set<crypto::key_image> key_images;
+  std::unordered_set<crypto::public_key> onetime_addresses;
+  for (const fcmp_msig_tx &tx : set.txs)
+  {
+    if (!tx_hashes.insert(tx.signable_tx_hash).second)
+    {
+      error_out = "duplicate signable transaction hash";
+      return false;
+    }
+    for (const fcmp_msig_input &in : tx.inputs)
+    {
+      if (!key_images.insert(in.key_image).second)
+      {
+        error_out = "duplicate input key image";
+        return false;
+      }
+      if (!onetime_addresses.insert(in.onetime_address).second)
+      {
+        error_out = "duplicate input one-time address";
+        return false;
+      }
+    }
+  }
+  return true;
+}
 //----------------------------------------------------------------------------------------------------
 crypto::hash journal_entry_id(const crypto::public_key &signer,
   const crypto::hash &signable_tx_hash,
@@ -131,6 +163,35 @@ bool journal_append(const std::vector<std::string> &paths, const std::vector<cry
     if (!append_one(path, ids, error_out))
       return false;
   return true;
+}
+//----------------------------------------------------------------------------------------------------
+bool journal_check_and_append(const std::vector<std::string> &paths,
+  const std::vector<crypto::hash> &ids,
+  bool &already_used_out,
+  std::string &error_out)
+{
+  already_used_out = false;
+  error_out.clear();
+  const std::unordered_set<crypto::hash> unique_ids(ids.begin(), ids.end());
+  if (unique_ids.size() != ids.size())
+  {
+    error_out = "duplicate nonce journal id in signing batch";
+    return false;
+  }
+
+  // A loaded wallet is locked against other processes; this closes the check/append race between
+  // signing calls in this process.
+  static std::mutex journal_mutex;
+  const std::lock_guard<std::mutex> lock(journal_mutex);
+  for (const crypto::hash &id : ids)
+  {
+    if (journal_contains(paths, id, error_out))
+    {
+      already_used_out = error_out.empty();
+      return false;
+    }
+  }
+  return journal_append(paths, ids, error_out);
 }
 //----------------------------------------------------------------------------------------------------
 std::size_t purge_stale_nonces(fcmp_msig_state &state,

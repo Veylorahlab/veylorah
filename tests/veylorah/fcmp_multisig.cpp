@@ -325,9 +325,10 @@ TEST(veylorah_fcmp_multisig, nonce_journal_blocks_rollback)
   state.nonces.push_back(rec);
   const tools::wallet::fcmp_msig_state backup = state;
 
-  // first use: not in the journal, journal it, then consume
-  EXPECT_FALSE(journal_contains(paths, id, err)); EXPECT_TRUE(err.empty());
-  ASSERT_TRUE(journal_append(paths, {id}, err)) << err;
+  // first use: atomically check and journal it, then consume
+  bool already_used = false;
+  ASSERT_TRUE(journal_check_and_append(paths, {id}, already_used, err)) << err;
+  EXPECT_FALSE(already_used);
   state.nonces.clear();
 
   // the wallet is restored from the backup: the record is back, but the journal refuses it
@@ -336,10 +337,22 @@ TEST(veylorah_fcmp_multisig, nonce_journal_blocks_rollback)
   EXPECT_TRUE(journal_contains(paths, journal_entry_id(signer, state.nonces[0].signable_tx_hash,
     state.nonces[0].onetime_address, state.nonces[0].preprocess), err));
   EXPECT_TRUE(err.empty());
+  EXPECT_FALSE(journal_check_and_append(paths, {id}, already_used, err));
+  EXPECT_TRUE(already_used);
+  EXPECT_TRUE(err.empty());
 
   // the wallet-side journal restored too (whole directory backup): the per-user journal still refuses
   boost::filesystem::remove(paths[0]);
   EXPECT_TRUE(journal_contains(paths, id, err));
+
+  // duplicate ids are rejected before either copy is written
+  const crypto::hash unused_id = crypto::rand<crypto::hash>();
+  err.clear();
+  EXPECT_FALSE(journal_check_and_append(paths, {unused_id, unused_id}, already_used, err));
+  EXPECT_FALSE(already_used);
+  EXPECT_NE(err.find("duplicate"), std::string::npos);
+  err.clear();
+  EXPECT_FALSE(journal_contains(paths, unused_id, err));
 
   // fail closed: unreadable / foreign journal, unwritable location
   { std::ofstream f(dir + "/foreign"); f << "something else\n"; }
@@ -350,6 +363,46 @@ TEST(veylorah_fcmp_multisig, nonce_journal_blocks_rollback)
   EXPECT_FALSE(err.empty());
   EXPECT_FALSE(journal_append({}, {id}, err));
   boost::filesystem::remove_all(dir);
+}
+
+TEST(veylorah_fcmp_multisig, signing_batch_requires_unique_nonce_targets)
+{
+  using namespace tools::wallet;
+  auto make_tx = []{
+    fcmp_msig_tx tx;
+    tx.signable_tx_hash = crypto::rand<crypto::hash>();
+    fcmp_msig_input in;
+    in.onetime_address = rct::rct2pk(rct::pkGen());
+    in.key_image = rct::rct2ki(rct::pkGen());
+    tx.inputs.push_back(in);
+    return tx;
+  };
+  fcmp_msig_tx_set set;
+  set.txs = {make_tx(), make_tx()};
+  std::string err;
+  EXPECT_TRUE(fcmp_safety::validate_unique_signing_batch(set, err));
+  EXPECT_TRUE(err.empty());
+
+  auto duplicate = set;
+  duplicate.txs[1].signable_tx_hash = duplicate.txs[0].signable_tx_hash;
+  EXPECT_FALSE(fcmp_safety::validate_unique_signing_batch(duplicate, err));
+  EXPECT_NE(err.find("transaction hash"), std::string::npos);
+
+  duplicate = set;
+  duplicate.txs[1] = duplicate.txs[0];
+  duplicate.txs[1].inputs[0].preprocesses.push_back(std::string(256, 'x'));
+  EXPECT_FALSE(fcmp_safety::validate_unique_signing_batch(duplicate, err));
+  EXPECT_NE(err.find("transaction hash"), std::string::npos);
+
+  duplicate = set;
+  duplicate.txs[1].inputs[0].key_image = duplicate.txs[0].inputs[0].key_image;
+  EXPECT_FALSE(fcmp_safety::validate_unique_signing_batch(duplicate, err));
+  EXPECT_NE(err.find("key image"), std::string::npos);
+
+  duplicate = set;
+  duplicate.txs[1].inputs[0].onetime_address = duplicate.txs[0].inputs[0].onetime_address;
+  EXPECT_FALSE(fcmp_safety::validate_unique_signing_batch(duplicate, err));
+  EXPECT_NE(err.find("one-time address"), std::string::npos);
 }
 
 TEST(veylorah_fcmp_multisig, stale_nonce_expiry)
