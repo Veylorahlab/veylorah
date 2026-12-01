@@ -937,10 +937,12 @@ namespace cryptonote
   {
     MLOG_P2P_MESSAGE("Received NOTIFY_TX_POOL_HASH (" << arg.t.size() << " txes)");
 
-    // No lookups for a peer that has not completed the handshake.
-    if (!context.handshake_complete())
+    // Pool transaction exchange is only useful once this peer is fully synchronized.
+    // Keeping announcements and the resulting requests in the same state ensures a
+    // conforming peer never asks another node to serve this command while syncing.
+    if (context.m_state != cryptonote_connection_context::state_normal)
     {
-      LOG_DEBUG_CC(context, "Received new tx hash before handshake, ignored");
+      LOG_DEBUG_CC(context, "Received new tx hash before connection reached normal state, ignored");
       return 1;
     }
 
@@ -1026,7 +1028,18 @@ namespace cryptonote
   {
     MLOG_P2P_MESSAGE("Received NOTIFY_REQUEST_TX_POOL_TXS (" << arg.t.size() << " txes)");
 
-    std::vector<blobdata> txs;
+    if (context.m_state == cryptonote_connection_context::state_before_handshake)
+    {
+      LOG_ERROR_CCONTEXT("Requested tx pool transactions before handshake, dropping connection");
+      drop_connection(context, false, false);
+      return LEVIN_ERROR_CONNECTION;
+    }
+
+    if (context.m_state != cryptonote_connection_context::state_normal)
+    {
+      LOG_DEBUG_CC(context, "Not serving tx pool transactions before connection reached normal state");
+      return 1;
+    }
 
     if (arg.t.size() > max_n_txs_per_packet())
     {
@@ -1034,13 +1047,43 @@ namespace cryptonote
       return 1;
     }
 
-    // Iterate over requested txin hashes
+    if (!context.accept_tx_pool_request_nonce(arg.n))
+    {
+      LOG_ERROR_CCONTEXT("Invalid or replayed tx pool request nonce " << arg.n << ", ignoring request");
+      return 1;
+    }
+
+    // Every response has serialization and padding cost, even when no requested
+    // transaction is available. Do not queue a response without that allowance.
+    if (!context.consume_tx_pool_response_budget(TX_POOL_RESPONSE_BASE_BYTES))
+    {
+      LOG_DEBUG_CC(context, "Tx pool response allowance exhausted, ignoring request");
+      return 1;
+    }
+
+    std::vector<blobdata> txs;
+    std::unordered_set<crypto::hash> seen;
+    seen.reserve(arg.t.size());
+    std::size_t response_bytes = 0;
+    bool response_limited = false;
+
+    // Iterate over each distinct requested transaction hash.
     for (const auto &tx_hash : arg.t)
     {
+      if (!seen.insert(tx_hash).second)
+        continue;
+
       // Attempt to get the transaction blob from the mempool;
       cryptonote::blobdata tx_blob;
       if (m_core.get_pool_transaction(tx_hash, tx_blob, cryptonote::relay_category::broadcasted))
       {
+        if (tx_blob.size() > TX_POOL_RESPONSE_MAX_BYTES - response_bytes ||
+            !context.consume_tx_pool_response_budget(tx_blob.size()))
+        {
+          response_limited = true;
+          break;
+        }
+        response_bytes += tx_blob.size();
         txs.push_back(std::move(tx_blob));
       }
       else
@@ -1050,7 +1093,10 @@ namespace cryptonote
       }
     }
 
-    MLOG_P2P_MESSAGE("Sending " << txs.size() << " back to peer (nonce=" << arg.n << ")");
+    if (response_limited)
+      LOG_DEBUG_CC(context, "Tx pool response byte allowance reached, omitted remaining requested transactions");
+
+    MLOG_P2P_MESSAGE("Sending " << txs.size() << " txes (" << response_bytes << " bytes) back to peer (nonce=" << arg.n << ")");
 
     // Send response including the nonce that was requested, even if no txs included in resp
     NOTIFY_NEW_TRANSACTIONS::request request = {};

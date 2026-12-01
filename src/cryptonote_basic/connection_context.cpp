@@ -78,4 +78,32 @@ namespace cryptonote
     m_tx_pool_hash_budget -= granted;
     return granted;
   }
+
+  bool cryptonote_connection_context::consume_tx_pool_response_budget(const std::size_t bytes, const std::chrono::steady_clock::time_point now)
+  {
+    if (m_tx_pool_response_budget_refilled == std::chrono::steady_clock::time_point{} || now < m_tx_pool_response_budget_refilled)
+    {
+      // First use, or the clock went backwards: start counting from here.
+      m_tx_pool_response_budget_refilled = now;
+    }
+    else
+    {
+      const auto elapsed = std::chrono::duration_cast<std::chrono::seconds>(now - m_tx_pool_response_budget_refilled).count();
+      if (elapsed > 0)
+      {
+        const std::uint64_t seconds_to_full = TX_POOL_RESPONSE_BUDGET_BURST / TX_POOL_RESPONSE_BUDGET_REFILL_PER_SECOND;
+        if (static_cast<std::uint64_t>(elapsed) >= seconds_to_full)
+          m_tx_pool_response_budget = TX_POOL_RESPONSE_BUDGET_BURST;
+        else
+          m_tx_pool_response_budget = std::min<std::size_t>(TX_POOL_RESPONSE_BUDGET_BURST,
+            m_tx_pool_response_budget + static_cast<std::size_t>(elapsed) * TX_POOL_RESPONSE_BUDGET_REFILL_PER_SECOND);
+        m_tx_pool_response_budget_refilled += std::chrono::seconds{elapsed};
+      }
+    }
+
+    if (bytes > m_tx_pool_response_budget)
+      return false;
+    m_tx_pool_response_budget -= bytes;
+    return true;
+  }
 } // cryptonote
