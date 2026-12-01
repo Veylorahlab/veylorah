@@ -23,6 +23,7 @@ namespace multisig
 namespace fcmp
 {
 static constexpr const char SHARE_PROOF_DOMAIN[] = "Veylorah multisig share key proof v1";
+static constexpr const char SYNC_INFO_DOMAIN[] = "Veylorah multisig sync info v2";
 static_assert(sizeof(FcmpRerandomizedOutputCompressed) == 256, "unexpected rerandomized output size");
 //----------------------------------------------------------------------------------------------------------------------
 std::string error_string(const int code)
@@ -55,6 +56,13 @@ crypto::hash share_proof_message(const crypto::public_key &group_spend_pubkey,
   data.append(reinterpret_cast<const char*>(&group_spend_pubkey), sizeof(crypto::public_key));
   data.append(reinterpret_cast<const char*>(&signer), sizeof(crypto::public_key));
   data.append(reinterpret_cast<const char*>(&share_pubkey), sizeof(crypto::public_key));
+  return crypto::cn_fast_hash(data.data(), data.size());
+}
+//----------------------------------------------------------------------------------------------------------------------
+crypto::hash sync_info_message(const std::string &transcript)
+{
+  std::string data(SYNC_INFO_DOMAIN);
+  data.append(transcript);
   return crypto::cn_fast_hash(data.data(), data.size());
 }
 //----------------------------------------------------------------------------------------------------------------------

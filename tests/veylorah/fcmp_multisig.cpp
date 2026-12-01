@@ -17,6 +17,7 @@
 #include "wallet/fcmp_multisig_safety.h"
 #include "wallet/fcmp_multisig_types.h"
 #include "wallet/wallet2.h"
+#include "wallet/wallet2_basic/wallet2_serialization.h"
 
 #include <boost/filesystem.hpp>
 #include <algorithm>
@@ -24,6 +25,7 @@
 #include <iterator>
 #include <memory>
 #include <set>
+#include <stdexcept>
 #ifndef _WIN32
 #include <cerrno>
 #include <sys/types.h>
@@ -108,6 +110,100 @@ epee::wipeable_string derive(const msig_group &g, std::size_t i, std::uint16_t &
   return out;
 }
 
+// The file magic is everything up to and including the first 0x01 byte of an export.
+std::string sync_info_magic(const cryptonote::blobdata &blob)
+{
+  const std::size_t end = blob.find('\001');
+  if (end == std::string::npos)
+    throw std::runtime_error("bad multisig export magic");
+  return blob.substr(0, end + 1);
+}
+
+cryptonote::blobdata export_sync_info(tools::wallet2 &wallet)
+{
+  wallet.decrypt_keys("");
+  try
+  {
+    cryptonote::blobdata blob = wallet.export_multisig();
+    wallet.encrypt_keys("");
+    return blob;
+  }
+  catch (...)
+  {
+    wallet.encrypt_keys("");
+    throw;
+  }
+}
+
+std::string decrypt_sync_info(tools::wallet2 &wallet, const cryptonote::blobdata &blob)
+{
+  const std::string magic = sync_info_magic(blob);
+  wallet.decrypt_keys("");
+  try
+  {
+    std::string plaintext = wallet.decrypt_with_view_secret_key(blob.substr(magic.size()));
+    wallet.encrypt_keys("");
+    return plaintext;
+  }
+  catch (...)
+  {
+    wallet.encrypt_keys("");
+    throw;
+  }
+}
+
+cryptonote::blobdata encrypt_sync_info(tools::wallet2 &wallet, const std::string &magic, const std::string &plaintext)
+{
+  wallet.decrypt_keys("");
+  try
+  {
+    cryptonote::blobdata blob = magic + wallet.encrypt_with_view_secret_key(plaintext);
+    wallet.encrypt_keys("");
+    return blob;
+  }
+  catch (...)
+  {
+    wallet.encrypt_keys("");
+    throw;
+  }
+}
+
+// The sync record of wallet `source`, with its legacy body replaced by one row that names
+// `body_signer`. With `resign` the record is signed again by `source`; without it the old
+// signature is kept, so it no longer matches.
+cryptonote::blobdata sync_info_with_body(const msig_group &g, const std::size_t source,
+  const std::size_t body_signer, const bool resign)
+{
+  const cryptonote::blobdata original = export_sync_info(*g.wallets.at(source));
+  const std::string plaintext = decrypt_sync_info(*g.wallets.front(), original);
+  const std::string marker(VEYLORAH_FCMP_MULTISIG_INFO_EXT);
+  const std::size_t header_size = 3 * sizeof(crypto::public_key);
+  const std::size_t ext_pos = plaintext.find(marker, header_size);
+  if (ext_pos == std::string::npos || plaintext.size() < ext_pos + marker.size() + sizeof(crypto::signature))
+    throw std::runtime_error("bad multisig info extension");
+
+  tools::wallet2::multisig_info row{};
+  row.m_signer = g.signers.at(body_signer);
+  std::vector<tools::wallet2::multisig_info> rows{row};
+  std::string body;
+  if (!::serialization::dump_binary(rows, body))
+    throw std::runtime_error("failed to serialize multisig test body");
+
+  const std::size_t old_signature_pos = plaintext.size() - sizeof(crypto::signature);
+  std::string transcript = plaintext.substr(0, header_size) + body +
+    plaintext.substr(ext_pos, old_signature_pos - ext_pos);
+  if (resign)
+  {
+    crypto::signature signature;
+    crypto::generate_signature(multisig::fcmp::sync_info_message(transcript), g.signers.at(source),
+      g.keys.at(source).m_spend_secret_key, signature);
+    transcript.append(reinterpret_cast<const char*>(&signature), sizeof(signature));
+  }
+  else
+    transcript.append(plaintext, old_signature_pos, sizeof(crypto::signature));
+  return encrypt_sync_info(*g.wallets.front(), sync_info_magic(original), transcript);
+}
+
 crypto::key_image x_times_hp(const crypto::secret_key &x, const crypto::public_key &O, bool biased)
 {
   return multisig::fcmp::partial_key_image(x, O, biased);
@@ -189,6 +285,74 @@ TEST(veylorah_fcmp_multisig, share_announcement_roundtrip_and_tamper)
   EXPECT_FALSE(multisig::fcmp::verify_share_announcement(a, rct::rct2pk(rct::pkGen()), err)); // bound to account
   bad = a; bad.share_pubkeys.push_back(a.share_pubkeys[0]); bad.proofs.push_back(a.proofs[0]);
   EXPECT_FALSE(multisig::fcmp::verify_share_announcement(bad, g->spend_pubkey, err));        // duplicate
+}
+
+TEST(veylorah_fcmp_multisig, sync_info_authenticated_roundtrip)
+{
+  auto g = make_group(2, 3);
+  const cryptonote::blobdata from_one = export_sync_info(*g->wallets[1]);
+  const cryptonote::blobdata from_two = export_sync_info(*g->wallets[2]);
+  tools::wallet2 &target = *g->wallets[0];
+  target.decrypt_keys("");
+  EXPECT_EQ(target.import_multisig({from_one}, false), 0u);
+  EXPECT_FALSE(target.fcmp_multisig_keys_ready());
+  EXPECT_EQ(target.import_multisig({from_two}, false), 0u);
+  EXPECT_TRUE(target.fcmp_multisig_keys_ready());
+  target.encrypt_keys("");
+}
+
+TEST(veylorah_fcmp_multisig, sync_info_requires_authenticated_extension)
+{
+  // a record with the extension, and so the signature, cut off
+  auto g = make_group(2, 3);
+  const cryptonote::blobdata original = export_sync_info(*g->wallets[1]);
+  std::string plaintext = decrypt_sync_info(*g->wallets[0], original);
+  const std::size_t ext_pos = plaintext.find(VEYLORAH_FCMP_MULTISIG_INFO_EXT,
+    3 * sizeof(crypto::public_key));
+  ASSERT_NE(ext_pos, std::string::npos);
+  plaintext.resize(ext_pos);
+  const cryptonote::blobdata unsigned_blob = encrypt_sync_info(*g->wallets[0], sync_info_magic(original), plaintext);
+
+  tools::wallet2 &target = *g->wallets[0];
+  target.decrypt_keys("");
+  EXPECT_ANY_THROW(target.import_multisig({unsigned_blob}, false));
+  target.encrypt_keys("");
+}
+
+TEST(veylorah_fcmp_multisig, sync_info_signature_binds_legacy_body)
+{
+  // the body is changed and the old signature kept
+  auto g = make_group(2, 3);
+  const cryptonote::blobdata changed_body = sync_info_with_body(*g, 1, 1, false);
+  tools::wallet2 &target = *g->wallets[0];
+  target.decrypt_keys("");
+  EXPECT_ANY_THROW(target.import_multisig({changed_body}, false));
+  target.encrypt_keys("");
+}
+
+TEST(veylorah_fcmp_multisig, sync_info_requires_matching_identity)
+{
+  // signer 1 signs a record whose body claims to come from signer 2
+  auto g = make_group(2, 3);
+  const cryptonote::blobdata mismatched = sync_info_with_body(*g, 1, 2, true);
+  tools::wallet2 &target = *g->wallets[0];
+  target.decrypt_keys("");
+  EXPECT_ANY_THROW(target.import_multisig({mismatched}, false));
+  target.encrypt_keys("");
+}
+
+TEST(veylorah_fcmp_multisig, sync_info_duplicate_body_is_atomic)
+{
+  auto g = make_group(2, 3);
+  const cryptonote::blobdata from_one = sync_info_with_body(*g, 1, 1, true);
+  const cryptonote::blobdata duplicate_body = sync_info_with_body(*g, 2, 1, true);
+  const cryptonote::blobdata valid_from_two = export_sync_info(*g->wallets[2]);
+  tools::wallet2 &target = *g->wallets[0];
+  target.decrypt_keys("");
+  EXPECT_ANY_THROW(target.import_multisig({from_one, duplicate_body}, false));
+  EXPECT_EQ(target.import_multisig({valid_from_two}, false), 0u);
+  EXPECT_FALSE(target.fcmp_multisig_keys_ready()); // the failed import kept nothing from signer one
+  target.encrypt_keys("");
 }
 
 TEST(veylorah_fcmp_multisig, derive_rejects_bad_share_sets)

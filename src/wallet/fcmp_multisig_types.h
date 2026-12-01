@@ -21,8 +21,9 @@
 
 // Prefix of FCMP++ multisig transaction sets (the legacy CLSAG set uses MULTISIG_UNSIGNED_TX_PREFIX).
 #define VEYLORAH_FCMP_MULTISIG_TX_PREFIX "Veylorah FCMP++ multisig tx set\001"
-// Marker that introduces the share announcement appended to export_multisig_info data.
-#define VEYLORAH_FCMP_MULTISIG_INFO_EXT "VeyFCMPmsig1"
+// Marker that introduces the share announcement, signed by the participant, appended to
+// export_multisig_info data.
+#define VEYLORAH_FCMP_MULTISIG_INFO_EXT "VeyFCMPmsig2"
 
 namespace tools
 {

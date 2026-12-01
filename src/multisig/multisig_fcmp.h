@@ -62,6 +62,10 @@ crypto::hash share_proof_message(const crypto::public_key &group_spend_pubkey,
   const crypto::public_key &signer,
   const crypto::public_key &share_pubkey);
 
+/// The digest a participant signs with its multisig identity key over the exact bytes of a
+/// multisig sync record (header, legacy body and share announcement).
+crypto::hash sync_info_message(const std::string &transcript);
+
 share_announcement make_share_announcement(const cryptonote::account_keys &keys,
   const crypto::public_key &signer);
 
