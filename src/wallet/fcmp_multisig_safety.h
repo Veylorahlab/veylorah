@@ -51,9 +51,10 @@ bool journal_contains(const std::vector<std::string> &paths, const crypto::hash 
 /// any journal cannot be written; the caller must then not use the nonces.
 bool journal_append(const std::vector<std::string> &paths, const std::vector<crypto::hash> &ids, std::string &error_out);
 
-/// Check that none of `ids` has already been recorded, then append all of them while holding the
-/// process-wide journal lock. Returns false with `already_used_out` set for a prior use, or with
-/// `error_out` set for invalid input or an I/O failure.
+/// Check that none of `ids` has already been recorded, then append all of them while holding a file
+/// lock on the last path, which is the journal shared by every copy of the wallet. Returns false
+/// with `already_used_out` set for a prior use, or with `error_out` set for invalid input, a lock
+/// held by another process, or an I/O failure.
 bool journal_check_and_append(const std::vector<std::string> &paths,
   const std::vector<crypto::hash> &ids,
   bool &already_used_out,

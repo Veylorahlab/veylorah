@@ -13,6 +13,7 @@
 #include "multisig/multisig_fcmp.h"
 #include "ringct/rctOps.h"
 #include "serialization/binary_utils.h"
+#include "string_tools.h"
 #include "wallet/fcmp_multisig_safety.h"
 #include "wallet/fcmp_multisig_types.h"
 #include "wallet/wallet2.h"
@@ -20,8 +21,15 @@
 #include <boost/filesystem.hpp>
 #include <algorithm>
 #include <fstream>
+#include <iterator>
 #include <memory>
 #include <set>
+#ifndef _WIN32
+#include <cerrno>
+#include <sys/types.h>
+#include <sys/wait.h>
+#include <unistd.h>
+#endif
 
 namespace
 {
@@ -111,6 +119,35 @@ std::string fresh_dir()
   boost::filesystem::create_directories(p);
   return p.string();
 }
+
+#ifndef _WIN32
+bool write_all(const int fd, const void *data, std::size_t size)
+{
+  const char *next = static_cast<const char *>(data);
+  while (size)
+  {
+    const ssize_t written = ::write(fd, next, size);
+    if (written < 0 && errno == EINTR)
+      continue;
+    if (written <= 0)
+      return false;
+    next += written;
+    size -= static_cast<std::size_t>(written);
+  }
+  return true;
+}
+
+bool read_one(const int fd, unsigned char &value)
+{
+  for (;;)
+  {
+    const ssize_t count = ::read(fd, &value, 1);
+    if (count < 0 && errno == EINTR)
+      continue;
+    return count == 1;
+  }
+}
+#endif
 } //namespace
 
 TEST(veylorah_fcmp_multisig, threshold_keys_from_real_kex)
@@ -364,6 +401,111 @@ TEST(veylorah_fcmp_multisig, nonce_journal_blocks_rollback)
   EXPECT_FALSE(journal_append({}, {id}, err));
   boost::filesystem::remove_all(dir);
 }
+
+#ifndef _WIN32
+// Three copies of one wallet, each with its own journal and all sharing the account journal, try
+// to record the same nonce at the same moment. Exactly one may succeed.
+TEST(veylorah_fcmp_multisig, nonce_journal_claim_is_cross_process)
+{
+  using namespace tools::wallet::fcmp_safety;
+  static constexpr std::size_t process_count = 3;
+  const std::string dir = fresh_dir();
+  const std::string shared_journal = dir + "/shared/account.journal";
+  const crypto::hash id = crypto::rand<crypto::hash>();
+  int release_pipe[2];
+  int result_pipe[2];
+  if (::pipe(release_pipe) != 0)
+  {
+    boost::filesystem::remove_all(dir);
+    FAIL() << "cannot create release pipe";
+    return;
+  }
+  if (::pipe(result_pipe) != 0)
+  {
+    ::close(release_pipe[0]);
+    ::close(release_pipe[1]);
+    boost::filesystem::remove_all(dir);
+    FAIL() << "cannot create result pipe";
+    return;
+  }
+
+  std::vector<pid_t> children;
+  bool fork_failed = false;
+  for (std::size_t i = 0; i < process_count; ++i)
+  {
+    const pid_t child = ::fork();
+    if (child < 0)
+    {
+      fork_failed = true;
+      break;
+    }
+    if (child == 0)
+    {
+      ::close(release_pipe[1]);
+      ::close(result_pipe[0]);
+      unsigned char release = 0;
+      if (!read_one(release_pipe[0], release))
+        ::_exit(10);
+      const std::vector<std::string> paths{
+        dir + "/wallet-" + std::to_string(i) + ".fcmp-msig-journal", shared_journal};
+      bool already_used = false;
+      std::string error;
+      const bool claimed = journal_check_and_append(paths, {id}, already_used, error);
+      const bool lock_contended = error.find("cannot lock shared nonce journal") != std::string::npos;
+      const unsigned char result = claimed ? 1 : (already_used ? 2 : (lock_contended ? 3 : 4));
+      const bool sent = write_all(result_pipe[1], &result, sizeof(result));
+      ::close(release_pipe[0]);
+      ::close(result_pipe[1]);
+      ::_exit(sent ? 0 : 11);
+    }
+    children.push_back(child);
+  }
+
+  ::close(release_pipe[0]);
+  ::close(result_pipe[1]);
+  const std::vector<unsigned char> releases(children.size(), 1);
+  const bool released = write_all(release_pipe[1], releases.data(), releases.size());
+  ::close(release_pipe[1]);
+
+  std::vector<unsigned char> results;
+  for (std::size_t i = 0; i < children.size(); ++i)
+  {
+    unsigned char result = 0;
+    if (read_one(result_pipe[0], result))
+      results.push_back(result);
+  }
+  ::close(result_pipe[0]);
+
+  std::vector<int> statuses(children.size(), -1);
+  for (std::size_t i = 0; i < children.size(); ++i)
+    if (::waitpid(children[i], &statuses[i], 0) < 0)
+      statuses[i] = -1;
+
+  EXPECT_FALSE(fork_failed);
+  EXPECT_TRUE(released);
+  EXPECT_EQ(children.size(), process_count);
+  EXPECT_EQ(results.size(), process_count);
+  for (const int status : statuses)
+  {
+    EXPECT_NE(status, -1);
+    if (status != -1)
+      EXPECT_TRUE(WIFEXITED(status));
+    if (status != -1 && WIFEXITED(status))
+      EXPECT_EQ(WEXITSTATUS(status), 0);
+  }
+  // one records the nonce; the others either see it recorded or find the journal locked
+  EXPECT_EQ(std::count(results.begin(), results.end(), 1), 1);
+  EXPECT_EQ(std::count(results.begin(), results.end(), 2) +
+    std::count(results.begin(), results.end(), 3), process_count - 1);
+  EXPECT_EQ(std::count(results.begin(), results.end(), 4), 0);
+  std::string error;
+  EXPECT_TRUE(journal_contains({shared_journal}, id, error)) << error;
+  std::ifstream journal(shared_journal);
+  const std::string needle = epee::string_tools::pod_to_hex(id);
+  EXPECT_EQ(std::count(std::istream_iterator<std::string>(journal), std::istream_iterator<std::string>(), needle), 1);
+  boost::filesystem::remove_all(dir);
+}
+#endif
 
 TEST(veylorah_fcmp_multisig, signing_batch_requires_unique_nonce_targets)
 {
