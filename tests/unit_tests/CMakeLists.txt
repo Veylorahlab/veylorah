@@ -93,6 +93,7 @@ set(unit_tests_sources
   random.cpp
   request_manager.cpp
   rolling_median.cpp
+  rpc_args.cpp
   scaling_2021.cpp
   serialization.cpp
   sha256.cpp

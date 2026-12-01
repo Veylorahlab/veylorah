@@ -331,7 +331,8 @@ namespace tools
   //------------------------------------------------------------------------------------------------------------------------------
   bool wallet_rpc_server::init(const boost::program_options::variables_map *vm)
   {
-    auto rpc_config = cryptonote::rpc_args::process(*vm);
+    // wallet RPC moves funds: off this machine it is only served over TLS
+    auto rpc_config = cryptonote::rpc_args::process(*vm, false, cryptonote::rpc_args::external_bind_policy::require_ssl);
     if (!rpc_config)
       return false;
 
