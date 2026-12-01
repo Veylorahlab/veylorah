@@ -108,6 +108,7 @@ namespace net_utils
 			bool after_init_connection();
 
 			virtual bool handle_recv(const void* ptr, size_t cb);
+			virtual boost::optional<http_response_info> handle_request_header(const http::http_request_info& query_info);
 			virtual bool handle_request(const http::http_request_info& query_info, http_response_info& response);
 
 		private:
@@ -145,6 +146,7 @@ namespace net_utils
 
 			//major function 
 			inline bool handle_request_and_send_response(const http::http_request_info& query_info);
+			inline void send_response(const http::http_request_info& query_info, const http_response_info& response);
 
 
 			std::string get_not_found_response_body(const std::string& URI);
@@ -154,6 +156,7 @@ namespace net_utils
 			machine_state m_state;
 			body_transfer_type m_body_transfer_type;
 			bool m_is_stop_handling;
+			bool m_discard_body;
 			http::http_request_info m_query_info;
 			size_t m_len_summary, m_len_remain;
 			config_type& m_config;
@@ -203,13 +206,6 @@ namespace net_utils
 			{
 				CHECK_AND_ASSERT_MES(m_config.m_phandler, false, "m_config.m_phandler is NULL!!!!");
 
-				const auto auth_response = m_auth.get_response(query_info);
-				if (auth_response)
-				{
-					response = std::move(*auth_response);
-					return true;
-				}
-
 				//fill with default values
 				response.m_mime_tipe = "text/plain";
 				response.m_response_code = 200;
@@ -217,6 +213,14 @@ namespace net_utils
 				response.m_body.clear();
 
 				return m_config.m_phandler->handle_http_request(query_info, response, this->m_conn_context);
+			}
+			boost::optional<http_response_info> handle_request_header(const http_request_info& query_info) override
+			{
+				// OPTIONS is handled by the base class without authentication.
+				if (query_info.m_http_method == http::http_method_options)
+					return simple_http_connection_handler<t_connection_context>::handle_request_header(query_info);
+				// Digest authentication uses request headers only, so check it before retaining the body.
+				return m_auth.get_response(query_info);
 			}
 
 			virtual bool thread_init()

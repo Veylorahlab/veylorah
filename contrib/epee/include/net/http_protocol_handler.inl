@@ -202,6 +202,7 @@ namespace net_utils
 		m_state(http_state_retriving_comand_line),
 		m_body_transfer_type(http_body_transfer_undefined),
 		m_is_stop_handling(false),
+		m_discard_body(false),
 		m_len_summary(0),
 		m_len_remain(0),
 		m_config(config),
@@ -255,6 +256,7 @@ namespace net_utils
 		m_is_stop_handling = false;
 		m_state = http_state_retriving_comand_line;
 		m_body_transfer_type = http_body_transfer_undefined;
+		m_discard_body = false;
 		m_query_info.clear();
 		m_len_summary = 0;
 		m_newlines = 0;
@@ -481,6 +483,22 @@ namespace net_utils
 				m_state = http_state_error;
 				return false;
 			}
+			m_len_remain = m_len_summary;
+		}
+
+		const auto header_response = handle_request_header(m_query_info);
+		if(header_response)
+		{
+			send_response(m_query_info, *header_response);
+			if(m_len_summary)
+				m_discard_body = true;
+			else
+				set_ready_state();
+			return true;
+		}
+
+		if(m_query_info.m_header_info.m_content_length.size())
+		{
 			if(0 == m_len_summary)
 			{	//current query finished, next will be next query
 				if(handle_request_and_send_response(m_query_info))
@@ -488,7 +506,6 @@ namespace net_utils
 				else
 					m_state = http_state_error;
 			}
-			m_len_remain = m_len_summary;
 		}else
 		{//current query finished, next will be next query
 			handle_request_and_send_response(m_query_info);
@@ -522,7 +539,14 @@ namespace net_utils
 	bool simple_http_connection_handler<t_connection_context>::handle_query_measure()
 	{
 
-		if(m_len_remain >= m_cache.size())
+		if(m_discard_body)
+		{
+			// Keep the Digest challenge usable on this connection without retaining rejected body bytes.
+			const size_t discard = m_len_remain < m_cache.size() ? m_len_remain : m_cache.size();
+			m_len_remain -= discard;
+			m_cache.erase(0, discard);
+		}
+		else if(m_len_remain >= m_cache.size())
 		{
 			m_len_remain -= m_cache.size();
 			m_query_info.m_body += m_cache;
@@ -536,7 +560,7 @@ namespace net_utils
 
 		if(!m_len_remain)
 		{
-			if(handle_request_and_send_response(m_query_info))
+			if(m_discard_body || handle_request_and_send_response(m_query_info))
 				set_ready_state();
 			else
 				m_state = http_state_error;
@@ -625,6 +649,19 @@ namespace net_utils
 	}
 	//-----------------------------------------------------------------------------------
   template<class t_connection_context>
+	boost::optional<http_response_info> simple_http_connection_handler<t_connection_context>::handle_request_header(const http::http_request_info& query_info)
+	{
+		if(query_info.m_http_method == http::http_method_options)
+		{
+			http_response_info response{};
+			response.m_response_code = 200;
+			response.m_response_comment = "OK";
+			return response;
+		}
+		return boost::none;
+	}
+	//-----------------------------------------------------------------------------------
+	template<class t_connection_context>
 	bool simple_http_connection_handler<t_connection_context>::handle_request_and_send_response(const http::http_request_info& query_info)
 	{
 		http_response_info response{};
@@ -645,6 +682,13 @@ namespace net_utils
 			response.m_response_comment = "OK";
 		}
 
+		send_response(query_info, response);
+		return res;
+	}
+	//-----------------------------------------------------------------------------------
+	template<class t_connection_context>
+	void simple_http_connection_handler<t_connection_context>::send_response(const http::http_request_info& query_info, const http_response_info& response)
+	{
 		std::string response_data = get_response_header(response);
 		//LOG_PRINT_L0("HTTP_SEND: << \r\n" << response_data + response.m_body);
 
@@ -655,7 +699,6 @@ namespace net_utils
 
 		m_psnd_hndlr->do_send(byte_slice{std::move(response_data)});
 		m_psnd_hndlr->send_done();
-		return res;
 	}
 	//-----------------------------------------------------------------------------------
   template<class t_connection_context>
