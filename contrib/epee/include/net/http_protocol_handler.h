@@ -30,6 +30,8 @@
 #ifndef _HTTP_SERVER_H_
 #define _HTTP_SERVER_H_
 
+#include <algorithm>
+#include <boost/algorithm/string/predicate.hpp>
 #include <boost/optional/optional.hpp>
 #include <string>
 #include <unordered_map>
@@ -214,8 +216,38 @@ namespace net_utils
 
 				return m_config.m_phandler->handle_http_request(query_info, response, this->m_conn_context);
 			}
+			//! \return True if a web page on another site made the browser send this request.
+			bool is_cross_site_browser_request(const http_request_info& query_info) const
+			{
+				const auto& allowed = m_config.m_access_control_origins; // kept sorted
+				if (std::binary_search(allowed.begin(), allowed.end(), "*"))
+					return false; // the operator allows every origin
+
+				// A browser names the page's origin on every cross-site POST and scripted request.
+				const std::string& origin = query_info.m_header_info.m_origin;
+				if (!origin.empty())
+					return !std::binary_search(allowed.begin(), allowed.end(), origin);
+
+				// A plain cross-site GET, such as an image or a link, carries no Origin. Current
+				// browsers still label it with Sec-Fetch-Site. "none" is the user typing the address.
+				// This server serves no pages of its own, so nothing else is expected from a browser.
+				for (const auto& field : query_info.m_header_info.m_etc_fields)
+				{
+					if (boost::iequals(field.first, "Sec-Fetch-Site"))
+						return !boost::iequals(field.second, "none");
+				}
+				return false; // not a browser: command line tools, wallets, pool software
+			}
 			boost::optional<http_response_info> handle_request_header(const http_request_info& query_info) override
 			{
+				// Refuse before authentication and before the body is read or any handler runs.
+				if (is_cross_site_browser_request(query_info))
+				{
+					http_response_info response{};
+					response.m_response_code = 403;
+					response.m_response_comment = "Forbidden";
+					return response;
+				}
 				// OPTIONS is handled by the base class without authentication.
 				if (query_info.m_http_method == http::http_method_options)
 					return simple_http_connection_handler<t_connection_context>::handle_request_header(query_info);
