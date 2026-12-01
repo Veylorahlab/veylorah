@@ -175,6 +175,23 @@ http_request_capture feed_http_request(const std::string& request)
   return feed_http_request(std::vector<std::string>{request});
 }
 
+http::http_response_info parse_auth_response_headers(const std::string& response)
+{
+  constexpr char prefix[] = "WWW-authenticate: ";
+  http::http_response_info parsed{};
+  std::string::size_type start = 0;
+  while ((start = response.find(prefix, start)) != std::string::npos)
+  {
+    start += sizeof(prefix) - 1;
+    const std::string::size_type end = response.find("\r\n", start);
+    if (end == std::string::npos)
+      break;
+    parsed.m_header_info.m_etc_fields.emplace_back("WWW-authenticate", response.substr(start, end - start));
+    start = end + 2;
+  }
+  return parsed;
+}
+
 void rng(size_t len, uint8_t *ptr)
 {
   crypto::rand(len, ptr);
@@ -1035,6 +1052,88 @@ TEST(HTTP, Server_Accepts_Unambiguous_Persistent_Requests)
   ASSERT_EQ(2u, capture.requests.size());
   EXPECT_EQ("hello", capture.requests[0].m_body);
   EXPECT_EQ("/status", capture.requests[1].m_URI);
+}
+
+TEST(HTTP, Server_Authenticates_Before_Reading_Body)
+{
+  capturing_http_handler handler;
+  test_http_endpoint endpoint;
+  epee::net_utils::connection_context_base context;
+  http::custum_handler_config<epee::net_utils::connection_context_base> config;
+  config.m_phandler = &handler;
+  config.m_user = http::login{"user", "password"};
+  config.rng = rng;
+
+  http::http_custom_handler<epee::net_utils::connection_context_base> connection(&endpoint, config, context);
+  const std::string header =
+    "POST /json_rpc HTTP/1.1\r\n"
+    "Content-Length: 104857600\r\n"
+    "Host: example.com\r\n"
+    "\r\n";
+
+  EXPECT_TRUE(connection.handle_recv(header.data(), header.size()));
+  EXPECT_TRUE(handler.requests.empty());
+  EXPECT_NE(std::string::npos, endpoint.sent.find("HTTP/1.1 401 Unauthorized\r\n"));
+}
+
+TEST(HTTP, Server_Answers_Options_Before_Reading_Body)
+{
+  capturing_http_handler handler;
+  test_http_endpoint endpoint;
+  epee::net_utils::connection_context_base context;
+  http::custum_handler_config<epee::net_utils::connection_context_base> config;
+  config.m_phandler = &handler;
+  config.m_user = http::login{"user", "password"};
+  config.rng = rng;
+
+  http::http_custom_handler<epee::net_utils::connection_context_base> connection(&endpoint, config, context);
+  const std::string header =
+    "OPTIONS /json_rpc HTTP/1.1\r\n"
+    "Content-Length: 104857600\r\n"
+    "Host: example.com\r\n"
+    "\r\n";
+
+  EXPECT_TRUE(connection.handle_recv(header.data(), header.size()));
+  EXPECT_TRUE(handler.requests.empty());
+  EXPECT_NE(std::string::npos, endpoint.sent.find("HTTP/1.1 200 OK\r\n"));
+}
+
+TEST(HTTP, Server_Preserves_Authenticated_Request_Body)
+{
+  const http::login user{"user", "password"};
+  capturing_http_handler handler;
+  test_http_endpoint endpoint;
+  epee::net_utils::connection_context_base context;
+  http::custum_handler_config<epee::net_utils::connection_context_base> config;
+  config.m_phandler = &handler;
+  config.m_user = user;
+  config.rng = rng;
+
+  http::http_custom_handler<epee::net_utils::connection_context_base> connection(&endpoint, config, context);
+  const std::string unauthenticated =
+    "POST /json_rpc HTTP/1.1\r\n"
+    "Content-Length: 5\r\n"
+    "Host: example.com\r\n"
+    "\r\n"
+    "hello";
+  ASSERT_TRUE(connection.handle_recv(unauthenticated.data(), unauthenticated.size()));
+  ASSERT_TRUE(handler.requests.empty());
+
+  http::http_client_auth client{user};
+  const http::http_response_info challenge = parse_auth_response_headers(endpoint.sent);
+  ASSERT_EQ(http::http_client_auth::kSuccess, client.handle_401(challenge));
+  const auto auth = client.get_auth_field("POST", "/json_rpc");
+  ASSERT_TRUE(bool(auth));
+
+  const std::string authenticated =
+    "POST /json_rpc HTTP/1.1\r\n"
+    "Content-Length: 5\r\n"
+    "Host: example.com\r\n" + auth->first + ": " + auth->second + "\r\n"
+    "\r\n"
+    "hello";
+  EXPECT_TRUE(connection.handle_recv(authenticated.data(), authenticated.size()));
+  ASSERT_EQ(1u, handler.requests.size());
+  EXPECT_EQ("hello", handler.requests.front().m_body);
 }
 
 TEST(HTTP, Server_Rejects_Malformed_First_Header)
