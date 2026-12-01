@@ -274,11 +274,13 @@ GIT_ARCHIVE="${DIST_ARCHIVE_BASE}/veylorah-source-${VERSION}.tar.gz"
 # Create the source tarball if not already there
 # This uses `git ls-files --recurse-submodules` instead of `git archive` to make
 # sure submodules are included in the source archive.
+# The list of paths is NUL-separated and read verbatim, so that a tracked file
+# whose name starts with a dash is archived as a file and not read as a tar option.
 if [ ! -e "$GIT_ARCHIVE" ]; then
     mkdir -p "$(dirname "$GIT_ARCHIVE")"
-    git ls-files --recurse-submodules \
-    | sort \
-    | tar --create --transform "s,^,veylorah-source-${VERSION}/," --mode='u+rw,go+r-w,a+X' --files-from=- \
+    git ls-files -z --recurse-submodules \
+    | sort --zero-terminated \
+    | tar --create --null --verbatim-files-from --transform "s,^,veylorah-source-${VERSION}/," --mode='u+rw,go+r-w,a+X' --files-from=- \
     | gzip -9n > ${GIT_ARCHIVE}
     sha256sum "$GIT_ARCHIVE"
 fi
