@@ -204,7 +204,7 @@ struct mdb_txn_safe
 class BlockchainLMDB final: public BlockchainDB
 {
 public:
-  BlockchainLMDB(bool batch_transactions=true, std::shared_ptr<fcmp_pp::curve_trees::CurveTreesV1> curve_trees = fcmp_pp::curve_trees::curve_trees_v1());
+  explicit BlockchainLMDB(network_type nettype, bool batch_transactions=true, std::shared_ptr<fcmp_pp::curve_trees::CurveTreesV1> curve_trees = fcmp_pp::curve_trees::curve_trees_v1());
   ~BlockchainLMDB();
 
   void open(const std::string& filename, const int mdb_flags=0) override;

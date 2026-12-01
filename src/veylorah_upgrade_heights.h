@@ -83,6 +83,26 @@ static_assert(testnet_v17_time + veylorah_max_fork_status_interval <= veylorah_i
   && testnet_v18_time + veylorah_max_fork_status_interval <= veylorah_int32_max,
   "testnet v17/v18 times plus the hard-fork status interval must fit a 32-bit time_t");
 
+// ---------------------------------------------------------------------------
+// Timestamp-lock anchors (consensus).
+// An output locked until a unix TIME is placed in the FCMP++ tree at the block
+// height that time corresponds to. The conversion counts DIFFICULTY_TARGET_V2
+// seconds per block from one fixed, already-mined block of each network. The
+// result is stored in every node's database and in wallets, so these pairs must
+// never change once a release carries them. They are facts read from the chain,
+// not forecasts:
+//   mainnet block 10000 (miner-privacy activation)
+//     hash 607b445d2ac9eec507fb93e6fdac49e1370efd9dbce9ad49b7f677f8eedb196f
+//     timestamp 1795867122 = 2026-11-28 11:58:42 UTC
+//   public FCMP++ testnet block 120 (v17 activation)
+//     hash 780f908805e683838d60fd82d5cde4e4aa9d639055c8c4da4b82dc01ebcbff7e
+//     timestamp 1795968413
+// ---------------------------------------------------------------------------
+constexpr uint64_t mainnet_timestamp_lock_anchor_height = 10000;
+constexpr uint64_t mainnet_timestamp_lock_anchor_time   = 1795867122;
+constexpr uint64_t testnet_timestamp_lock_anchor_height = 120;
+constexpr uint64_t testnet_timestamp_lock_anchor_time   = 1795968413;
+
 static_assert(mainnet_v17_height > 16 && mainnet_v18_height > mainnet_v17_height, "mainnet fork order");
 static_assert(testnet_v17_height > 16 && testnet_v18_height > testnet_v17_height, "testnet fork order");
 static_assert(mainnet_v18_height < 500000000ULL, "fork heights must stay below CRYPTONOTE_MAX_BLOCK_NUMBER");

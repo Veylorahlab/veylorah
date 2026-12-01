@@ -324,7 +324,7 @@ bool gen_fcmp_pp_tx_validation_base::generate_with(std::vector<test_event_entry>
       : blk_idx == bpp_block_idx ? std::vector<transaction>{bpp_tx}
       : std::vector<transaction>{};
     const auto tx_refs = cryptonote::collect_transparent_amount_commitments(blk.miner_tx, txs, transparent_amount_commitments);
-    auto outs_meta = cryptonote::get_outs_by_last_locked_block(tx_refs, transparent_amount_commitments, first_unified_id, blk_idx);
+    auto outs_meta = cryptonote::get_outs_by_last_locked_block(tx_refs, transparent_amount_commitments, first_unified_id, blk_idx, cryptonote::FAKECHAIN);
     outs_by_last_locked_blocks.emplace_back(std::move(outs_meta.outs_by_last_locked_block));
     first_unified_id = outs_meta.next_unified_id;
   }
@@ -409,7 +409,8 @@ bool gen_fcmp_pp_tx_validation_base::generate_with(std::vector<test_event_entry>
       /*ignore_below=*/0,
       /*max_n_inputs=*/0,
       {},
-      n_synced_blocks - 1);
+      n_synced_blocks - 1,
+      cryptonote::FAKECHAIN);
   CHECK_AND_ASSERT_MES(tx_proposals.size() == 1, false, "Expected 1 tx proposal");
 
   const crypto::secret_key &k_s = miner_account.get_keys().m_spend_secret_key;

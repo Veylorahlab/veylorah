@@ -35,6 +35,7 @@
 #include "account.h"
 #include "subaddress_index.h"
 #include "include_base_utils.h"
+#include "cryptonote_config.h"
 #include "crypto/crypto.h"
 #include "crypto/hash.h"
 #include "fcmp_pp/fcmp_pp_types.h"
@@ -321,7 +322,7 @@ namespace cryptonote
 
   uint64_t get_default_last_locked_block_index(const uint64_t block_included_in_chain);
   // Returns the last locked block index for the provided unlock_time
-  uint64_t get_last_locked_block_index(uint64_t unlock_time, uint64_t block_included_in_chain);
+  uint64_t get_last_locked_block_index(uint64_t unlock_time, uint64_t block_included_in_chain, network_type nettype);
   bool is_custom_timelocked(bool is_coinbase, uint64_t last_locked_block_idx, uint64_t block_included_in_chain);
 
   struct OutsByLastLockedBlockMeta
@@ -335,7 +336,8 @@ namespace cryptonote
     const std::vector<std::reference_wrapper<const cryptonote::transaction>> &txs,
     const std::unordered_map<uint64_t, rct::key> &transparent_amount_commitments,
     const uint64_t first_unified_id,
-    const uint64_t block_idx);
+    const uint64_t block_idx,
+    network_type nettype);
 
   inline bool output_checked_for_torsion(const cryptonote::txout_target_v &tx_out)
   {

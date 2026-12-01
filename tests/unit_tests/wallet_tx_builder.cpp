@@ -112,7 +112,8 @@ TEST(wallet_tx_builder, make_carrot_transaction_proposals_wallet2_transfer_1)
         /*ignore_below=*/0,
         /*max_n_inputs=*/0,
         {},
-        top_block_index);
+        top_block_index,
+        cryptonote::FAKECHAIN);
 
     ASSERT_EQ(1, tx_proposals.size());
     const carrot::CarrotTransactionProposalV1 tx_proposal = tx_proposals.at(0);
@@ -174,7 +175,8 @@ TEST(wallet_tx_builder, make_carrot_transaction_proposals_wallet2_transfer_2)
         /*ignore_below=*/0,
         /*max_n_inputs=*/0,
         {},
-        top_block_index);
+        top_block_index,
+        cryptonote::FAKECHAIN);
 
     ASSERT_EQ(1, tx_proposals.size());
     const carrot::CarrotTransactionProposalV1 &tx_proposal = tx_proposals.at(0);
@@ -250,7 +252,8 @@ TEST(wallet_tx_builder, make_carrot_transaction_proposals_wallet2_transfer_3)
         /*ignore_below=*/0,
         /*max_n_inputs=*/0,
         /*subtract_fee_from_outputs=*/{0},
-        top_block_index);
+        top_block_index,
+        cryptonote::FAKECHAIN);
 
     ASSERT_EQ(1, tx_proposals.size());
     const carrot::CarrotTransactionProposalV1 tx_proposal = tx_proposals.at(0);
@@ -305,7 +308,8 @@ TEST(wallet_tx_builder, make_carrot_transaction_proposals_wallet2_transfer_4)
         /*ignore_below=*/0,
         /*max_n_inputs=*/0,
         /*subtract_fee_from_outputs=*/{0},
-        top_block_index);
+        top_block_index,
+        cryptonote::FAKECHAIN);
 
     ASSERT_EQ(1, tx_proposals.size());
     const carrot::CarrotTransactionProposalV1 &tx_proposal = tx_proposals.at(0);
@@ -336,7 +340,8 @@ TEST(wallet_tx_builder, make_carrot_transaction_proposals_wallet2_transfer_4)
         /*ignore_below=*/0,
         /*max_n_inputs=*/0,
         /*subtract_fee_from_outputs=*/{},
-        top_block_index), carrot::not_enough_money);
+        top_block_index,
+        cryptonote::FAKECHAIN), carrot::not_enough_money);
 }
 //----------------------------------------------------------------------------------------------------------------------
 TEST(wallet_tx_builder, make_carrot_transaction_proposals_wallet2_sweep_1)
@@ -357,7 +362,8 @@ TEST(wallet_tx_builder, make_carrot_transaction_proposals_wallet2_sweep_1)
         /*n_dests_per_tx=*/1,
         /*fee_per_weight=*/1,
         /*extra=*/{},
-        transfers.front().m_block_height + CRYPTONOTE_DEFAULT_TX_SPENDABLE_AGE);
+        transfers.front().m_block_height + CRYPTONOTE_DEFAULT_TX_SPENDABLE_AGE,
+        cryptonote::FAKECHAIN);
     ASSERT_EQ(1, tx_proposals.size());
     const carrot::CarrotTransactionProposalV1 &tx_proposal = tx_proposals.at(0);
 
@@ -391,7 +397,8 @@ TEST(wallet_tx_builder, make_carrot_transaction_proposals_wallet2_sweep_2)
         /*n_dests_per_tx=*/FCMP_PLUS_PLUS_MAX_OUTPUTS - 1,
         /*fee_per_weight=*/1,
         /*extra=*/{},
-        transfers.front().m_block_height + CRYPTONOTE_DEFAULT_TX_SPENDABLE_AGE);
+        transfers.front().m_block_height + CRYPTONOTE_DEFAULT_TX_SPENDABLE_AGE,
+        cryptonote::FAKECHAIN);
     ASSERT_EQ(1, tx_proposals.size());
     const carrot::CarrotTransactionProposalV1 &tx_proposal = tx_proposals.at(0);
 
@@ -433,7 +440,8 @@ TEST(wallet_tx_builder, make_carrot_transaction_proposals_wallet2_sweep_3)
         /*n_dests_per_tx=*/FCMP_PLUS_PLUS_MAX_OUTPUTS,
         /*fee_per_weight=*/1,
         /*extra=*/{},
-        transfers.front().m_block_height + CRYPTONOTE_DEFAULT_TX_SPENDABLE_AGE);
+        transfers.front().m_block_height + CRYPTONOTE_DEFAULT_TX_SPENDABLE_AGE,
+        cryptonote::FAKECHAIN);
     ASSERT_EQ(1, tx_proposals.size());
     const carrot::CarrotTransactionProposalV1 &tx_proposal = tx_proposals.at(0);
 
@@ -508,7 +516,8 @@ TEST(wallet_tx_builder, make_carrot_transaction_proposals_wallet2_sweep_4)
         /*n_dests_per_tx=*/n_dests_per_tx,
         /*fee_per_weight=*/1,
         /*extra=*/{},
-        top_block_index);
+        top_block_index,
+        cryptonote::FAKECHAIN);
     static constexpr size_t n_txs = (n_selected_transfers+FCMP_PLUS_PLUS_MAX_INPUTS-1) / FCMP_PLUS_PLUS_MAX_INPUTS;
     static_assert(n_txs > 1);
     ASSERT_EQ(n_txs, tx_proposals.size());
@@ -592,7 +601,8 @@ TEST(wallet_tx_builder, make_carrot_transaction_proposals_wallet2_sweep_5)
         /*n_dests_per_tx=*/n_dests_per_tx,
         /*fee_per_weight=*/1,
         /*extra=*/{},
-        top_block_index);
+        top_block_index,
+        cryptonote::FAKECHAIN);
     static constexpr size_t n_txs = (n_selected_transfers+FCMP_PLUS_PLUS_MAX_INPUTS-1) / FCMP_PLUS_PLUS_MAX_INPUTS;
     static_assert(n_txs > 1);
     ASSERT_EQ(n_txs, tx_proposals.size());
@@ -679,7 +689,8 @@ TEST(wallet_tx_builder, make_carrot_transaction_proposals_wallet2_sweep_6)
         /*n_dests_per_tx=*/n_dests_per_tx,
         /*fee_per_weight=*/1,
         /*extra=*/{},
-        top_block_index);
+        top_block_index,
+        cryptonote::FAKECHAIN);
     ASSERT_EQ(1, tx_proposals.size());
     const carrot::CarrotTransactionProposalV1 &tx_proposal = tx_proposals.at(0);
 
@@ -791,7 +802,8 @@ TEST(wallet_tx_builder, wallet2_scan_propose_sign_prove_member_and_scan_1)
             /*ignore_below=*/0,
             /*max_n_inputs=*/0,
             {},
-            /*top_block_index=*/bc.height()-1);
+            /*top_block_index=*/bc.height()-1,
+            cryptonote::FAKECHAIN);
     
     ASSERT_EQ(1, tx_proposals.size());
     const carrot::CarrotTransactionProposalV1 tx_proposal = tx_proposals.at(0);

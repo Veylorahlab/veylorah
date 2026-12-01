@@ -1544,7 +1544,8 @@ TEST(fcmp_pp, tx_sizes_and_verification_times)
                 /*extra=*/{},
                 /*subaddr_account=*/0,
                 /*subaddr_indices=*/{},
-                /*top_block_index*/tree_cache.n_synced_blocks()-1);
+                /*top_block_index*/tree_cache.n_synced_blocks()-1,
+                cryptonote::FAKECHAIN);
 
             ASSERT_EQ(tx_proposals.size(), 1);
 

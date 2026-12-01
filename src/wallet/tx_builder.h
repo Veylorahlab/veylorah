@@ -33,6 +33,7 @@
 #include "carrot_impl/input_selection.h"
 #include "carrot_impl/spend_device.h"
 #include "carrot_impl/subaddress_map.h"
+#include "cryptonote_config.h"
 #include "fcmp_pp/tree_cache.h"
 #include "ringct/rctTypes.h"
 #include "wallet2_basic/wallet2_types.h"
@@ -172,7 +173,8 @@ std::vector<carrot::InputCandidate> collect_carrot_input_candidate_list(
     const std::set<std::uint32_t> &from_subaddr_indices,
     const rct::xmr_amount ignore_above,
     const rct::xmr_amount ignore_below,
-    const std::uint64_t top_block_index);
+    const std::uint64_t top_block_index,
+    cryptonote::network_type nettype);
 /**
  * @brief Create "transfer" style Carrot/FCMP++ transaction proposals
  * @param transfers transfers list to perform input selection from
@@ -202,7 +204,8 @@ std::vector<carrot::CarrotTransactionProposalV1> make_carrot_transaction_proposa
     const rct::xmr_amount ignore_below,
     const std::size_t max_n_inputs,
     std::set<std::uint32_t> subtract_fee_from_outputs,
-    const std::uint64_t top_block_index);
+    const std::uint64_t top_block_index,
+    cryptonote::network_type nettype);
 /**
  * @brief Create "sweep-multiple" style Carrot/FCMP++ transaction proposals
  * @param transfers transfers list to perform input selection from
@@ -227,7 +230,8 @@ std::vector<carrot::CarrotTransactionProposalV1> make_carrot_transaction_proposa
     const size_t n_dests_per_tx,
     const rct::xmr_amount fee_per_weight,
     std::vector<uint8_t> extra,
-    const std::uint64_t top_block_index);
+    const std::uint64_t top_block_index,
+    cryptonote::network_type nettype);
 /**
  * @brief Create "sweep-all" style Carrot/FCMP++ transaction proposals
  * @param transfers transfers list to perform input selection from
@@ -256,7 +260,8 @@ std::vector<carrot::CarrotTransactionProposalV1> make_carrot_transaction_proposa
     std::vector<uint8_t> extra,
     const std::uint32_t subaddr_account,
     const std::set<uint32_t> &subaddr_indices,
-    const std::uint64_t top_block_index);
+    const std::uint64_t top_block_index,
+    cryptonote::network_type nettype);
 /**
  * @brief Convert a `wallet2_basic::transfer_details` into a output opening hint
  * @param td -

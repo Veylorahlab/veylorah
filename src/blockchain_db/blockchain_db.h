@@ -41,6 +41,7 @@
 #include "cryptonote_basic/cryptonote_basic.h"
 #include "cryptonote_basic/difficulty.h"
 #include "cryptonote_basic/hardfork.h"
+#include "cryptonote_config.h"
 #include "cryptonote_protocol/enums.h"
 #include "fcmp_pp/curve_trees.h"
 #include "fcmp_pp/fcmp_pp_types.h"
@@ -634,6 +635,7 @@ protected:
   bool m_auto_remove_logs = true;  //!< whether or not to automatically remove old logs
 
   HardFork* m_hardfork;
+  network_type m_nettype; //!< network whose consensus constants (timestamp-lock anchor) apply
 
   std::shared_ptr<fcmp_pp::curve_trees::CurveTreesV1> m_curve_trees;
 
@@ -642,7 +644,7 @@ public:
   /**
    * @brief An empty constructor.
    */
-  BlockchainDB(): m_hardfork(NULL), m_open(false), m_curve_trees() { }
+  explicit BlockchainDB(network_type nettype): m_hardfork(NULL), m_nettype(nettype), m_open(false), m_curve_trees() { }
 
   /**
    * @brief An empty destructor.
@@ -698,6 +700,9 @@ public:
    * @return true if open/ready, otherwise false
    */
   bool is_open() const;
+
+  //! \return The network this database was created for.
+  network_type nettype() const { return m_nettype; }
 
   /**
    * @brief close the BlockchainDB
@@ -2088,7 +2093,7 @@ private:
   bool active;
 };
 
-BlockchainDB *new_db();
+BlockchainDB *new_db(network_type nettype);
 
 }  // namespace cryptonote
 

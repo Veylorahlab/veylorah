@@ -87,10 +87,11 @@ static bool is_transfer_usable_for_input_selection(const wallet2_basic::transfer
     const std::set<std::uint32_t> &from_subaddresses,
     const rct::xmr_amount ignore_above,
     const rct::xmr_amount ignore_below,
-    const uint64_t top_block_index)
+    const uint64_t top_block_index,
+    const cryptonote::network_type nettype)
 {
     const uint64_t last_locked_block_index = cryptonote::get_last_locked_block_index(
-        td.m_tx.unlock_time, td.m_block_height);
+        td.m_tx.unlock_time, td.m_block_height, nettype);
 
     return !td.m_spent
         && !td.m_frozen
@@ -564,7 +565,8 @@ std::vector<carrot::InputCandidate> collect_carrot_input_candidate_list(
     const std::set<std::uint32_t> &from_subaddr_indices,
     const rct::xmr_amount ignore_above,
     const rct::xmr_amount ignore_below,
-    const std::uint64_t top_block_index)
+    const std::uint64_t top_block_index,
+    const cryptonote::network_type nettype)
 {
     const auto best_transfer_by_ota = collect_non_burned_transfers_by_onetime_address(transfers);
 
@@ -582,7 +584,8 @@ std::vector<carrot::InputCandidate> collect_carrot_input_candidate_list(
                 from_subaddr_indices,
                 ignore_above,
                 ignore_below,
-                top_block_index))
+                top_block_index,
+                nettype))
             continue;
 
         input_candidates.push_back(make_input_candidate(td));
@@ -675,7 +678,8 @@ std::vector<carrot::CarrotTransactionProposalV1> make_carrot_transaction_proposa
     const rct::xmr_amount ignore_below,
     const std::size_t max_n_inputs,
     std::set<std::uint32_t> subtract_fee_from_outputs,
-    const std::uint64_t top_block_index)
+    const std::uint64_t top_block_index,
+    const cryptonote::network_type nettype)
 {
     CARROT_CHECK_AND_THROW(subtract_fee_from_outputs.empty() || *subtract_fee_from_outputs.crbegin() < dsts.size(),
         carrot::component_out_of_order, "subtract_fee_from_outputs index is out of bounds of destinations list");
@@ -690,7 +694,8 @@ std::vector<carrot::CarrotTransactionProposalV1> make_carrot_transaction_proposa
         subaddr_indices,
         ignore_above,
         ignore_below,
-        top_block_index);
+        top_block_index,
+        nettype);
     CARROT_CHECK_AND_THROW(!input_candidates.empty(),
         carrot::not_enough_usable_money, "No unlocked/usable money");
     const std::unordered_map<crypto::public_key, bool> is_pre_carrot_by_ota = map_is_pre_carrot_by_ota(input_candidates);
@@ -883,7 +888,8 @@ std::vector<carrot::CarrotTransactionProposalV1> make_carrot_transaction_proposa
     const size_t n_dests_per_tx,
     const rct::xmr_amount fee_per_weight,
     std::vector<uint8_t> extra,
-    const std::uint64_t top_block_index)
+    const std::uint64_t top_block_index,
+    const cryptonote::network_type nettype)
 {
     // extract short payment ID
     const crypto::hash8 payment_id = get_up_to_one_short_payment_id(extra);
@@ -967,7 +973,8 @@ std::vector<carrot::CarrotTransactionProposalV1> make_carrot_transaction_proposa
     std::vector<uint8_t> extra,
     const std::uint32_t subaddr_account,
     const std::set<uint32_t> &subaddr_indices,
-    const std::uint64_t top_block_index)
+    const std::uint64_t top_block_index,
+    const cryptonote::network_type nettype)
 {
     // extract short payment ID
     const crypto::hash8 payment_id = get_up_to_one_short_payment_id(extra);
@@ -991,7 +998,8 @@ std::vector<carrot::CarrotTransactionProposalV1> make_carrot_transaction_proposa
         subaddr_indices,
         only_below ? only_below : MONEY_SUPPLY,
         0,
-        top_block_index);
+        top_block_index,
+        nettype);
     const std::unordered_map<crypto::public_key, bool> is_pre_carrot_by_ota = map_is_pre_carrot_by_ota(input_candidates);
     std::vector<carrot::CarrotSelectedInput> selected_pre_carrot_inputs, selected_carrot_inputs;
     for (const carrot::InputCandidate &input_candidate: input_candidates)

@@ -2673,7 +2673,7 @@ fcmp_pp::OutsByLastLockedBlock Blockchain::get_recent_locked_outputs(uint64_t en
       const auto out_data = m_db->get_tx_output_data(tx_hash, tx);
       if (out_data.empty())
         return;
-      const uint64_t last_locked_block = cryptonote::get_last_locked_block_index(out_data.front().data.unlock_time, b_idx);
+      const uint64_t last_locked_block = cryptonote::get_last_locked_block_index(out_data.front().data.unlock_time, b_idx, m_nettype);
 
       // Ignore custom timelocked outputs
       if (cryptonote::is_custom_timelocked(is_coinbase, last_locked_block, b_idx))
@@ -2940,7 +2940,7 @@ static bool batch_verify_fcmp_pp_txs(const BlockchainDB *db,
 void cryptonote::handle_fcmp_tree(BlockchainDB *db, const uint64_t block_idx, const uint64_t first_unified_id, const std::vector<std::reference_wrapper<const transaction>> &tx_refs, const std::unordered_map<uint64_t, rct::key> &transparent_amount_commitments)
 {
   // Collect outs by last locked block to add to the db
-  OutsByLastLockedBlockMeta new_locked_outs = cryptonote::get_outs_by_last_locked_block(tx_refs, transparent_amount_commitments, first_unified_id, block_idx);
+  OutsByLastLockedBlockMeta new_locked_outs = cryptonote::get_outs_by_last_locked_block(tx_refs, transparent_amount_commitments, first_unified_id, block_idx, db->nettype());
 
   // Get the outputs with default last locked block
   const uint64_t default_last_locked_block = cryptonote::get_default_last_locked_block_index(block_idx);

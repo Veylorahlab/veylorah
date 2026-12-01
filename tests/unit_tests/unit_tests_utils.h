@@ -96,7 +96,7 @@ namespace unit_test
     void init_new_db(std::shared_ptr<fcmp_pp::curve_trees::CurveTreesV1> curve_trees)
     {
       CHECK_AND_ASSERT_THROW_MES(this->m_db == nullptr, "expected nullptr m_db");
-      this->m_db = new cryptonote::BlockchainLMDB(true/*batch_transactions*/, curve_trees);
+      this->m_db = new cryptonote::BlockchainLMDB(cryptonote::FAKECHAIN, true/*batch_transactions*/, curve_trees);
 
       const auto temp_db_path = boost::filesystem::unique_path();
       const std::string dir_path = m_temp_db_dir + temp_db_path.string();
@@ -130,7 +130,7 @@ namespace unit_test
 
       // Open db copy
       BlockchainLMDBTest *copy_db = new BlockchainLMDBTest(true/*is_copy*/);
-      copy_db->m_db = new cryptonote::BlockchainLMDB(true/*batch_transactions*/, curve_trees);
+      copy_db->m_db = new cryptonote::BlockchainLMDB(cryptonote::FAKECHAIN, true/*batch_transactions*/, curve_trees);
       copy_db->m_db->open(dest_path);
       copy_db->m_cur_dir_path = dest_path;
 

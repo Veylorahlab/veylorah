@@ -41,6 +41,9 @@
 #include "crypto/hash-ops.h"
 #include "fcmp_pp/fcmp_pp_types.h"
 #include "ringct/rctOps.h"
+#include "veylorah_upgrade_heights.h"
+
+#include <stdexcept>
 
 using namespace epee;
 
@@ -120,10 +123,11 @@ namespace cryptonote
     const std::unordered_map<uint64_t, rct::key> &transparent_amount_commitments,
     const uint64_t &first_unified_id,
     const uint64_t block_idx,
+    const cryptonote::network_type nettype,
     fcmp_pp::OutsByLastLockedBlock &outs_by_last_locked_block_inout,
     std::unordered_map<uint64_t/*unified_id*/, uint64_t/*last locked block_id*/> &timelocked_outputs_inout)
   {
-    const uint64_t last_locked_block = cryptonote::get_last_locked_block_index(tx.unlock_time, block_idx);
+    const uint64_t last_locked_block = cryptonote::get_last_locked_block_index(tx.unlock_time, block_idx, nettype);
     const bool has_custom_timelock = cryptonote::is_custom_timelocked(tx.is_coinbase(),
       last_locked_block,
       block_idx);
@@ -2099,7 +2103,33 @@ namespace cryptonote
   }
   //---------------------------------------------------------------
   // TODO: write tests for this func that match with current daemon logic
-  uint64_t get_last_locked_block_index(uint64_t unlock_time, uint64_t block_included_in_chain)
+  namespace
+  {
+    struct timestamp_lock_anchor
+    {
+      uint64_t height;
+      uint64_t time;
+    };
+
+    timestamp_lock_anchor get_timestamp_lock_anchor(const network_type nettype)
+    {
+      switch (nettype)
+      {
+        case MAINNET:
+          return {veylorah_upgrade::mainnet_timestamp_lock_anchor_height,
+            veylorah_upgrade::mainnet_timestamp_lock_anchor_time};
+        case TESTNET:
+        case STAGENET:  // not a Veylorah network; treated like the other disposable chains
+        case FAKECHAIN: // test chains
+          return {veylorah_upgrade::testnet_timestamp_lock_anchor_height,
+            veylorah_upgrade::testnet_timestamp_lock_anchor_time};
+        default:
+          throw std::invalid_argument("timestamp lock conversion requires a network type");
+      }
+    }
+  }
+  //---------------------------------------------------------------
+  uint64_t get_last_locked_block_index(uint64_t unlock_time, uint64_t block_included_in_chain, const network_type nettype)
   {
     uint64_t last_locked_block_index = 0;
 
@@ -2118,9 +2148,10 @@ namespace cryptonote
     else
     {
       // Interpret the unlock_time as time
-      // TODO: hardcode correct times for each network and take in nettype
-      const auto hf_v15_time = 1656629118;
-      const auto hf_v15_height = 2689608;
+      // The pair is this network's fixed anchor block (see veylorah_upgrade_heights.h).
+      const timestamp_lock_anchor anchor = get_timestamp_lock_anchor(nettype);
+      const uint64_t hf_v15_time = anchor.time;
+      const uint64_t hf_v15_height = anchor.height;
 
       // Use the last hard fork's time and block combo to convert the time-based timelock into an last locked block
       // TODO: consider taking into account 60s block times when that was consensus
@@ -2167,7 +2198,8 @@ namespace cryptonote
     const std::vector<std::reference_wrapper<const cryptonote::transaction>> &txs,
     const std::unordered_map<uint64_t, rct::key> &transparent_amount_commitments,
     const uint64_t first_unified_id,
-    const uint64_t block_idx)
+    const uint64_t block_idx,
+    const network_type nettype)
   {
     OutsByLastLockedBlockMeta outs_by_last_locked_block_meta_out;
     outs_by_last_locked_block_meta_out.next_unified_id = first_unified_id;
@@ -2179,6 +2211,7 @@ namespace cryptonote
         transparent_amount_commitments,
         outs_by_last_locked_block_meta_out.next_unified_id,
         block_idx,
+        nettype,
         outs_by_last_locked_block_meta_out.outs_by_last_locked_block,
         outs_by_last_locked_block_meta_out.timelocked_outputs);
     }

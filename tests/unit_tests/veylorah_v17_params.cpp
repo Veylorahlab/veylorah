@@ -152,3 +152,66 @@ TEST(veylorah_v17_params, mainnet_activation_guard)
   }
   EXPECT_LT(veylorah_upgrade::mainnet_v18_height, (uint64_t)CRYPTONOTE_MAX_BLOCK_NUMBER);
 }
+
+TEST(veylorah_v17_params, timestamp_lock_anchors_are_this_chain)
+{
+  // real blocks of this chain, not constants carried over from another network
+  EXPECT_EQ(veylorah_upgrade::mainnet_timestamp_lock_anchor_height, cryptonote::veylorah::miner_privacy_mainnet_height);
+  EXPECT_EQ(veylorah_upgrade::mainnet_timestamp_lock_anchor_time, 1795867122u);
+  EXPECT_EQ(veylorah_upgrade::testnet_timestamp_lock_anchor_height, 120u);
+  EXPECT_EQ(veylorah_upgrade::testnet_timestamp_lock_anchor_time, 1795968413u);
+  EXPECT_LT(veylorah_upgrade::mainnet_timestamp_lock_anchor_height, veylorah_upgrade::mainnet_v17_height);
+}
+
+TEST(veylorah_v17_params, timestamp_lock_uses_network_anchor)
+{
+  using cryptonote::get_last_locked_block_index;
+  const uint64_t mh = veylorah_upgrade::mainnet_timestamp_lock_anchor_height;
+  const uint64_t mt = veylorah_upgrade::mainnet_timestamp_lock_anchor_time;
+  const uint64_t th = veylorah_upgrade::testnet_timestamp_lock_anchor_height;
+  const uint64_t tt = veylorah_upgrade::testnet_timestamp_lock_anchor_time;
+
+  // a date at the anchor maps to the anchor block
+  EXPECT_EQ(get_last_locked_block_index(mt, 1, cryptonote::MAINNET), mh);
+  EXPECT_EQ(get_last_locked_block_index(tt, 1, cryptonote::TESTNET), th);
+  EXPECT_EQ(get_last_locked_block_index(tt, 1, cryptonote::STAGENET), th);
+  EXPECT_EQ(get_last_locked_block_index(tt, 1, cryptonote::FAKECHAIN), th);
+
+  // one block per 120 seconds, rounded down, in both directions
+  EXPECT_EQ(get_last_locked_block_index(mt + 119, 1, cryptonote::MAINNET), mh);
+  EXPECT_EQ(get_last_locked_block_index(mt + 120, 1, cryptonote::MAINNET), mh + 1);
+  EXPECT_EQ(get_last_locked_block_index(mt - 119, 1, cryptonote::MAINNET), mh);
+  EXPECT_EQ(get_last_locked_block_index(mt - 120, 1, cryptonote::MAINNET), mh - 1);
+
+  // a date thirty days after the anchor is about thirty days of blocks later,
+  // not millions of blocks away
+  const uint64_t thirty_days = 30 * 24 * 60 * 60;
+  EXPECT_EQ(get_last_locked_block_index(mt + thirty_days, 1, cryptonote::MAINNET), mh + thirty_days / 120);
+  EXPECT_LT(get_last_locked_block_index(mt + thirty_days, 1, cryptonote::MAINNET), 100000u);
+
+  // the two networks do not share an anchor
+  EXPECT_NE(get_last_locked_block_index(mt, 1, cryptonote::MAINNET),
+            get_last_locked_block_index(mt, 1, cryptonote::TESTNET));
+}
+
+TEST(veylorah_v17_params, timestamp_lock_other_forms_unchanged)
+{
+  using cryptonote::get_last_locked_block_index;
+  for (const cryptonote::network_type nettype : {cryptonote::MAINNET, cryptonote::TESTNET, cryptonote::FAKECHAIN})
+  {
+    // no lock: the default spendable age
+    EXPECT_EQ(get_last_locked_block_index(0, 500, nettype), 500 + CRYPTONOTE_DEFAULT_TX_SPENDABLE_AGE - 1);
+    // height form: unlock height minus one
+    EXPECT_EQ(get_last_locked_block_index(20000, 500, nettype), 19999u);
+    EXPECT_EQ(get_last_locked_block_index(CRYPTONOTE_MAX_BLOCK_NUMBER - 1, 500, nettype),
+              (uint64_t)CRYPTONOTE_MAX_BLOCK_NUMBER - 2);
+  }
+}
+
+TEST(veylorah_v17_params, timestamp_lock_needs_known_network)
+{
+  const uint64_t t = veylorah_upgrade::mainnet_timestamp_lock_anchor_time;
+  EXPECT_THROW(cryptonote::get_last_locked_block_index(t, 1, cryptonote::UNDEFINED), std::invalid_argument);
+  // forms that never read the anchor are unaffected
+  EXPECT_NO_THROW(cryptonote::get_last_locked_block_index(0, 1, cryptonote::UNDEFINED));
+}
