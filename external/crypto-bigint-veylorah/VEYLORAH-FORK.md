@@ -22,8 +22,15 @@ crate here lets Veylorah verify the compiled 0.5.5 code and fix it where needed.
 
 Wallet path that reaches it with a secret: the private blinding scalar `c_blind` →
 `CBlind::new` → derived point → `ec-divisors` `to_xy` → dalek-ff-group `FieldElement`
-multiplication → `Residue::mul` (Montgomery multiplication) in this crate. helioselene's field
-code also calls this crate's primitives.
+multiplication → `Residue::mul` (Montgomery multiplication) in this crate.
+
+Second path (subtraction): `generate_helios_branch_blind` → `HelioseleneField::random(OsRng)` →
+`wide_reduce` → final reduction with `U256::sbb` on a value derived from the random bytes. The
+modulus is public; the value is a private proof blind. The Selene branch blind takes the same
+route through dalek-ff-group `FieldElement::random`.
+
+Both paths are confirmed at source level only. Neither has been shown to branch on secret data in
+a shipped binary, and neither involves the long-term spend key.
 
 ## Veylorah changes (keep this list complete)
 
@@ -41,7 +48,7 @@ and its status here.
 
 | Advisory | Status |
 |---|---|
-| RUSTSEC-2026-0387 | Open. Secret data reaches Montgomery multiplication (see above). Sign-off needs either `checkct/` passing on release targets or a reviewed fix passing `checkct/` and the FCMP++ vectors. |
+| RUSTSEC-2026-0387 | **Open, pre-mainnet wallet issue.** Secret proof blinds reach Montgomery multiplication and `sbb` (see above). Before FCMP++ mainnet activation: either validate the affected arithmetic in the optimized wallet build for every supported target, or adopt a reviewed fix and validate those builds. A dependency change must also keep the `#[repr(C)]` layouts the C interface needs and pass the FCMP++ proof vectors and cross-version verification tests. A passing `cargo audit` or proof test does not show constant-time behaviour. |
 
 ## Constant-time checks
 
