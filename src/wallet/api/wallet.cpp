@@ -37,6 +37,7 @@
 #include "subaddress.h"
 #include "subaddress_account.h"
 #include "common_defines.h"
+#include "destination_checks.h"
 #include "common/util.h"
 #include "multisig/multisig_account.h"
 
@@ -1650,7 +1651,7 @@ PendingTransaction *WalletImpl::createTransactionMultDest(const std::vector<stri
     // Pause refresh thread while creating transaction
     pauseRefresh();
       
-    cryptonote::address_parse_info info;
+    cryptonote::address_parse_info info{};
 
     const auto adjusted_priority = m_wallet->adjust_priority(static_cast<uint32_t>(priority));
 
@@ -1663,11 +1664,17 @@ PendingTransaction *WalletImpl::createTransactionMultDest(const std::vector<stri
         std::vector<uint8_t> extra;
         std::string extra_nonce;
         vector<cryptonote::tx_destination_entry> dsts;
-        if (!amount && dst_addr.size() > 1) {
+        const destination_list_error list_error =
+            check_destination_list(dst_addr.size(), bool(amount), amount ? (*amount).size() : 0);
+        if (list_error == destination_list_error::no_destination) {
+            setStatusError(tr("No destination address was given"));
+            break;
+        }
+        if (list_error == destination_list_error::sweep_needs_one) {
             setStatusError(tr("Sending all requires one destination address"));
             break;
         }
-        if (amount && (dst_addr.size() != (*amount).size())) {
+        if (list_error == destination_list_error::amounts_mismatch) {
             setStatusError(tr("Destinations and amounts are unequal"));
             break;
         }

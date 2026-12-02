@@ -72,6 +72,7 @@ set(unit_tests_sources
   http.cpp
   http_bin_request_limits.cpp
   rpc_block_submission_scoring.cpp
+  wallet_api_destination_checks.cpp
   http_client_response_limit.cpp
   keccak.cpp
   levin.cpp
