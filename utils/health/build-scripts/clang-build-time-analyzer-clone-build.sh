@@ -33,7 +33,9 @@
 
 DIR_THIS="$( cd "$( dirname "${BASH_SOURCE[0]}" )" >/dev/null 2>&1 && pwd )"
 
-TAG="v1.2.0"
+# Release v1.2.0, named by its full commit so that the source which gets built cannot
+# change if the release tag is ever moved.
+COMMIT="5b2550eb6b84de6ea884511bc1eaed9bb75c6777"
 PROG="ClangBuildAnalyzer"
 DIR_OUT="$DIR_THIS/../bin"
 DIR_BUILD="build"
@@ -42,11 +44,15 @@ mkdir -p "$DIR_BUILD" && cd "$DIR_BUILD"
 if [ ! -d "$PROG" ]; then
 	git clone https://github.com/aras-p/$PROG.git
 fi
-cd "$PROG"
-git checkout "$TAG"
-mkdir -p build && cd build
-cmake ..
-make -j"$(nproc)"
+cd "$PROG" || exit 1
+git checkout --quiet --detach "$COMMIT" || exit 1
+if [ "$(git rev-parse HEAD)" != "$COMMIT" ]; then
+	echo "$PROG: the checked out source is not the expected commit $COMMIT" >&2
+	exit 1
+fi
+mkdir -p build && cd build || exit 1
+cmake .. || exit 1
+make -j"$(nproc)" || exit 1
 
 mkdir -p "$DIR_OUT"
 cp -v "$PROG" "$DIR_OUT"
