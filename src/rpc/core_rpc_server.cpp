@@ -35,6 +35,7 @@
 using namespace epee;
 
 #include "core_rpc_server.h"
+#include "block_submission_scoring.h"
 #include "common/command_line.h"
 #include "common/updates.h"
 #include "common/download.h"
@@ -2133,6 +2134,14 @@ namespace cryptonote
     block_verification_context bvc;
     if(!m_core.handle_block_found(b, bvc))
     {
+      // A block that fails verification cost a proof-of-work check under the core locks.
+      // Count it against the client, as rejected transactions are, so that a public RPC
+      // cannot be made to check invalid blocks indefinitely. A block that merely lost a
+      // race is not counted, and neither are clients on this machine: a block on the
+      // loopback address would cut off the operator's own miner or pool.
+      if (is_block_submission_offense(bvc) && ctx && !ctx->m_remote_address.is_loopback())
+        add_host_fail(ctx);
+
       error_resp.code = CORE_RPC_ERROR_CODE_BLOCK_NOT_ACCEPTED;
       error_resp.message = "Block not accepted";
       return false;

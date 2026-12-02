@@ -71,6 +71,7 @@ set(unit_tests_sources
   hmac_keccak.cpp
   http.cpp
   http_bin_request_limits.cpp
+  rpc_block_submission_scoring.cpp
   http_client_response_limit.cpp
   keccak.cpp
   levin.cpp
