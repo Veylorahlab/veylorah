@@ -102,6 +102,16 @@ namespace cryptonote
 
     for (const cryptonote::tx_blob_entry& tx_entry: tx_entries)
     {
+      // Refuse a blob no transaction can be before parsing it, and never write the blob
+      // itself to the log: its size is chosen by the peer.
+      const std::size_t tx_blob_size = tx_entry.blob.size();
+      if (tx_blob_size > cryptonote::get_max_tx_size())
+      {
+        MERROR("Failed to parse transaction blob: size " << tx_blob_size
+          << " exceeds maximum " << cryptonote::get_max_tx_size());
+        return false;
+      }
+
       const bool is_pruned = tx_entry.prunable_hash != crypto::null_hash;
       if (is_pruned && !allow_pruned)
       {
@@ -125,9 +135,8 @@ namespace cryptonote
 
       if (!parse_success)
       {
-        MERROR("failed to parse and/or validate transaction: "
-          << epee::string_tools::buff_to_hex_nodelimer(tx_entry.blob)
-        );
+        MERROR("failed to parse and/or validate transaction blob (size " << tx_blob_size
+          << ", hash " << epee::string_tools::pod_to_hex(cryptonote::get_blob_hash(tx_entry.blob)) << ")");
         return false;
       }
       else if (!blk_tx_hashes.count(tx_hash))
@@ -710,7 +719,7 @@ namespace cryptonote
         ", dropping connection"
       );
 
-      drop_connection(context, false, false);
+      drop_connection(context, true, false);
       return LEVIN_ERROR_CONNECTION;
     }
 
