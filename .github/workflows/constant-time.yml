@@ -1,0 +1,52 @@
+name: Constant-time checks
+
+# RUSTSEC-2026-0387: formally checks (cargo-checkct + BINSEC) that the crypto-bigint, dalek-ff-group
+# and helioselene arithmetic reached by FCMP++ wallet proving compiles to code that does not branch,
+# or index memory, on secret values. See external/crypto-bigint-veylorah/VEYLORAH-FORK.md.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'external/crypto-bigint-veylorah/**'
+      - 'external/monero-oxide-veylorah/crypto/helioselene/**'
+      - 'external/monero-oxide-veylorah/crypto/divisors/**'
+      - 'src/fcmp_pp/fcmp_pp_rust/Cargo.*'
+      - '.github/workflows/constant-time.yml'
+  pull_request:
+    branches: [main]
+    paths:
+      - 'external/crypto-bigint-veylorah/**'
+      - 'external/monero-oxide-veylorah/crypto/helioselene/**'
+      - 'external/monero-oxide-veylorah/crypto/divisors/**'
+      - 'src/fcmp_pp/fcmp_pp_rust/Cargo.*'
+      - '.github/workflows/constant-time.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: constant-time-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checkct:
+    name: cargo-checkct (x86_64)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: Ledger-Donjon/cargo-checkct@85271e5ce9eab9ba895c62c8b5d4129810a635a0
+        with:
+          directory: external/crypto-bigint-veylorah
+          # Division checks catch variable-time `div` on secret operands (KyberSlash class).
+          checks: control-flow,memory-access,dividend,divisor
+          # invert/sqrt are long exponentiations; give BINSEC time to conclude.
+          timeout: '3600'
+          # An inconclusive result is a failure: sign-off needs a definite answer.
+          skip-unknown: 'false'
+          all-leaks: 'true'
