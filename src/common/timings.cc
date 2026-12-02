@@ -5,6 +5,8 @@
 #include <boost/algorithm/string.hpp>
 #include "misc_log_ex.h"
 #include "timings.h"
+#include "time_helper.h"
+#include "common/private_append.h"
 
 #define N_EXPECTED_FIELDS (8+11)
 
@@ -85,7 +87,7 @@ bool TimingsDatabase::save(const bool save_current_time /*=true*/)
   if (filename.empty() || instances.empty())
     return true;
 
-  FILE *f = fopen(filename.c_str(), "a");  // append
+  FILE *f = tools::open_private_append(filename.c_str(), false);
   if (!f)
   {
     MERROR("Failed to write to file " << filename << ": " << strerror(errno));
@@ -96,22 +98,13 @@ bool TimingsDatabase::save(const bool save_current_time /*=true*/)
   {
     // save current time in readable format (UTC)
     std::time_t sys_time{std::time(nullptr)};
-    std::tm *utc_time = std::gmtime(&sys_time);    //GMT is equivalent to UTC
-
-    // format: year-month-day : hour:minute:second
-    std::string current_time{};
-    if (utc_time && sys_time != (std::time_t)(-1))
-    {
-      char timeString[22];  //length = std::size("yyyy-mm-dd : hh:mm:ss")  (constexpr std::size is C++17)
-      std::strftime(timeString, 22, "%F : %T", utc_time);
-      current_time += timeString;
-    }
-    else
-    {
-        current_time += "TIME_ERROR_";
-    }
+    std::tm utc_time{};
+    char time_string[32] = {};
+    const bool formatted = sys_time != static_cast<std::time_t>(-1) &&
+      epee::misc_utils::get_gmt_time(sys_time, utc_time) &&
+      std::strftime(time_string, sizeof(time_string), "%Y-%m-%d : %H:%M:%S", &utc_time) != 0;
     fputc('\n', f);  // add an extra line before each 'print time'
-    fprintf(f, "%s", current_time.c_str());
+    fputs(formatted ? time_string : "TIME_ERROR_", f);
     fputc('\n', f);
   }
 
