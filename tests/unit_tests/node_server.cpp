@@ -147,6 +147,68 @@ public:
   unsigned int host_fail_score = 0;
 };
 
+namespace
+{
+  cryptonote::NOTIFY_NEW_FLUFFY_BLOCK::request make_fluffy_block_request(const bool include_transaction)
+  {
+    cryptonote::block block{};
+    block.major_version = 1;
+    block.minor_version = 1;
+    block.miner_tx.vin.emplace_back(cryptonote::txin_gen{0});
+
+    cryptonote::NOTIFY_NEW_FLUFFY_BLOCK::request request{};
+    request.current_blockchain_height = 1;
+    if (include_transaction)
+    {
+      block.tx_hashes.push_back(crypto::null_hash);
+      request.b.txs.emplace_back();
+      request.b.txs.back().blob.resize(cryptonote::get_max_tx_size() + 1);
+    }
+    request.b.block = cryptonote::block_to_blob(block);
+    return request;
+  }
+}
+
+TEST(cryptonote_protocol_handler, accepts_transaction_free_fluffy_block)
+{
+  test_core pr_core;
+  test_p2p_endpoint endpoint;
+  cryptonote::t_cryptonote_protocol_handler<test_core> cprotocol(pr_core, &endpoint, /*offline=*/true);
+  cryptonote::cryptonote_connection_context context;
+  context.m_state = cryptonote::cryptonote_connection_context::state_normal;
+  cryptonote::NOTIFY_NEW_FLUFFY_BLOCK::request request = make_fluffy_block_request(false);
+  epee::byte_slice request_data;
+  ASSERT_TRUE(epee::serialization::store_t_to_binary(request, request_data));
+
+  const int notify_id = cryptonote::NOTIFY_NEW_FLUFFY_BLOCK::ID;
+  bool handled = false;
+  epee::byte_stream output;
+  EXPECT_EQ(1, cprotocol.handle_invoke_map(true, notify_id, epee::to_span(request_data), output, context, handled));
+  EXPECT_TRUE(handled);
+  EXPECT_FALSE(endpoint.dropped);
+  EXPECT_EQ(0u, endpoint.host_fail_score);
+}
+
+TEST(cryptonote_protocol_handler, scores_oversized_fluffy_block_transaction)
+{
+  test_core pr_core;
+  test_p2p_endpoint endpoint;
+  cryptonote::t_cryptonote_protocol_handler<test_core> cprotocol(pr_core, &endpoint, /*offline=*/true);
+  cryptonote::cryptonote_connection_context context;
+  context.m_state = cryptonote::cryptonote_connection_context::state_normal;
+  cryptonote::NOTIFY_NEW_FLUFFY_BLOCK::request request = make_fluffy_block_request(true);
+  epee::byte_slice request_data;
+  ASSERT_TRUE(epee::serialization::store_t_to_binary(request, request_data));
+
+  const int notify_id = cryptonote::NOTIFY_NEW_FLUFFY_BLOCK::ID;
+  bool handled = false;
+  epee::byte_stream output;
+  EXPECT_EQ(LEVIN_ERROR_CONNECTION, cprotocol.handle_invoke_map(true, notify_id, epee::to_span(request_data), output, context, handled));
+  EXPECT_TRUE(handled);
+  EXPECT_TRUE(endpoint.dropped);
+  EXPECT_EQ(1u, endpoint.host_fail_score);
+}
+
 TEST(cryptonote_protocol_handler, validates_sync_data_height)
 {
   test_core pr_core;
