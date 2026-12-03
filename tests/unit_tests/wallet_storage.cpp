@@ -821,3 +821,39 @@ TEST(wallet_keys_unlocker, construction_failure_rolls_back_lock_count)
     }
     ASSERT_FALSE(verify_wallet_privkeys(w));
 }
+
+#ifdef WIN32
+#include "wallet/windows_wallet_file.h"
+
+TEST(wallet_storage, windows_replace_by_directory_handle)
+{
+    const path root = temp_directory_path() / unique_path("wallet-test-%%%%-%%%%-%%%%");
+    ASSERT_TRUE(create_directory(root));
+    struct cleanup_dir {
+        path root;
+        ~cleanup_dir() { boost::system::error_code ec; remove_all(root, ec); }
+    } cleanup{root};
+    struct scoped_handle {
+        HANDLE handle = INVALID_HANDLE_VALUE;
+        ~scoped_handle() { if (handle != INVALID_HANDLE_VALUE) CloseHandle(handle); }
+    } directory, file;
+
+    directory.handle = CreateFileW(root.wstring().c_str(), FILE_LIST_DIRECTORY,
+        FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING,
+        FILE_FLAG_BACKUP_SEMANTICS, nullptr);
+    ASSERT_NE(INVALID_HANDLE_VALUE, directory.handle);
+    ASSERT_EQ(ERROR_SUCCESS, wallet_winfile::create(directory.handle, L"wallet", nullptr, file.handle));
+    ASSERT_TRUE(CloseHandle(file.handle));
+    file.handle = INVALID_HANDLE_VALUE;
+    ASSERT_EQ(ERROR_SUCCESS, wallet_winfile::create(directory.handle, L"temporary", nullptr, file.handle));
+    DWORD written = 0;
+    ASSERT_TRUE(WriteFile(file.handle, "abc", 3, &written, nullptr));
+    ASSERT_EQ(3u, written);
+    EXPECT_EQ(ERROR_INVALID_NAME, wallet_winfile::replace(file.handle, directory.handle, L"..\\outside"));
+    ASSERT_EQ(ERROR_SUCCESS, wallet_winfile::replace(file.handle, directory.handle, L"wallet"));
+    ASSERT_TRUE(CloseHandle(file.handle));
+    file.handle = INVALID_HANDLE_VALUE;
+    EXPECT_FALSE(boost::filesystem::exists(root / "temporary"));
+    EXPECT_EQ(3u, boost::filesystem::file_size(root / "wallet"));
+}
+#endif
