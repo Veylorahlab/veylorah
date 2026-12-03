@@ -51,7 +51,7 @@ WALLET_DIRECTORY = builddir + "/functional-tests-directory"
 FUNCTIONAL_TESTS_DIRECTORY = builddir + "/tests/functional_tests"
 DIFFICULTY = 10
 
-veylorahd_base = [builddir + "/bin/veylorahd", "--regtest", "--fixed-difficulty", str(DIFFICULTY), "--p2p-bind-port", "veylorahd_p2p_port", "--rpc-bind-port", "veylorahd_rpc_port", "--zmq-rpc-bind-port", "veylorahd_zmq_port", "--zmq-pub", "veylorahd_zmq_pub", "--non-interactive", "--disable-dns-checkpoints", "--check-updates", "disabled", "--rpc-ssl", "disabled", "--data-dir", "veylorahd_data_dir", "--log-level", "1", "--rpc-max-connections-per-private-ip", "100", "--rpc-max-connections", "100"]
+veylorahd_base = [os.environ.get("VEYLORAH_REGTEST_DAEMON", builddir + "/tests/regtest/veylorah_regtest_daemon"), "--regtest", "--p2p-bind-ip", "127.0.0.1", "--fixed-difficulty", str(DIFFICULTY), "--p2p-bind-port", "veylorahd_p2p_port", "--rpc-bind-port", "veylorahd_rpc_port", "--zmq-rpc-bind-port", "veylorahd_zmq_port", "--zmq-pub", "veylorahd_zmq_pub", "--non-interactive", "--disable-dns-checkpoints", "--check-updates", "disabled", "--rpc-ssl", "disabled", "--data-dir", "veylorahd_data_dir", "--log-level", "1", "--rpc-max-connections-per-private-ip", "100", "--rpc-max-connections", "100"]
 
 veylorahd_extra = [
   ["--offline"],

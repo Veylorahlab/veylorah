@@ -248,10 +248,17 @@ int main(int argc, char const * argv[])
 
     try {
       const auto network = cryptonote::core::get_network_type_from_args(vm);
+#ifdef VEYLORAH_REGTEST_DRIVER
+      if (network != cryptonote::FAKECHAIN) {
+        std::cerr << "The regression test daemon requires --regtest." << ENDL;
+        return 1;
+      }
+#else
       if (network == cryptonote::STAGENET || network == cryptonote::FAKECHAIN) {
         std::cerr << "This Veylorah release supports mainnet and isolated testnet only." << ENDL;
         return 1;
       }
+#endif
       if (network == cryptonote::MAINNET && !cryptonote::veylorah_mainnet_ready()) {
         std::cerr << "Mainnet is not configured. Supply owner-generated public funding addresses with mainnet/configure.py and rebuild." << ENDL;
         return 1;
