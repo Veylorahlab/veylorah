@@ -6,7 +6,7 @@ target = ["x86_64-unknown-linux-gnu"]
 # It is set through rustflags, which (unlike `linker`) do not apply to build scripts.
 # A static relocation model ensures that binsec sees absolute entrypoint addresses.
 [target.x86_64-unknown-linux-gnu]
-rustflags = ["-C", "linker=rust-lld", "-C", "linker-flavor=ld.lld", "-C", "relocation-model=static"]
+rustflags = ["-C", "linker=rust-lld", "-C", "linker-flavor=ld.lld", "-C", "relocation-model=static", "-C", "link-arg=--undefined=__checkct_public_rand"]
 
 [unstable]
 # alloc is needed because dalek-ff-group enables `alloc` features in its dependencies; without it
