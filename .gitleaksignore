@@ -322,3 +322,4 @@
 94072fb03d12ad885fd05343b23170a3e084d15c:tests/unit_tests/base58.cpp:generic-api-key:470
 5f3bee120b44e2f2f9653a727141954fab191eb8:tests/unit_tests/base58.cpp:generic-api-key:470
 abcc2f81528556fe108a408e75fb332d9d596bc9:docs/veylorah/SECRET-SCAN-EXCEPTIONS.md:generic-api-key:18
+52bf2d543dd1f27776352ab4b1ea58bb92229650:.github/workflows/depends.yml:generic-api-key:90
