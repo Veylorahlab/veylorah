@@ -9,6 +9,7 @@ on:
     branches: [main]
     paths:
       - 'external/crypto-bigint-veylorah/**'
+      - 'contrib/ci/checkct/**'
       - 'external/monero-oxide-veylorah/crypto/helioselene/**'
       - 'external/monero-oxide-veylorah/crypto/divisors/**'
       - 'src/fcmp_pp/fcmp_pp_rust/Cargo.*'
@@ -17,6 +18,7 @@ on:
     branches: [main]
     paths:
       - 'external/crypto-bigint-veylorah/**'
+      - 'contrib/ci/checkct/**'
       - 'external/monero-oxide-veylorah/crypto/helioselene/**'
       - 'external/monero-oxide-veylorah/crypto/divisors/**'
       - 'src/fcmp_pp/fcmp_pp_rust/Cargo.*'
@@ -40,13 +42,36 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: Ledger-Donjon/cargo-checkct@85271e5ce9eab9ba895c62c8b5d4129810a635a0
+      - name: Check out the pinned checker
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
+          repository: Ledger-Donjon/cargo-checkct
+          ref: 85271e5ce9eab9ba895c62c8b5d4129810a635a0
+          path: .timing-checker
+          persist-credentials: false
+
+      - name: Add the x86_64 instruction model to the checker template
+        shell: python
+        run: |
+          from pathlib import Path
+          model = Path("contrib/ci/checkct/movmskps.binsec").read_text()
+          # The checker renders this template with Rust format!().
+          with Path(".timing-checker/template/driver.binsec").open("a") as out:
+              out.write("\n" + model.replace("{", "{{").replace("}", "}}"))
+
+      - uses: ./.timing-checker
+        with:
+          setup-only: 'true'
           directory: external/crypto-bigint-veylorah
-          # Division checks catch variable-time `div` on secret operands (KyberSlash class).
-          checks: control-flow,memory-access,dividend,divisor
-          # invert/sqrt are long exponentiations; give BINSEC time to conclude.
-          timeout: '3600'
-          # An inconclusive result is a failure: sign-off needs a definite answer.
-          skip-unknown: 'false'
-          all-leaks: 'true'
+
+      - name: Verify instruction semantics and secret propagation
+        run: python3 contrib/ci/checkct/test-model.py
+
+      - name: Install the pinned driver compiler
+        working-directory: external/crypto-bigint-veylorah/checkct
+        run: rustup toolchain install
+
+      - name: Check all drivers, failing on inconclusive results
+        run: |
+          cargo-checkct run --dir external/crypto-bigint-veylorah --timeout 3600 \
+            --checks control-flow,memory-access,dividend,divisor --all-leaks
