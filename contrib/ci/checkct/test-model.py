@@ -14,10 +14,27 @@ with tempfile.TemporaryDirectory() as work:
             lanes = [((m >> i & 1) << 31) | ((low ^ (i * 0x11111111)) & 0x7fffffff)
                      for i in range(4)]
             rows.append(".long " + ",".join(map(str, lanes)) + f"\n.quad {m}")
+    # LAHF records SF, ZF, AF, PF and CF. SETO records OF without changing flags.
+    # Each checked flag takes both values across these three additions.
+    flags = []
+    for a, b, ah, overflow in [(128, 128, 0x47, 1), (127, 1, 0x92, 1), (0, 1, 0x02, 0)]:
+        flags.append(f"""
+    mov ${a}, %dl
+    add ${b}, %dl
+    movmskps %xmm0, %eax
+    seto %dl
+    lahf
+    cmp ${ah}, %ah
+    jne bad
+    cmp ${overflow}, %dl
+    jne bad
+""")
     asm = """
 .text
 .global _start,ok,bad,finish,secret_probe
 _start:
+    movdqu cases(%rip), %xmm0
+""" + "".join(flags) + """
     lea cases(%rip), %rdi
     mov $48, %ecx
 again:
