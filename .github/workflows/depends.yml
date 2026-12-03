@@ -1,5 +1,8 @@
 name: ci/gh-actions/depends
 
+permissions:
+  contents: read
+
 on:
   push:
     paths-ignore:
@@ -81,6 +84,7 @@ jobs:
       run: apt update; apt -y install ca-certificates curl
     - name: prepare apple-darwin
       if: ${{ matrix.toolchain.host == 'x86_64-apple-darwin' || matrix.toolchain.host == 'arm64-apple-darwin' }}
+      shell: bash
       run: |
           set -euo pipefail
 
