@@ -2,10 +2,13 @@
 
 # Release-check verification steps
 
-Run these from the unpacked package directory. They are read-only: no live node, data directory or network is used.
+Run these from the unpacked package directory only after the outer archive has matched the SHA-256
+received through the separately authenticated channel required by `OPERATOR-GUIDE.md` §2. The
+package-local checksum is a post-authentication corruption check, not a publisher identity check.
+These commands are read-only: no live node, data directory or network is used.
 
 ```
-sha256sum -c SHA256SUMS
+sha256sum --check --strict SHA256SUMS
 ./bin/veylorahd --version
 python3 tools/release-check.py --bin bin          # add --rpc-port/--p2p-port if 58281/58280 are taken
 ```
