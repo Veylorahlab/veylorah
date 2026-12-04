@@ -37,6 +37,7 @@
 #include <unordered_map>
 #include "net_utils_base.h"
 #include "http_auth.h"
+#include "http_host_check.h"
 #include "http_base.h"
 #include "syncobj.h"
 
@@ -58,6 +59,8 @@ namespace net_utils
 		{
 			std::string m_folder;
 			std::vector<std::string> m_access_control_origins;
+			//! Set when every address the server listens on is a loopback address.
+			bool m_local_only{false};
 			std::unordered_map<std::string, std::size_t> m_connections;
 			boost::optional<login> m_user;
 			size_t m_max_content_length{std::numeric_limits<size_t>::max()};
@@ -238,10 +241,17 @@ namespace net_utils
 				}
 				return false; // not a browser: command line tools, wallets, pool software
 			}
+			//! \return True if this server listens on this machine only and the request was sent
+			//!   to it under some other name. See `is_foreign_host_request`.
+			bool is_request_for_foreign_host(const http_request_info& query_info) const
+			{
+				return m_config.m_local_only &&
+					is_foreign_host_request(query_info.m_header_info.m_host, m_config.m_access_control_origins);
+			}
 			boost::optional<http_response_info> handle_request_header(const http_request_info& query_info) override
 			{
 				// Refuse before authentication and before the body is read or any handler runs.
-				if (is_cross_site_browser_request(query_info))
+				if (is_cross_site_browser_request(query_info) || is_request_for_foreign_host(query_info))
 				{
 					http_response_info response{};
 					response.m_response_code = 403;
