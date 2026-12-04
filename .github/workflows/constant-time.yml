@@ -1,0 +1,77 @@
+name: Constant-time checks
+
+# RUSTSEC-2026-0387: formally checks (cargo-checkct + BINSEC) that the crypto-bigint, dalek-ff-group
+# and helioselene arithmetic reached by FCMP++ wallet proving compiles to code that does not branch,
+# or index memory, on secret values. See external/crypto-bigint-veylorah/VEYLORAH-FORK.md.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'external/crypto-bigint-veylorah/**'
+      - 'contrib/ci/checkct/**'
+      - 'external/monero-oxide-veylorah/crypto/helioselene/**'
+      - 'external/monero-oxide-veylorah/crypto/divisors/**'
+      - 'src/fcmp_pp/fcmp_pp_rust/Cargo.*'
+      - '.github/workflows/constant-time.yml'
+  pull_request:
+    branches: [main]
+    paths:
+      - 'external/crypto-bigint-veylorah/**'
+      - 'contrib/ci/checkct/**'
+      - 'external/monero-oxide-veylorah/crypto/helioselene/**'
+      - 'external/monero-oxide-veylorah/crypto/divisors/**'
+      - 'src/fcmp_pp/fcmp_pp_rust/Cargo.*'
+      - '.github/workflows/constant-time.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: constant-time-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checkct:
+    name: cargo-checkct (x86_64)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Check out the pinned checker
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: Ledger-Donjon/cargo-checkct
+          ref: 85271e5ce9eab9ba895c62c8b5d4129810a635a0
+          path: .timing-checker
+          persist-credentials: false
+
+      - name: Add the x86_64 instruction model to the checker template
+        shell: python
+        run: |
+          from pathlib import Path
+          model = Path("contrib/ci/checkct/movmskps.binsec").read_text()
+          # The checker renders this template with Rust format!().
+          with Path(".timing-checker/template/driver.binsec").open("a") as out:
+              out.write("\n" + model.replace("{", "{{").replace("}", "}}"))
+
+      - uses: ./.timing-checker
+        with:
+          setup-only: 'true'
+          directory: external/crypto-bigint-veylorah
+
+      - name: Verify instruction semantics and secret propagation
+        run: python3 contrib/ci/checkct/test-model.py
+
+      - name: Install the pinned driver compiler
+        working-directory: external/crypto-bigint-veylorah/checkct
+        run: rustup toolchain install
+
+      - name: Check all drivers, failing on inconclusive results
+        run: |
+          cargo-checkct run --dir external/crypto-bigint-veylorah --timeout 3600 \
+            --checks control-flow,memory-access,dividend,divisor --all-leaks

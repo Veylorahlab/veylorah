@@ -32,7 +32,9 @@ flexible-transcript = { version = "0.3", default-features = false, features = ["
 modular-frost = { version = "0.11", default-features = false, features = ["ed25519"] }
 
 [patch.crates-io]
-crypto-bigint = { git = "https://github.com/kayabaNerve/crypto-bigint", branch = "c-repr" }
+# In-tree copy of kayabaNerve/crypto-bigint c-repr @ 78352771 (0.5.5 + repr(C)).
+# See external/crypto-bigint-veylorah/VEYLORAH-FORK.md (RUSTSEC-2026-0387).
+crypto-bigint = { path = "../../../external/crypto-bigint-veylorah" }
 
 [profile.dev]
 lto = "off"
