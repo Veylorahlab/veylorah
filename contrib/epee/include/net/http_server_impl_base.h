@@ -84,6 +84,13 @@ namespace epee
       std::sort(access_control_origins.begin(), access_control_origins.end());
       m_net_server.get_config_object().m_access_control_origins = std::move(access_control_origins);
 
+      // When nothing but this machine can connect, requests are expected under this machine's
+      // own name. That lets the handler refuse a browser led here under another site's name.
+      const bool ipv4_bound = require_ipv4 || !use_ipv6;
+      m_net_server.get_config_object().m_local_only =
+        (!ipv4_bound || net_utils::http::is_loopback_literal(bind_ip)) &&
+        (!use_ipv6 || net_utils::http::is_loopback_literal(bind_ipv6_address));
+
       m_net_server.get_config_object().m_user = std::move(user);
       m_net_server.get_config_object().m_max_public_ip_connections = max_public_ip_connections;
       m_net_server.get_config_object().m_max_private_ip_connections = max_private_ip_connections;
