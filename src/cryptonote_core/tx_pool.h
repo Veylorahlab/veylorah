@@ -430,6 +430,7 @@ namespace cryptonote
     struct tx_details
     {
       cryptonote::blobdata tx_blob; //!< the transaction's binary blob
+      bool pruned;  //!< whether the transaction blob contains only the transaction base
       size_t weight;  //!< the transaction's weight
       uint64_t fee;  //!< the transaction's fee amount
       crypto::hash max_used_block_id;  //!< the hash of the highest block referenced by an input

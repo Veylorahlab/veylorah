@@ -719,6 +719,7 @@ namespace cryptonote
 
       // Fetch tx blob
       td.tx_blob = m_blockchain.get_txpool_tx_blob(txid, relay_category::all);
+      td.pruned = meta.pruned;
 
       // Fill in other details from meta entry
       td.weight = meta.weight;

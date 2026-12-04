@@ -283,21 +283,32 @@ namespace rpc
     if (!missed_vec.empty())
     {
       std::unordered_set<crypto::hash> missed_set(missed_vec.begin(), missed_vec.end());
-      std::vector<cryptonote::transaction> pool_txs;
+      std::vector<std::pair<crypto::hash, tx_memory_pool::tx_details>> pool_txs;
 
-      m_core.get_pool_transactions(pool_txs);
+      // look up only the requested hashes, and only among publicly relayed pool entries
+      if (!m_core.get_pool_transactions_info(missed_vec, pool_txs, false))
+        pool_txs.clear();
 
-      for (const auto& tx : pool_txs)
+      for (const auto& entry : pool_txs)
       {
-        crypto::hash h = get_transaction_hash(tx);
+        const crypto::hash& h = entry.first;
+        const tx_memory_pool::tx_details& td = entry.second;
 
-        if (missed_set.erase(h))
-        {
-          found_hashes.push_back(h);
-          found_txs_vec.push_back(tx);
-          heights.push_back(std::numeric_limits<uint64_t>::max());
-          in_pool.push_back(true);
-        }
+        if (!missed_set.count(h))
+          continue;
+
+        cryptonote::transaction tx;
+        const bool parsed = td.pruned
+          ? parse_and_validate_tx_base_from_blob(td.tx_blob, tx)
+          : parse_and_validate_tx_from_blob(td.tx_blob, tx);
+        if (!parsed)
+          continue;
+
+        missed_set.erase(h);
+        found_hashes.push_back(h);
+        found_txs_vec.push_back(std::move(tx));
+        heights.push_back(std::numeric_limits<uint64_t>::max());
+        in_pool.push_back(true);
       }
       missed_vec.assign(missed_set.begin(), missed_set.end());
     }
