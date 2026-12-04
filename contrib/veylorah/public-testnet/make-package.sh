@@ -63,7 +63,7 @@ HDR
   echo "| Veylorah \`src/\` tree object | \`$(cd "$REPO" && git rev-parse HEAD:src)\` |"
   echo "| Upstream base | Monero \`v0.19.0.0-beta.3.1\`, commit \`d80596ad18110390b6ca97a77e29aba36f4644c9\` |"
   echo "| monero-oxide (FCMP++, Generalized Bulletproofs, divisors, helioselene, ed25519, FROST SA/L) | rev \`31c26d96eaadbba910ffe3613ad8b4cf9c598a93\`, vendored as \`external/monero-oxide-veylorah\` (tree \`$(cd "$REPO" && git rev-parse HEAD:external/monero-oxide-veylorah)\`); only change: the fcmp++ \`multisig\` feature enables \`rand_chacha\` |"
-  echo "| crypto-bigint patch | kayabaNerve/crypto-bigint branch c-repr, commit \`$(grep -A3 'name = "crypto-bigint"' "$REPO/src/fcmp_pp/fcmp_pp_rust/Cargo.lock" | grep -o '#[0-9a-f]*' | head -1 | tr -d '#')\` |"
+  echo "| crypto-bigint patch | in-tree copy external/crypto-bigint-veylorah (kayabaNerve/crypto-bigint c-repr @ 78352771) |"
   echo "| fcmp_pp_rust Cargo.lock | sha256 \`$(sha256sum "$REPO/src/fcmp_pp/fcmp_pp_rust/Cargo.lock" | cut -c1-64)\` (\`cargo build --locked\`) |"
   echo "| Submodules | $(cd "$REPO" && git submodule status | awk '{gsub("^-","",$1); printf "%s %s; ", $2, substr($1,1,12)}') |"
   echo "| Toolchain used | $(rustc --version), $(gcc --version | head -1) |"

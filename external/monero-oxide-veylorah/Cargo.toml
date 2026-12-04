@@ -72,6 +72,11 @@ monero-fcmp-plus-plus-generators = { opt-level = 3 }
 monero-fcmp-plus-plus = { opt-level = 3 }
 monero-oxide = { opt-level = 3 }
 
+# Veylorah: same in-tree crypto-bigint as src/fcmp_pp/fcmp_pp_rust, so tests here exercise the
+# arithmetic the wallet ships. See ../crypto-bigint-veylorah/VEYLORAH-FORK.md.
+[patch.crates-io]
+crypto-bigint = { path = "../crypto-bigint-veylorah" }
+
 [profile.dev]
 panic = "abort"
 overflow-checks = true

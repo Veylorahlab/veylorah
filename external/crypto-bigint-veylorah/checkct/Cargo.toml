@@ -1,0 +1,18 @@
+[workspace]
+members = ["driver", "dalek_field", "helioselene_field"]
+resolver = "2"
+
+# Mirrors the wallet's release profile (src/fcmp_pp/fcmp_pp_rust/Cargo.toml) as far as a
+# freestanding driver allows. overflow-checks = true matters: a check on a secret value is a
+# secret-dependent branch.
+[profile.release]
+debug = true
+panic = "abort"
+opt-level = 3
+codegen-units = 1
+lto = "thin"
+overflow-checks = true
+
+# Everything here uses the in-tree crypto-bigint, as the wallet does.
+[patch.crates-io]
+crypto-bigint = { path = ".." }

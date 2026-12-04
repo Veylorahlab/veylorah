@@ -17,6 +17,10 @@ fetched from the upstream git repository any more.
    `sal/legacy_multisig.rs` import `rand_chacha` unconditionally, so `--features multisig` did
    not compile. No source file is changed.
 
+2. `Cargo.toml` (workspace): `[patch.crates-io]` points `crypto-bigint` at
+   `../crypto-bigint-veylorah`, the same copy the wallet build uses, so tests here run the
+   shipped arithmetic. See `external/crypto-bigint-veylorah/VEYLORAH-FORK.md`.
+
 No cryptographic code is modified. FCMP++ multisig uses the upstream
 `sal::legacy_multisig::SalLegacyAlgorithm` unchanged.
 
