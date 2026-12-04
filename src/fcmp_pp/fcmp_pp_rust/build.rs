@@ -4,11 +4,33 @@
 // such a compiler; this script enforces the same rule for every route, including a direct
 // `cargo build` in this directory. A nightly/dev compiler is accepted only when the serial
 // backend is forced with `--cfg curve25519_dalek_backend="serial"` (the sanitizer build).
+//
+// Second guard: on x86 a release build must keep constant-time selections as conditional
+// moves (see .cargo/config.toml). RUSTFLAGS or CARGO_ENCODED_RUSTFLAGS from the environment
+// replace the flags in that file, so the flag is checked here for every route.
 use std::{env, process::Command};
+
+include!("build_flags.rs");
 
 fn main() {
   println!("cargo:rerun-if-changed=build.rs");
+  println!("cargo:rerun-if-changed=build_flags.rs");
   println!("cargo:rerun-if-env-changed=RUSTC");
+  println!("cargo:rerun-if-env-changed=RUSTFLAGS");
+  println!("cargo:rerun-if-env-changed=CARGO_ENCODED_RUSTFLAGS");
+  println!("cargo:rerun-if-changed=.cargo/config.toml");
+
+  let x86 = env::var("CARGO_CFG_TARGET_ARCH").map(|v| v == "x86_64" || v == "x86").unwrap_or(false);
+  let release = env::var("PROFILE").map(|v| v == "release").unwrap_or(false);
+  let flags = env::var("CARGO_ENCODED_RUSTFLAGS").unwrap_or_default();
+  if x86 && release && !keeps_selects(&flags) {
+    panic!(
+      "This release build would not keep constant-time selections branch-free. Build without \
+       RUSTFLAGS/CARGO_ENCODED_RUSTFLAGS in the environment, or include \
+       '-C llvm-args=-{CMOV_CONVERTER}=false' in them and nothing that turns it back on. \
+       See .cargo/config.toml."
+    );
+  }
 
   let rustc = env::var("RUSTC").unwrap_or_else(|_| "rustc".to_string());
   let output = Command::new(&rustc)
@@ -16,15 +38,15 @@ fn main() {
     .output()
     .unwrap_or_else(|e| panic!("cannot run the Rust compiler '{rustc}': {e}"));
   let text = String::from_utf8_lossy(&output.stdout);
-  let release = text.lines().find_map(|line| line.strip_prefix("release: ")).unwrap_or("").trim();
+  let version = text.lines().find_map(|line| line.strip_prefix("release: ")).unwrap_or("").trim();
 
-  let unstable = release.is_empty() || release.contains("nightly") || release.contains("dev");
+  let unstable = version.is_empty() || version.contains("nightly") || version.contains("dev");
   let serial_backend =
     env::var("CARGO_CFG_CURVE25519_DALEK_BACKEND").map(|v| v == "serial").unwrap_or(false);
 
   if unstable && !serial_backend {
     panic!(
-      "Veylorah must be built with a stable Rust compiler (found release '{release}'). \
+      "Veylorah must be built with a stable Rust compiler (found release '{version}'). \
        A nightly/dev compiler is only allowed with \
        RUSTFLAGS='--cfg curve25519_dalek_backend=\"serial\"'. See RUSTSEC-2026-0620."
     );

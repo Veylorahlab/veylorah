@@ -1202,3 +1202,9 @@ pub unsafe extern "C" fn fcmp_pp_verify(inputs: Slice<*const FcmpPpVerifyInput>)
 #[cfg(all(target_os = "windows", target_arch = "x86"))]
 #[no_mangle]
 pub extern "C" fn _Unwind_Resume() {}
+
+// The build guard's flag parser, compiled here only so `cargo test` runs its tests.
+#[cfg(test)]
+#[allow(dead_code)]
+#[path = "../build_flags.rs"]
+mod build_flags;

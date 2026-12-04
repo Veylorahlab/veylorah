@@ -152,6 +152,16 @@ if(CMAKE_BUILD_TYPE STREQUAL "Debug")
   endif()
   set(TARGET_DIR "debug")
 else ()
+  # The field arithmetic selects between values with masks so that no branch depends on
+  # secret data. On x86 the compiler may turn such a selection back into a conditional branch.
+  # Switch that conversion off for every crate in this library. Cargo prefers
+  # CARGO_ENCODED_RUSTFLAGS to RUSTFLAGS, so remove it; build.rs refuses a release build
+  # that does not carry the flag.
+  if(RUST_ARCH MATCHES "^(x86_64|i[3-6]86)$")
+    list(APPEND VEYLORAH_CARGO_ENV
+      "--unset=CARGO_ENCODED_RUSTFLAGS"
+      "RUSTFLAGS=-C llvm-args=-x86-cmov-converter=false")
+  endif()
   set(CARGO_CMD cargo build --locked --target "${RUST_TARGET}" --release ${CARGO_OPTIONS})
   set(TARGET_DIR "release")
 endif ()
