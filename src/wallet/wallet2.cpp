@@ -59,6 +59,7 @@
 #include <openssl/pem.h>
 #ifdef WIN32
 #include <windows.h>
+#include "windows_wallet_file.h"
 #else
 #include <fcntl.h>
 #include <sys/stat.h>
@@ -255,7 +256,7 @@ namespace
     }
 
     DWORD owner_size = 0;
-    GetTokenInformation(process_token, TokenOwner, nullptr, 0, &owner_size);
+    GetTokenInformation(process_token, TokenUser, nullptr, 0, &owner_size);
     if (GetLastError() != ERROR_INSUFFICIENT_BUFFER)
     {
       const DWORD error = GetLastError();
@@ -265,7 +266,7 @@ namespace
     }
 
     std::vector<std::max_align_t> owner_buffer((owner_size + sizeof(std::max_align_t) - 1) / sizeof(std::max_align_t));
-    if (!GetTokenInformation(process_token, TokenOwner, owner_buffer.data(), owner_size, &owner_size))
+    if (!GetTokenInformation(process_token, TokenUser, owner_buffer.data(), owner_size, &owner_size))
     {
       const DWORD error = GetLastError();
       CloseHandle(process_token);
@@ -274,7 +275,7 @@ namespace
     }
     CloseHandle(process_token);
 
-    const PSID owner = reinterpret_cast<const TOKEN_OWNER *>(owner_buffer.data())->Owner;
+    const PSID owner = reinterpret_cast<const TOKEN_USER *>(owner_buffer.data())->User.Sid;
     const DWORD acl_size = sizeof(ACL) + sizeof(ACCESS_ALLOWED_ACE) + GetLengthSid(owner) - sizeof(DWORD);
     std::vector<std::max_align_t> acl_buffer((acl_size + sizeof(std::max_align_t) - 1) / sizeof(std::max_align_t));
     PACL acl = reinterpret_cast<PACL>(acl_buffer.data());
@@ -282,37 +283,26 @@ namespace
     if (!InitializeAcl(acl, acl_size, ACL_REVISION) ||
         !AddAccessAllowedAce(acl, ACL_REVISION, FILE_GENERIC_READ | FILE_GENERIC_WRITE | DELETE, owner) ||
         !InitializeSecurityDescriptor(&descriptor, SECURITY_DESCRIPTOR_REVISION) ||
-        !SetSecurityDescriptorDacl(&descriptor, TRUE, acl, FALSE))
+        !SetSecurityDescriptorDacl(&descriptor, TRUE, acl, FALSE) ||
+        !SetSecurityDescriptorControl(&descriptor, SE_DACL_PROTECTED, SE_DACL_PROTECTED))
     {
       const DWORD error = GetLastError();
       CloseHandle(directory);
       return std::error_code(error, std::system_category());
     }
-    SECURITY_ATTRIBUTES attributes{sizeof(SECURITY_ATTRIBUTES), &descriptor, FALSE};
-
     HANDLE file = INVALID_HANDLE_VALUE;
-    std::wstring temporary_wide;
+    DWORD create_error = ERROR_FILE_EXISTS;
     for (unsigned attempt = 0; attempt < 16; ++attempt)
     {
-      try
-      {
-        temporary_wide = epee::string_tools::utf8_to_utf16((parent / wallet_temp_filename()).string());
-      }
-      catch (...)
-      {
-        CloseHandle(directory);
-        return std::make_error_code(std::errc::invalid_argument);
-      }
-      file = CreateFileW(temporary_wide.c_str(), GENERIC_WRITE | DELETE, 0, &attributes,
-        CREATE_NEW, FILE_ATTRIBUTE_NORMAL | FILE_FLAG_WRITE_THROUGH, nullptr);
-      if (file != INVALID_HANDLE_VALUE || (GetLastError() != ERROR_FILE_EXISTS && GetLastError() != ERROR_ALREADY_EXISTS))
+      const auto name = wallet_temp_filename();
+      create_error = wallet_winfile::create(directory, std::wstring(name.begin(), name.end()), &descriptor, file);
+      if (create_error != ERROR_FILE_EXISTS && create_error != ERROR_ALREADY_EXISTS)
         break;
     }
-    if (file == INVALID_HANDLE_VALUE)
+    if (create_error != ERROR_SUCCESS)
     {
-      const DWORD error = GetLastError();
       CloseHandle(directory);
-      return std::error_code(error, std::system_category());
+      return std::error_code(create_error, std::system_category());
     }
 
     BY_HANDLE_FILE_INFORMATION file_info{};
@@ -320,8 +310,7 @@ namespace
     if (!file_info_read || (file_info.dwFileAttributes & (FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_REPARSE_POINT)))
     {
       const DWORD error = file_info_read ? ERROR_ACCESS_DENIED : GetLastError();
-      CloseHandle(file);
-      DeleteFileW(temporary_wide.c_str());
+      wallet_winfile::discard(file);
       CloseHandle(directory);
       return std::error_code(error, std::system_category());
     }
@@ -335,8 +324,7 @@ namespace
       {
         const DWORD system_error = GetLastError();
         const DWORD error = system_error == ERROR_SUCCESS ? ERROR_WRITE_FAULT : system_error;
-        CloseHandle(file);
-        DeleteFileW(temporary_wide.c_str());
+        wallet_winfile::discard(file);
         CloseHandle(directory);
         return std::error_code(error, std::system_category());
       }
@@ -345,25 +333,15 @@ namespace
     if (!FlushFileBuffers(file))
     {
       const DWORD error = GetLastError();
-      CloseHandle(file);
-      DeleteFileW(temporary_wide.c_str());
+      wallet_winfile::discard(file);
       CloseHandle(directory);
       return std::error_code(error, std::system_category());
     }
 
-    const std::size_t rename_size = offsetof(FILE_RENAME_INFO, FileName) + destination_leaf_wide.size() * sizeof(wchar_t);
-    std::vector<std::max_align_t> rename_buffer((rename_size + sizeof(std::max_align_t) - 1) / sizeof(std::max_align_t));
-    FILE_RENAME_INFO *rename_info = reinterpret_cast<FILE_RENAME_INFO *>(rename_buffer.data());
-    rename_info->ReplaceIfExists = TRUE;
-    rename_info->RootDirectory = directory;
-    rename_info->FileNameLength = static_cast<DWORD>(destination_leaf_wide.size() * sizeof(wchar_t));
-    std::memcpy(rename_info->FileName, destination_leaf_wide.data(), rename_info->FileNameLength);
-
-    if (!SetFileInformationByHandle(file, FileRenameInfo, rename_info, static_cast<DWORD>(rename_size)))
+    const DWORD error = wallet_winfile::replace(file, directory, destination_leaf_wide);
+    if (error != ERROR_SUCCESS)
     {
-      const DWORD error = GetLastError();
-      CloseHandle(file);
-      DeleteFileW(temporary_wide.c_str());
+      wallet_winfile::discard(file);
       CloseHandle(directory);
       return std::error_code(error, std::system_category());
     }
