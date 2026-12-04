@@ -38,6 +38,10 @@ LD_LIBRARY_PATH="\$D/lib\${LD_LIBRARY_PATH:+:\$LD_LIBRARY_PATH}" exec "\$D/libex
 W
   chmod +x "$OUT/bin/$e"
 done
+# Check the stripped Linux x86-64 artifacts before completing the candidate package.
+python3 -B "$REPO/contrib/veylorah/checks/field-select-branch-scan-test.py"
+python3 -B "$REPO/contrib/veylorah/checks/field-select-branch-scan.py" \
+  "$OUT/libexec/veylorahd" "$OUT/libexec/veylorah-wallet-cli" "$OUT/libexec/veylorah-wallet-rpc"
 # bundle shared libraries except the glibc core and OpenSSL (libssl/libcrypto 3 come from the system:
 # same soname on Ubuntu 24.04 and 26.04). The bundled stock libsodium has CPUID-dispatched AVX-512 code;
 # BUILD-INFO.txt lists the scan of every shipped file. Our executables must have 0 (checked below).

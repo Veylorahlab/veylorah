@@ -32,6 +32,10 @@ done
 for e in "$OUT"/libexec/*; do ldd "$e"; done | awk '/=>/ {print $3}' | sort -u | while read -r l; do
   case "$(basename "$l")" in libc.so*|libm.so*|libresolv.so*|ld-linux*|libdl.so*|libpthread.so*|librt.so*) ;; *) cp -L "$l" "$OUT/lib/";; esac
 done
+# Refuse to package programs whose field arithmetic selects a reduction constant by branching.
+python3 "$REPO/contrib/veylorah/checks/field-select-branch-scan-test.py"
+python3 "$REPO/contrib/veylorah/checks/field-select-branch-scan.py" \
+  "$OUT/libexec/veylorahd" "$OUT/libexec/veylorah-wallet-cli" "$OUT/libexec/veylorah-wallet-rpc"
 cp "$SRC/deploy-testnet.sh" "$SRC/check-testnet.sh" "$SRC/uninstall-testnet.sh" "$SRC/faucet-setup.sh" "$SRC/faucet.py" "$SRC/verify-external.sh" "$SRC/README-TESTNET.md" "$OUT/"
 mkdir -p "$OUT/xmrig"
 cp "$SRC/../xmrig-rx2-light/0001-RandomX-x86-JIT-apply-the-RandomX-v2-prefetch-tweak-.patch" "$SRC/XMRIG-LIGHT-MODE.md" "$OUT/xmrig/"
@@ -41,7 +45,8 @@ echo "fcmp-public-testnet-${COMMIT:0:12}" > "$OUT/VERSION"
   echo "build-source: fresh detached worktree at the source commit (external build directories are not accepted)"
   echo "arch: $(grep '^ARCH:' "$B/CMakeCache.txt" | cut -d= -f2) (CMake ARCH; C/C++ -march=$(grep -o 'march=[a-z0-9-]*' "$B/compile_commands.json" | sort -u | cut -d= -f2 | tr '\n' ' '))"
   echo "extra-isa-flags: $(grep -o '\-maes\|-mavx[0-9a-z]*\|-mssse3' "$B/compile_commands.json" | sort | uniq -c | tr '\n' ' ') (-mavx2/-mssse3 only on RandomX argon2 files selected at runtime; AES selected at runtime)"
-  echo "rust: $(rustc --version); RUSTFLAGS empty, no cargo config: target-cpu = rustc default (x86-64)"
+  echo "rust: $(rustc --version); RUSTFLAGS=-C llvm-args=-x86-cmov-converter=false (set by the build); target-cpu = rustc default (x86-64)"
+  echo "field-select-branch-scan: passed for veylorahd, veylorah-wallet-cli, veylorah-wallet-rpc"
   echo "public-testnet: VEYLORAH_PUBLIC_FCMP_TESTNET=ON (H=60, v17=120, v18=140)"
   for e in "$OUT"/libexec/* "$OUT"/lib/*; do
     n=$(objdump -d --no-show-raw-insn "$e" 2>/dev/null | grep -cE '%zmm|%k[1-7]\b|\{%k[0-7]\}' || true)
