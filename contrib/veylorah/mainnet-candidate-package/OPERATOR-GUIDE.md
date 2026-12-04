@@ -17,6 +17,8 @@ genesis, under the H = 10000 rules.
 ## 0. Gates and abort rule (project team)
 
 Keep the candidate in "replay only" status until all of these hold:
+- The outer candidate archive matches the SHA-256 value received through a separately authenticated
+  channel, before the archive is extracted or any package-local file is trusted (§2).
 - `tools/release-check.py --bin bin` prints `RESULT: PASS`. This covers the production identity, the funding and H = 10000 checks, the placeholder v17/v18, and the offline mainnet start (§6).
 - The mainnet replay (§5), run **after block 10000**, prints `IDENTICAL` and `ISSUANCE MODEL MATCHES FROM GENESIS` up to the live tip.
 - The live node stays on the H = 10000 release during the replay. Its service, unit file and data are never touched.
@@ -28,16 +30,46 @@ Keep the candidate in "replay only" status until all of these hold:
 Nothing on the live node. Every node operator, pool and miner keeps running the **H = 10000 release**.
 The owner runs only the replay, once mainnet is past block 10000.
 
-## 2. Verify the download
+## 2. Authenticate the archive before extraction
+
+The project team must send both the expected archive SHA-256 and these pre-extraction instructions
+through a separately authenticated channel whose identity does not depend on the artifact host or
+transfer. If that independently delivered value is unavailable, stop. Do not use a digest from the
+download location, the archive, or an adjacent `.sha256` file as the trust anchor.
+
+Run only system tools until the outer archive has matched the independently delivered digest. Set
+`ARCHIVE` to the unopened artifact's exact filename and paste the 64 lowercase hexadecimal digits
+from the authenticated channel:
 
 ```
-sha256sum -c SHA256SUMS                  # every line must say OK
+ARCHIVE=./veylorah-fcmp-candidate.tar.gz
+EXPECTED_ARCHIVE_SHA256='paste the authenticated 64-digit archive SHA-256 here'
+
+printf '%s\n' "$EXPECTED_ARCHIVE_SHA256" | grep -Eq '^[0-9a-f]{64}$' \
+  && printf '%s  %s\n' "$EXPECTED_ARCHIVE_SHA256" "$ARCHIVE" | sha256sum --check --strict - \
+  || echo "ARCHIVE NOT AUTHENTICATED: do not extract it"
+# The check above must print: <archive>: OK   and must not print ARCHIVE NOT AUTHENTICATED
+```
+
+Stop on any error or mismatch. Only after the outer check prints `OK` may you extract the archive,
+enter its single candidate directory, and perform the package's post-authentication corruption and
+release checks. Extract into a new directory so stale or unlisted files cannot be imported or run:
+
+```
+EXTRACT_ROOT=./authenticated-candidate
+mkdir -- "$EXTRACT_ROOT" \
+  && tar --extract --gzip --file "$ARCHIVE" --directory "$EXTRACT_ROOT" \
+  && cd "$EXTRACT_ROOT"/veylorah-fcmp-*/ \
+  && sha256sum --check --strict SHA256SUMS      # mkdir must succeed (new directory); every line must say OK
 ./bin/veylorahd --version                # Veylorah 'Mainnet Candidate' (v0.19.0.0-beta.3.1-<commit>)
 cat SOURCE-HASH.txt                      # commit, trees, launch-manifest hash
 cat FROZEN-FCMP.md BUILD-INFO.txt        # frozen components; toolchain; AVX-512 scan (0 in every executable)
 python3 tools/release-check.py --bin bin
 #   must end with: RESULT: PASS   (see RELEASE-CHECK.md for every line it checks)
 ```
+
+`SHA256SUMS` checks extraction and storage integrity after the outer archive has been authenticated;
+it does not authenticate the publisher by itself.
 
 Requirements:
 - Linux x86_64 with glibc of at least the version in `REQUIRES-GLIBC`.

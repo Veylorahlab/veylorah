@@ -14,7 +14,7 @@ Its purpose is the **mainnet replay on the owner's server after block 10000**. I
 |---|---|
 | `bin/` | entry points (wrappers that run `libexec/` with the libraries in `lib/`) |
 | `libexec/`, `lib/` | executables (0 AVX-512 instructions, generic x86-64) and bundled shared libraries |
-| `SHA256SUMS` | every file; check with `sha256sum -c SHA256SUMS` |
+| `SHA256SUMS` | every file; a corruption check for use only after the archive itself has matched the separately delivered SHA-256 (`OPERATOR-GUIDE.md` §2). It does not authenticate the publisher |
 | `SOURCE-HASH.txt`, `FROZEN-FCMP.md` | exact source (commit, trees, launch manifest) and the frozen FCMP++ components |
 | `BUILD-INFO.txt`, `REQUIRES-GLIBC` | toolchain, flags, AVX-512 scan, build-ids, glibc requirement |
 | `OPERATOR-GUIDE.md` | install side by side, backup, replay, systemd, verification, recovery, revert rule |

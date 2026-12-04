@@ -4,6 +4,8 @@
 # Build the Veylorah FCMP++ MAINNET CANDIDATE package from a fresh production build of HEAD.
 #   make-mainnet-package.sh <out_dir>
 # The former <build_dir> <out_dir> form remains accepted, but the build directory is ignored.
+# Produces <out_dir>.tar.gz for transfer and an adjacent SHA-256 publication aid. The archive
+# digest must reach the operator through a separately authenticated channel before extraction.
 # Refuses a public-testnet build, a QA build with overridden fork or privacy heights, a build whose
 # mainnet activation is set, and any shipped executable that contains an AVX-512 instruction.
 set -euo pipefail
@@ -28,6 +30,7 @@ grep -q 'constexpr bool     mainnet_activation_set = false;' "$REPO/src/veylorah
 EXES=(veylorahd veylorah-wallet-cli veylorah-wallet-rpc veylorah_release_check veylorah-blockchain-import veylorah-blockchain-export)
 
 rm -rf "$OUT"; mkdir -p "$OUT"/{bin,libexec,lib,tools}
+OUT="$(cd "$OUT" && pwd)"
 for e in "${EXES[@]}"; do
   cp "$B/bin/$e" "$OUT/libexec/" && strip --strip-unneeded "$OUT/libexec/$e"
   cat > "$OUT/bin/$e" <<W
@@ -117,4 +120,16 @@ for e in "$OUT"/libexec/*; do
 done
 (cd "$OUT" && find bin libexec lib tools -type f | sort | xargs sha256sum > SHA256SUMS \
   && sha256sum SOURCE-HASH.txt FROZEN-FCMP.md BUILD-INFO.txt REQUIRES-GLIBC OPERATOR-GUIDE.md README.md RELEASE-CHECK.md >> SHA256SUMS)
-echo "mainnet candidate package in $OUT (requires $GLIBC)"
+ARCHIVE="${OUT}.tar.gz"
+ARCHIVE_SUM_FILE="${ARCHIVE}.sha256"
+rm -f -- "$ARCHIVE" "$ARCHIVE_SUM_FILE"
+tar --create --gzip --file "$ARCHIVE" --directory "$(dirname "$OUT")" "$(basename "$OUT")"
+ARCHIVE_SHA256=$(sha256sum < "$ARCHIVE" | cut -c1-64)
+printf '%s  %s\n' "$ARCHIVE_SHA256" "$(basename "$ARCHIVE")" > "$ARCHIVE_SUM_FILE"
+
+echo "mainnet candidate staging directory in $OUT (requires $GLIBC)"
+echo "transferable candidate archive: $ARCHIVE"
+echo "archive SHA-256: $ARCHIVE_SHA256"
+echo "publication aid: $ARCHIVE_SUM_FILE"
+echo "send the digest and the pre-extraction instructions in OPERATOR-GUIDE.md section 2"
+echo "through a separately authenticated channel; the adjacent .sha256 file is not authentication"
