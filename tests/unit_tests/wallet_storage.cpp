@@ -846,6 +846,11 @@ TEST(wallet_storage, windows_replace_by_directory_handle)
     ASSERT_TRUE(CloseHandle(file.handle));
     file.handle = INVALID_HANDLE_VALUE;
     ASSERT_EQ(ERROR_SUCCESS, wallet_winfile::create(directory.handle, L"temporary", nullptr, file.handle));
+    BY_HANDLE_FILE_INFORMATION file_info{};
+    const DWORD info_error = GetFileInformationByHandle(file.handle, &file_info)
+        ? ERROR_SUCCESS : GetLastError();
+    ASSERT_EQ(ERROR_SUCCESS, info_error);
+    EXPECT_EQ(0u, file_info.dwFileAttributes & (FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_REPARSE_POINT));
     DWORD written = 0;
     ASSERT_TRUE(WriteFile(file.handle, "abc", 3, &written, nullptr));
     ASSERT_EQ(3u, written);

@@ -46,7 +46,7 @@ namespace wallet_winfile
     attributes.SecurityDescriptor = acl;
     IO_STATUS_BLOCK io{};
     HANDLE opened = nullptr;
-    const auto status = fn(&opened, GENERIC_WRITE | DELETE | SYNCHRONIZE, &attributes, &io,
+    const auto status = fn(&opened, GENERIC_WRITE | DELETE | SYNCHRONIZE | FILE_READ_ATTRIBUTES, &attributes, &io,
       nullptr, FILE_ATTRIBUTE_NORMAL, 0, FILE_CREATE,
       FILE_NON_DIRECTORY_FILE | FILE_SYNCHRONOUS_IO_NONALERT | FILE_WRITE_THROUGH, nullptr, 0);
     if (status < 0) return win_error(status);
