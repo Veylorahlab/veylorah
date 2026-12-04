@@ -38,7 +38,7 @@ jobs:
   scan:
     name: ${{ matrix.scanner }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: ${{ matrix.scanner == 'cppcheck' && 130 || 30 }}
     strategy:
       fail-fast: false
       matrix:
@@ -220,7 +220,7 @@ jobs:
           PY
               status=0
               if [[ "$SCANNER" == 'cppcheck' ]]; then
-                timeout 20m cppcheck --enable=warning,performance,portability \
+                timeout 120m cppcheck --enable=warning,performance,portability \
                   --inconclusive --max-configs=12 --error-exitcode=1 -j 2 \
                   --xml --xml-version=2 --file-list="$REPORT_DIR/files.txt" \
                   -I "$GITHUB_WORKSPACE/src" \

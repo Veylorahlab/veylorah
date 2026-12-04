@@ -63,7 +63,7 @@ int main(int argc,char * argv[])
 	printf("Adding %d values\n", count);
 	strcpy(kval, "001");
 	for (i=0;i<count;i++) {
-		sprintf(sval, "%07x", values[i]);
+		CHECK(snprintf(sval, sizeof(sval), "%07x", (unsigned)(values[i])) == 7, "hex field width");
 		if (RES(MDB_KEYEXIST, mdb_put(txn, dbi, &key, &data, MDB_NODUPDATA)))
 			j++;
 	}
@@ -95,17 +95,17 @@ int main(int argc,char * argv[])
 	data.mv_size = sizeof(sval);
 	data.mv_data = sval;
 
-	sprintf(sval, "%07x", values[3]+1);
+	CHECK(snprintf(sval, sizeof(sval), "%07x", (unsigned)(values[3]+1)) == 7, "hex field width");
 	E(mdb_txn_begin(env, NULL, 0, &txn));
 	(void)RES(MDB_KEYEXIST, mdb_put(txn, dbi, &key, &data, MDB_NODUPDATA));
 	mdb_txn_abort(txn);
 
-	sprintf(sval, "%07x", values[255]+1);
+	CHECK(snprintf(sval, sizeof(sval), "%07x", (unsigned)(values[255]+1)) == 7, "hex field width");
 	E(mdb_txn_begin(env, NULL, 0, &txn));
 	(void)RES(MDB_KEYEXIST, mdb_put(txn, dbi, &key, &data, MDB_NODUPDATA));
 	mdb_txn_abort(txn);
 
-	sprintf(sval, "%07x", values[500]+1);
+	CHECK(snprintf(sval, sizeof(sval), "%07x", (unsigned)(values[500]+1)) == 7, "hex field width");
 	E(mdb_txn_begin(env, NULL, 0, &txn));
 	(void)RES(MDB_KEYEXIST, mdb_put(txn, dbi, &key, &data, MDB_NODUPDATA));
 	E(mdb_txn_commit(txn));
@@ -127,7 +127,7 @@ int main(int argc,char * argv[])
 		j++;
 		txn=NULL;
 		E(mdb_txn_begin(env, NULL, 0, &txn));
-		sprintf(sval, "%07x", values[i]);
+		CHECK(snprintf(sval, sizeof(sval), "%07x", (unsigned)(values[i])) == 7, "hex field width");
 		key.mv_size = sizeof(int);
 		key.mv_data = kval;
 		data.mv_size = sizeof(sval);

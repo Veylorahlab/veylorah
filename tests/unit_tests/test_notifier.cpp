@@ -31,6 +31,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <errno.h>
+#include "common/private_append.h"
 
 int main(int argc, char **argv)
 {
@@ -42,7 +43,7 @@ int main(int argc, char **argv)
   const char *filename = argv[1];
   const char *hash = argv[2];
 
-  FILE *f = fopen(filename, "a+");
+  FILE *f = tools::open_private_append(filename, false);
   if (!f)
   {
     fprintf(stderr, "error opening file %s: %s\n", filename, strerror(errno));

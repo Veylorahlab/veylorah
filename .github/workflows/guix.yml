@@ -1,5 +1,8 @@
 name: ci/gh-actions/guix
 
+permissions:
+  contents: read
+
 on:
   push:
     paths:

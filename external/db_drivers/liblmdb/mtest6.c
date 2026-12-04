@@ -24,8 +24,6 @@
 #define CHECK(test, msg) ((test) ? (void)0 : ((void)fprintf(stderr, \
 	"%s:%d: %s: %s\n", __FILE__, __LINE__, msg, mdb_strerror(rc)), abort()))
 
-char dkbuf[1024];
-
 int main(int argc,char * argv[])
 {
 	int i = 0, j = 0, rc;
@@ -53,6 +51,7 @@ int main(int argc,char * argv[])
 	E(mdb_stat(txn, dbi, &mst));
 
 	sval = calloc(1, mst.ms_psize / 4);
+	CHECK(sval != NULL, "allocate value");
 	key.mv_size = sizeof(long);
 	key.mv_data = &kval;
 	sdata.mv_size = mst.ms_psize / 4 - 30;
@@ -61,29 +60,31 @@ int main(int argc,char * argv[])
 	printf("Adding 12 values, should yield 3 splits\n");
 	for (i=0;i<12;i++) {
 		kval = i*5;
-		sprintf(sval, "%08x", kval);
+		CHECK(snprintf(sval, sdata.mv_size, "%08lx", (unsigned long)kval) == 8, "hex field width");
 		data = sdata;
 		(void)RES(MDB_KEYEXIST, mdb_cursor_put(cursor, &key, &data, MDB_NOOVERWRITE));
 	}
 	printf("Adding 12 more values, should yield 3 splits\n");
 	for (i=0;i<12;i++) {
 		kval = i*5+4;
-		sprintf(sval, "%08x", kval);
+		CHECK(snprintf(sval, sdata.mv_size, "%08lx", (unsigned long)kval) == 8, "hex field width");
 		data = sdata;
 		(void)RES(MDB_KEYEXIST, mdb_cursor_put(cursor, &key, &data, MDB_NOOVERWRITE));
 	}
 	printf("Adding 12 more values, should yield 3 splits\n");
 	for (i=0;i<12;i++) {
 		kval = i*5+1;
-		sprintf(sval, "%08x", kval);
+		CHECK(snprintf(sval, sdata.mv_size, "%08lx", (unsigned long)kval) == 8, "hex field width");
 		data = sdata;
 		(void)RES(MDB_KEYEXIST, mdb_cursor_put(cursor, &key, &data, MDB_NOOVERWRITE));
 	}
 	E(mdb_cursor_get(cursor, &key, &data, MDB_FIRST));
 
 	do {
-		printf("key: %p %s, data: %p %.*s\n",
-			key.mv_data,  mdb_dkey(&key, dkbuf),
+		CHECK(key.mv_size == sizeof(kval), "integer key size");
+		memcpy(&kval, key.mv_data, sizeof(kval));
+		printf("key: %p %ld, data: %p %.*s\n",
+			key.mv_data, kval,
 			data.mv_data, (int) data.mv_size, (char *) data.mv_data);
 	} while ((rc = mdb_cursor_get(cursor, &key, &data, MDB_NEXT)) == 0);
 	CHECK(rc == MDB_NOTFOUND, "mdb_cursor_get");
@@ -135,6 +136,7 @@ int main(int argc,char * argv[])
 
 	mdb_dbi_close(env, dbi);
 #endif
+	free(sval);
 	mdb_env_close(env);
 
 	return 0;

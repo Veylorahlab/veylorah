@@ -40,7 +40,7 @@ namespace misc_utils
 	inline bool get_gmt_time(time_t t, struct tm &tm)
 	{
 #ifdef _WIN32
-		return gmtime_s(&tm, &t);
+		return gmtime_s(&tm, &t) == 0;
 #else
 		return gmtime_r(&t, &tm);
 #endif

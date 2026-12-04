@@ -5,6 +5,7 @@
 #include "fcmp_multisig_safety.h"
 
 #include "common/util.h"
+#include "common/private_append.h"
 
 #include "memwipe.h"
 #include "misc_log_ex.h"
@@ -190,7 +191,7 @@ static bool append_one(const std::string &path, const std::vector<crypto::hash> 
     return false;
   boost::system::error_code ec;
   const bool is_new = boost::filesystem::status(path, ec).type() == boost::filesystem::file_not_found;
-  FILE *f = std::fopen(path.c_str(), "ab");
+  FILE *f = ::tools::open_private_append(path.c_str(), true);
   if (!f)
   {
     error_out = "cannot open nonce journal " + path + ": " + std::strerror(errno);

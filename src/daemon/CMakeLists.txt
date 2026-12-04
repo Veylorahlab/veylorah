@@ -45,8 +45,7 @@ veylorah_add_executable(daemon
   ${daemon_sources}
   ${daemon_headers}
   ${daemon_private_headers})
-target_link_libraries(daemon
-  PRIVATE
+set(daemon_libraries
     rpc
     blockchain_db
     cryptonote_core
@@ -68,7 +67,17 @@ target_link_libraries(daemon
     ${GNU_READLINE_LIBRARY}
     ${EXTRA_LIBRARIES}
     $<TARGET_NAME_IF_EXISTS:blocks>)
+target_link_libraries(daemon PRIVATE ${daemon_libraries})
 set_property(TARGET daemon
   PROPERTY
     OUTPUT_NAME "veylorahd")
 install(TARGETS daemon DESTINATION bin)
+
+# Keep this target out of bin/ and out of release packages.
+if(BUILD_TESTS)
+  veylorah_add_executable(veylorah_regtest_daemon ${daemon_sources})
+  target_compile_definitions(veylorah_regtest_daemon PRIVATE VEYLORAH_REGTEST_DRIVER=1)
+  target_link_libraries(veylorah_regtest_daemon PRIVATE ${daemon_libraries})
+  set_target_properties(veylorah_regtest_daemon PROPERTIES
+    FOLDER "tests" RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/tests/regtest")
+endif()

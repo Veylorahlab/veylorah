@@ -589,16 +589,16 @@ uint64_t BlockchainDB::get_path_by_unified_id(const std::vector<uint64_t> &unifi
 
     // If the path is part of the last path, then we'll need to update the last
     // elem in each layer
-    for (uint8_t i = 0; i < path_idxs.layers.size(); ++i)
+    for (std::size_t layer = 0; layer < path_idxs.layers.size(); ++layer)
     {
-      if (last_path_idxs.layers.at(i).second != path_idxs.layers.at(i).second)
+      if (last_path_idxs.layers.at(layer).second != path_idxs.layers.at(layer).second)
         continue;
 
-      CHECK_AND_ASSERT_THROW_MES(path.layer_chunks.at(i).elems.size(), "get_path_by_unified_id: empty layer in path");
-      CHECK_AND_ASSERT_THROW_MES(path.layer_chunks.at(i).elems.size() == last_path.second.layer_chunks.at(i).elems.size(),
+      CHECK_AND_ASSERT_THROW_MES(path.layer_chunks.at(layer).elems.size(), "get_path_by_unified_id: empty layer in path");
+      CHECK_AND_ASSERT_THROW_MES(path.layer_chunks.at(layer).elems.size() == last_path.second.layer_chunks.at(layer).elems.size(),
         "get_path_by_unified_id: unexpected size of last path");
 
-      path.layer_chunks.at(i).elems.back() = last_path.second.layer_chunks.at(i).elems.back();
+      path.layer_chunks.at(layer).elems.back() = last_path.second.layer_chunks.at(layer).elems.back();
     }
 
     paths_out.at(i) = std::move(path);

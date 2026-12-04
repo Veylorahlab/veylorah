@@ -60,9 +60,13 @@ def reserve_ports(count):
     return ports
 
 
-def wait_for_port(port, timeout=20):
+def wait_for_port(port, daemon, log_path, timeout=20):
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
+        status = daemon.poll()
+        if status is not None:
+            raise RuntimeError("regtest daemon exited with status {} before opening port {}. See {}".format(
+                status, port, log_path))
         with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
             s.settimeout(0.2)
             if s.connect_ex(("127.0.0.1", port)) == 0:
@@ -209,7 +213,7 @@ def main():
             stdout=daemon_log,
             stderr=subprocess.STDOUT,
         )
-        wait_for_port(rpc_port)
+        wait_for_port(rpc_port, daemon, daemon_log_path)
 
         env = os.environ.copy()
         env["WALLETS_ROOT_DIR"] = wallets_dir

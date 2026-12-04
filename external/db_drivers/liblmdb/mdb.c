@@ -2013,6 +2013,10 @@ mdb_page_malloc(MDB_txn *txn, unsigned num)
 		}
 		psize -= off = PAGEHDRSZ;
 	} else {
+		if (!num || num > SIZE_MAX / psize) {
+			txn->mt_flags |= MDB_TXN_ERROR;
+			return NULL;
+		}
 		sz *= num;
 		off = sz - psize;
 	}
@@ -2659,12 +2663,14 @@ mdb_page_unspill(MDB_txn *txn, MDB_page *mp, MDB_page **ret)
 		x = mdb_midl_search(tx2->mt_spill_pgs, pn);
 		if (x <= tx2->mt_spill_pgs[0] && tx2->mt_spill_pgs[x] == pn) {
 			MDB_page *np;
-			int num;
+			unsigned int num;
 			if (txn->mt_dirty_room == 0)
 				return MDB_TXN_FULL;
-			if (IS_OVERFLOW(mp))
+			if (IS_OVERFLOW(mp)) {
 				num = mp->mp_pages;
-			else
+				if (!num || pgno >= txn->mt_next_pgno || num > txn->mt_next_pgno - pgno)
+					return MDB_CORRUPTED;
+			} else
 				num = 1;
 			if (env->me_flags & MDB_WRITEMAP) {
 				np = mp;
@@ -2673,7 +2679,7 @@ mdb_page_unspill(MDB_txn *txn, MDB_page *mp, MDB_page **ret)
 				if (!np)
 					return ENOMEM;
 				if (num > 1)
-					memcpy(np, mp, num * env->me_psize);
+					memcpy(np, mp, (size_t)num * env->me_psize);
 				else
 					mdb_page_copy(np, mp, env->me_psize);
 			}
@@ -7346,7 +7352,7 @@ mdb_cursor_get(MDB_cursor *mc, MDB_val *key, MDB_val *data,
 				MDB_cursor *mx;
 fetchm:
 				mx = &mc->mc_xcursor->mx_cursor;
-				data->mv_size = NUMKEYS(mx->mc_pg[mx->mc_top]) *
+				data->mv_size = (size_t)NUMKEYS(mx->mc_pg[mx->mc_top]) *
 					mx->mc_db->md_pad;
 				data->mv_data = METADATA(mx->mc_pg[mx->mc_top]);
 				mx->mc_ki[mx->mc_top] = NUMKEYS(mx->mc_pg[mx->mc_top])-1;
@@ -7768,7 +7774,7 @@ prep_subDB:
 				mp->mp_lower = fp->mp_lower;
 				mp->mp_upper = fp->mp_upper + offset;
 				if (fp_flags & P_LEAF2) {
-					memcpy(METADATA(mp), METADATA(fp), NUMKEYS(fp) * fp->mp_pad);
+					memcpy(METADATA(mp), METADATA(fp), (size_t)NUMKEYS(fp) * fp->mp_pad);
 				} else {
 					memcpy((char *)mp + mp->mp_upper + PAGEBASE, (char *)fp + fp->mp_upper + PAGEBASE,
 						olddata.mv_size - fp->mp_upper - PAGEBASE);
@@ -8232,7 +8238,7 @@ mdb_node_add(MDB_cursor *mc, indx_t indx,
 		char *ptr = LEAF2KEY(mp, indx, ksize);
 		dif = NUMKEYS(mp) - indx;
 		if (dif > 0)
-			memmove(ptr+ksize, ptr, dif*ksize);
+			memmove(ptr+ksize, ptr, (size_t)dif * ksize);
 		/* insert new key */
 		memcpy(ptr, key->mv_data, ksize);
 
@@ -8349,8 +8355,8 @@ mdb_node_del(MDB_cursor *mc, int ksize)
 	if (IS_LEAF2(mp)) {
 		int x = numkeys - 1 - indx;
 		base = LEAF2KEY(mp, indx, ksize);
-		if (x)
-			memmove(base, base + ksize, x * ksize);
+		if (x > 0)
+			memmove(base, base + ksize, (size_t)x * ksize);
 		mp->mp_lower -= sizeof(indx_t);
 		mp->mp_upper += ksize - sizeof(indx_t);
 		return;
@@ -9022,10 +9028,15 @@ mdb_page_merge(MDB_cursor *csrc, MDB_cursor *cdst)
 	MDB_val		 key, data;
 	unsigned	 nkeys;
 	int			 rc;
-	indx_t		 i, j;
+	unsigned int i;
+	indx_t j;
 
 	psrc = csrc->mc_pg[csrc->mc_top];
 	pdst = cdst->mc_pg[cdst->mc_top];
+
+	/* NUMKEYS subtracts the header before deriving a count from a 16-bit offset. */
+	if (psrc->mp_lower < PAGEHDRSZ - PAGEBASE || pdst->mp_lower < PAGEHDRSZ - PAGEBASE)
+		return MDB_CORRUPTED;
 
 	DPRINTF(("merging page %"Yu" into %"Yu, psrc->mp_pgno, pdst->mp_pgno));
 
@@ -9639,16 +9650,17 @@ mdb_page_split(MDB_cursor *mc, MDB_val *newkey, MDB_val *newdata, pgno_t newpgno
 				ins = LEAF2KEY(mp, mc->mc_ki[mc->mc_top], ksize);
 				memcpy(rp->mp_ptrs, split, rsize);
 				sepkey.mv_data = rp->mp_ptrs;
-				memmove(ins+ksize, ins, (split_indx - mc->mc_ki[mc->mc_top]) * ksize);
+				memmove(ins+ksize, ins, (size_t)(split_indx - mc->mc_ki[mc->mc_top]) * ksize);
 				memcpy(ins, newkey->mv_data, ksize);
 				mp->mp_lower += sizeof(indx_t);
 				mp->mp_upper -= ksize - sizeof(indx_t);
 			} else {
-				if (x)
-					memcpy(rp->mp_ptrs, split, x * ksize);
+				size_t moved = (size_t)x * ksize;
+				if (moved)
+					memcpy(rp->mp_ptrs, split, moved);
 				ins = LEAF2KEY(rp, x, ksize);
 				memcpy(ins, newkey->mv_data, ksize);
-				memcpy(ins+ksize, split + x * ksize, rsize - x * ksize);
+				memcpy(ins+ksize, split + moved, rsize - moved);
 				rp->mp_lower += sizeof(indx_t);
 				rp->mp_upper -= ksize - sizeof(indx_t);
 				mc->mc_ki[mc->mc_top] = x;
@@ -10128,7 +10140,7 @@ mdb_env_cwalk(mdb_copy *my, pgno_t *pg, int flags)
 		return rc;
 
 	/* Make cursor pages writable */
-	buf = ptr = malloc(my->mc_env->me_psize * mc.mc_snum);
+	buf = ptr = malloc((size_t)my->mc_env->me_psize * mc.mc_snum);
 	if (buf == NULL)
 		return ENOMEM;
 

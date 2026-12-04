@@ -1470,10 +1470,10 @@ CurveTreesV1::Path CurveTrees<Selene, Helios>::get_single_dummy_path(
     // All other layers
     bool parent_is_c1 = true;
     std::size_t c1_idx = 0, c2_idx = 0;
-    for (uint8_t l = 0; l < path_idxs.layers.size(); ++l)
+    for (const auto &layer : path_idxs.layers)
     {
-        const auto start = path_idxs.layers[l].first;
-        const auto end = path_idxs.layers[l].second;
+        const auto start = layer.first;
+        const auto end = layer.second;
 
         const uint64_t child_idx = start / (parent_is_c1 ? m_c2_width : m_c1_width);
         if (parent_is_c1)
