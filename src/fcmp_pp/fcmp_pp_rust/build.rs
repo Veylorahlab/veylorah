@@ -8,7 +8,7 @@
 // Second guard: on x86 a release build must keep constant-time selections as conditional
 // moves (see .cargo/config.toml). RUSTFLAGS or CARGO_ENCODED_RUSTFLAGS from the environment
 // replace the flags in that file, so the flag is checked here for every route.
-use std::{env, process::Command};
+use std::{env, fs, path::Path, process::Command};
 
 include!("build_flags.rs");
 
@@ -51,4 +51,26 @@ fn main() {
        RUSTFLAGS='--cfg curve25519_dalek_backend=\"serial\"'. See RUSTSEC-2026-0620."
     );
   }
+
+  // Record what this build of the library actually used. The packaging scripts copy this file
+  // into the package's build information, so the flags are reported from the build itself.
+  let shown: Vec<&str> = flags.split('\x1f').filter(|f| !f.is_empty()).collect();
+  let selects = if !x86 {
+    "not applicable (not an x86 target)"
+  } else if keeps_selects(&flags) {
+    "kept as conditional moves"
+  } else {
+    "NOT enforced (not a release profile)"
+  };
+  let record = format!(
+    "profile: {}\ntarget: {}\nrustc release: {}\nrustflags: {}\nconstant-time selections: {}\n",
+    env::var("PROFILE").unwrap_or_default(),
+    env::var("TARGET").unwrap_or_default(),
+    version,
+    if shown.is_empty() { "(none)".to_string() } else { shown.join(" ") },
+    selects,
+  );
+  let out_dir = env::var("OUT_DIR").expect("OUT_DIR is set for build scripts");
+  fs::write(Path::new(&out_dir).join("veylorah-rust-build-record.txt"), record)
+    .expect("cannot write the build record");
 }

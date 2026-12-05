@@ -88,3 +88,26 @@ package_build_prepare() {
   }
   unset LD_LIBRARY_PATH LD_PRELOAD
 }
+
+# Print the record the Rust library's own build script wrote for this build, with the hash of the
+# static library every shipped program links. Refuses a build tree with no record, with more than
+# one, or whose record does not show a release build that keeps constant-time selections.
+package_rust_build_record() {
+  local build=$1 rust_dir record lib
+  rust_dir="$build/src/fcmp_pp/fcmp_pp_rust"
+  lib="$rust_dir/libfcmp_pp_rust.a"
+  [[ -f $lib ]] || { echo "refused: $lib is missing" >&2; return 1; }
+  mapfile -t record < <(find "$rust_dir" -type f -name veylorah-rust-build-record.txt \
+    -path '*/release/build/fcmp_pp_rust-*/out/*' | sort)
+  (( ${#record[@]} == 1 )) || {
+    echo "refused: expected exactly one Rust build record, found ${#record[@]}" >&2
+    return 1
+  }
+  grep -qx 'profile: release' "${record[0]}" || { echo "refused: the Rust library is not a release build" >&2; return 1; }
+  grep -qx 'constant-time selections: kept as conditional moves' "${record[0]}" || {
+    echo "refused: the Rust build record does not show constant-time selections kept" >&2
+    return 1
+  }
+  sed 's/^/rust-build: /' "${record[0]}"
+  echo "rust-build: libfcmp_pp_rust.a sha256 $(sha256sum "$lib" | cut -c1-64) (linked into every shipped program)"
+}
