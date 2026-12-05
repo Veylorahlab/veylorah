@@ -393,9 +393,13 @@ TEST_F(WalletManagerTest, WalletManagerMovesWallet)
 {
 
     Veylorah::Wallet * wallet1 = wmgr->createWallet(WALLET_NAME, WALLET_PASS, WALLET_LANG, WALLET_NETWORK_TYPE);
-    const std::string WALLET_NAME_MOVED =
-            (boost::filesystem::temp_directory_path() / (std::string(WALLET_NAME) + ".moved")).string();
-    Utils::deleteWallet(WALLET_NAME_MOVED);
+    // Wallet key files are only written into a directory owned by the user and not writable
+    // by group or others, so move into a private directory and not the shared temp root.
+    const boost::filesystem::path moved_dir =
+            boost::filesystem::temp_directory_path() / boost::filesystem::unique_path("veylorah-moved-%%%%-%%%%-%%%%");
+    ASSERT_TRUE(boost::filesystem::create_directory(moved_dir));
+    boost::filesystem::permissions(moved_dir, boost::filesystem::owner_all);
+    const std::string WALLET_NAME_MOVED = (moved_dir / (std::string(WALLET_NAME) + ".moved")).string();
     std::string seed1 = wallet1->seed();
     ASSERT_TRUE(wallet1->store(WALLET_NAME_MOVED));
     ASSERT_TRUE(wmgr->closeWallet(wallet1));
@@ -406,6 +410,7 @@ TEST_F(WalletManagerTest, WalletManagerMovesWallet)
     ASSERT_TRUE(wallet2->status() == Veylorah::Wallet::Status_Ok);
     ASSERT_TRUE(wallet2->seed() == seed1);
     ASSERT_TRUE(wmgr->closeWallet(wallet2));
+    boost::filesystem::remove_all(moved_dir);
 }
 
 
