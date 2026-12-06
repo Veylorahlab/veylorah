@@ -28,7 +28,11 @@ j $RPC hard_fork_info | python3 -c 'import sys,json;r=json.load(sys.stdin)["resu
 echo "== 3. two wallets"
 "$D/bin/veylorah-wallet-rpc" --testnet --daemon-address 127.0.0.1:$RPC --trusted-daemon --rpc-bind-ip 127.0.0.1 \
   --rpc-bind-port $WRPC --disable-rpc-login --wallet-dir "$W" --log-file "$W/wallet.log" --non-interactive >/dev/null 2>&1 & WPID=$!
-sleep 10
+for i in $(seq 90); do
+  curl -s -m 2 http://127.0.0.1:$WRPC/json_rpc -d '{}' >/dev/null && break
+  [ "$i" = 90 ] && { echo "   wallet service did not answer within 180s; see $W/wallet.log"; exit 1; }
+  sleep 2
+done
 for n in v1 v2; do j $WRPC create_wallet "{\"filename\":\"$n\",\"password\":\"\",\"language\":\"English\"}" >/dev/null; j $WRPC close_wallet >/dev/null; done
 j $WRPC open_wallet '{"filename":"v2","password":""}' >/dev/null; A2=$(j $WRPC get_address | python3 -c 'import sys,json;print(json.load(sys.stdin)["result"]["address"])')
 j $WRPC close_wallet >/dev/null; j $WRPC open_wallet '{"filename":"v1","password":""}' >/dev/null
