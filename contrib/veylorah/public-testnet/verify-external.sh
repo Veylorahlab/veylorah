@@ -41,9 +41,17 @@ echo "   ASK THE OWNER TO FUND wallet v1 from the faucet:   faucet.py send $A1 2
 echo "== 4. waiting for 2 test coins to arrive and unlock (10 blocks)"
 while :; do j $WRPC refresh >/dev/null; B=$(j $WRPC get_balance | python3 -c 'import sys,json;r=json.load(sys.stdin)["result"];print(r["unlocked_balance"])'); [ "$B" -ge 1500000000000 ] && break; echo "   unlocked $B"; sleep 60; done
 echo "== 5. transfer 1 test coin v1 -> v2 (FCMP++ transaction)"
-TX=$(j $WRPC transfer "{\"destinations\":[{\"address\":\"$A2\",\"amount\":1000000000000}]}" | python3 -c 'import sys,json;print(json.load(sys.stdin)["result"]["tx_hash"])')
+R=$(j $WRPC transfer "{\"destinations\":[{\"address\":\"$A2\",\"amount\":1000000000000}]}")
+TX=$(echo "$R" | python3 -c 'import sys,json;print(json.load(sys.stdin)["result"]["tx_hash"])' 2>/dev/null) || { echo "   transfer failed, wallet replied: $R"; echo "RESULT: FAIL (transfer)"; exit 1; }
 echo "   tx $TX"
-while :; do C=$(curl -s http://127.0.0.1:$RPC/get_transactions -d "{\"txs_hashes\":[\"$TX\"]}" | python3 -c 'import sys,json;t=json.load(sys.stdin)["txs"][0];print(0 if t["in_pool"] else t["block_height"])'); [ "$C" != 0 ] && break; sleep 30; done
+# A just-sent transaction can be hidden from get_transactions while it is still
+# being relayed privately, so "not found yet" means keep waiting, not failure.
+for i in $(seq 60); do
+  C=$(curl -s http://127.0.0.1:$RPC/get_transactions -d "{\"txs_hashes\":[\"$TX\"]}" | python3 -c 'import sys,json;t=(json.load(sys.stdin).get("txs") or [None])[0];print(0 if t is None or t["in_pool"] else t["block_height"])' 2>/dev/null || echo 0)
+  [ "$C" != 0 ] && break
+  [ "$i" = 60 ] && { echo "   tx $TX not confirmed within 30 minutes"; echo "RESULT: FAIL (confirmation)"; exit 1; }
+  sleep 30
+done
 echo "   confirmed in block $C"
 j $WRPC close_wallet >/dev/null; j $WRPC open_wallet '{"filename":"v2","password":""}' >/dev/null; j $WRPC refresh >/dev/null
 B2=$(j $WRPC get_balance | python3 -c 'import sys,json;print(json.load(sys.stdin)["result"]["balance"])')
