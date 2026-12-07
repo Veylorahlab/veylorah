@@ -22,7 +22,7 @@ Mainnet's schedule is unchanged by this package (mainnet v17 is still a far-futu
 |---|---|
 | Seed node (P2P) | `85.190.118.82:48080` (compiled in; also pass `--add-peer 85.190.118.82:48080`) |
 | Restricted public RPC | `http://85.190.118.82:48089` only if the operator enabled it (`deploy.sh --public-rpc`) |
-| Tor (onion) inbound | `vtctfkmoy2vdoafz4j7zqhwuli55aycz55xeyvj7n6heq4xlz54dyyad.onion:48085` (for nodes running with Tor; see README "Using Tor") |
+| Tor (onion) inbound | `vtctfkmoy2vdoafz4j7zqhwuli55aycz55xeyvj7n6heq4xlz54dyyad.onion:48085`, only while the seed runs with `--onion` (see "Using Tor") |
 | Genesis hash | `23b3d324b6e2f23541d3d6af0686acfaff7bb44ac98442d5f8ccd17952746ebc` |
 | Network id | `7b0d4bc9-73e5-409a-98ac-4517fc3b1701` |
 
@@ -104,3 +104,14 @@ The script:
 3. creates two wallets and prints the first wallet's address;
 4. waits for the operator to fund that address from the faucet;
 5. sends an FCMP++ transfer to the second wallet and prints `RESULT: PASS` when the coins arrive.
+
+## Using Tor
+
+With `--onion`, the seed node also accepts connections over Tor and sends its own transactions, including faucet payments, over Tor only. A node does not mine a transaction it is holding for Tor relay until it has passed it on, so the seed needs at least one other node reachable over Tor:
+
+```
+sudo bash deploy-testnet.sh --reinstall --package-sums-sha256 <value> --miner-address <M... address> \
+  --onion <seed>.onion --onion-peer <other node>.onion:<port>
+```
+
+`deploy-testnet.sh` refuses `--onion` without `--onion-peer`. Without a Tor peer, faucet payments stay in the pool and are never mined; `check-testnet.sh` reports any transaction waiting in the pool for more than 30 minutes. Until a second Tor node exists, run the seed without `--onion`.
