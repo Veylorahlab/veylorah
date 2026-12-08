@@ -58,3 +58,21 @@ target_link_libraries(multisig
     cncrypto
   PRIVATE
     ${EXTRA_LIBRARIES})
+
+# multisig_fcmp.cpp calls the FCMP++ multisig functions exported by the Rust
+# static library. fcmp_pp links that library privately, so in a shared-library
+# build (the default for debug builds) libfcmp_pp.so keeps only the Rust symbols
+# it uses itself and the multisig ones are dropped. Link the archive here too so
+# libmultisig.so resolves them. Static builds (all release builds) are unchanged.
+if(BUILD_SHARED_LIBS)
+  if(WIN32)
+    set(MULTISIG_EXTRA_RUST_LIBRARIES ws2_32 ntdll userenv)
+  else()
+    set(MULTISIG_EXTRA_RUST_LIBRARIES )
+  endif()
+  add_dependencies(multisig fcmp_pp_rust)
+  target_link_libraries(multisig
+    PRIVATE
+      ${CMAKE_BINARY_DIR}/src/fcmp_pp/fcmp_pp_rust/libfcmp_pp_rust.a
+      ${MULTISIG_EXTRA_RUST_LIBRARIES})
+endif()
