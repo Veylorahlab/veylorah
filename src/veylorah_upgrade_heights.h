@@ -9,24 +9,23 @@
 namespace veylorah_upgrade {
 
 // ===========================================================================
-// MAINNET v17 / v18 -- NOT SET YET (set at testnet sign-off, ~7 Dec 2026)
+// MAINNET v17 / v18 -- SET 11 Dec 2026 (security sign-off: issue #76, main @ 56207ef)
 //
-// Owner target (revised 25 Nov 2026 17:20 UTC): docs/veylorah/DECISION-MAINNET-V17-V18-HEIGHTS.md
-//   v17 ~ 18300, about Thu 10 Dec 2026 14:00 UTC; v18 = v17 + 720 (~ 19020, about Fri 11 Dec 2026).
-//   The heights are re-estimated from the live tip at testnet sign-off before they are set here.
+// v17 (FCMP++/Carrot) at block 24000, expected around Fri 18 Dec 2026 12:00 UTC. The height
+// was estimated from the live tip (18698 at 11 Dec 2026 14:03 UTC) allowing for the current
+// faster-than-target blocks while difficulty catches up; the realistic arrival window is
+// Thu 17 Dec evening to Fri 18 Dec night. v18 (FCMP++ only) = v17 + 720, about one day later.
 //
-// The owner sets the four OWNER values below and then mainnet_activation_set = true, in the same
-// commit as the signed upgrade manifest. While mainnet_activation_set is false, the hard-fork table
-// uses the unreachable placeholder heights, so a mainnet build of this tree keeps the live v16 rules
-// at every reachable height: it never activates v17/v18 on mainnet.
+// The *_TIME values are the expected UTC times. They only drive the "update needed" status
+// reported to old nodes; activation itself is by height.
 // Mainnet activation is also refused at compile time unless VEYLORAH_FULL_REWARD_ZONE_V17 is
 // owner-approved (hardforks.cpp; approved 25 Nov 2026: 300000). There is no command-line or config-file override.
 // ===========================================================================
-constexpr bool     mainnet_activation_set = false;
-constexpr uint64_t MAINNET_V17_HEIGHT     = 0;  // OWNER: set at sign-off (target ~18300)
-constexpr uint64_t MAINNET_V18_HEIGHT     = 0;  // OWNER: set at sign-off (v17 + 720)
-constexpr int64_t  MAINNET_V17_TIME       = 0;  // OWNER: expected UTC unix time of MAINNET_V17_HEIGHT (target ~1796911200 = Thu 10 Dec 2026 14:00 UTC)
-constexpr int64_t  MAINNET_V18_TIME       = 0;  // OWNER: expected UTC unix time of MAINNET_V18_HEIGHT (target ~1796997600 = Fri 11 Dec 2026 14:00 UTC)
+constexpr bool     mainnet_activation_set = true;
+constexpr uint64_t MAINNET_V17_HEIGHT     = 24000;
+constexpr uint64_t MAINNET_V18_HEIGHT     = 24720;      // v17 + 720
+constexpr int64_t  MAINNET_V17_TIME       = 1797595200; // Fri 18 Dec 2026 12:00 UTC (expected)
+constexpr int64_t  MAINNET_V18_TIME       = 1797681600; // Sat 19 Dec 2026 12:00 UTC (expected)
 
 // Derived values. Do not edit.
 constexpr uint64_t mainnet_placeholder_v17_height = 400000000; // ~1,500 years at 2-minute blocks
