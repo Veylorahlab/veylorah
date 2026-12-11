@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# CANDIDATE — FCMP++ NOT ACTIVE ON MAINNET; heights set at testnet sign-off; do not announce.
+# FCMP++ ACTIVATING RELEASE — mainnet v17 at block 24000 (expected ~Fri 18 Dec 2026), v18 at 24720.
 #
 # Build the Veylorah FCMP++ MAINNET CANDIDATE package from a fresh production build of HEAD.
 #   make-mainnet-package.sh <out_dir>
@@ -26,7 +26,9 @@ C="$B/CMakeCache.txt"
 grep -q 'VEYLORAH_PUBLIC_FCMP_TESTNET:BOOL=OFF' "$C" || { echo "refused: not a production build (VEYLORAH_PUBLIC_FCMP_TESTNET must be OFF)"; exit 1; }
 grep -q '^ARCH:[A-Z]*=x86-64$' "$C" || { echo "refused: ARCH must be x86-64"; exit 1; }
 if grep -E '^CMAKE_(C|CXX)_FLAGS:STRING=.*VEYLORAH_TESTNET' "$C"; then echo "refused: QA height override in the build flags"; exit 1; fi
-grep -q 'constexpr bool     mainnet_activation_set = false;' "$REPO/src/veylorah_upgrade_heights.h" || { echo "refused: mainnet_activation_set must stay false for this candidate"; exit 1; }
+grep -q 'constexpr bool     mainnet_activation_set = true;' "$REPO/src/veylorah_upgrade_heights.h" || { echo "refused: the activating release needs mainnet_activation_set = true"; exit 1; }
+grep -q 'constexpr uint64_t MAINNET_V17_HEIGHT     = 24000;' "$REPO/src/veylorah_upgrade_heights.h" || { echo "refused: MAINNET_V17_HEIGHT must be 24000"; exit 1; }
+grep -q 'constexpr uint64_t MAINNET_V18_HEIGHT     = 24720;' "$REPO/src/veylorah_upgrade_heights.h" || { echo "refused: MAINNET_V18_HEIGHT must be 24720"; exit 1; }
 EXES=(veylorahd veylorah-wallet-cli veylorah-wallet-rpc veylorah_release_check veylorah-blockchain-import veylorah-blockchain-export)
 
 rm -rf "$OUT"; mkdir -p "$OUT"/{bin,libexec,lib,tools}
@@ -56,7 +58,7 @@ cp "$REPO/contrib/veylorah/mainnet-replay/replay-mainnet.sh" "$REPO/contrib/veyl
 cp "$REPO/mainnet/launch-manifest.json" "$OUT/tools/launch-manifest.json"
 cp "$SRC/OPERATOR-GUIDE.md" "$SRC/README.md" "$SRC/RELEASE-CHECK.md" "$OUT/"
 
-{ echo "CANDIDATE — FCMP++ NOT ACTIVE ON MAINNET; heights set at testnet sign-off; do not announce."
+{ echo "FCMP++ ACTIVATING RELEASE — mainnet v17 at block 24000 (expected ~Fri 18 Dec 2026), v18 at 24720."
   echo
   echo "Source of the Veylorah FCMP++ mainnet candidate"
   echo "  repository:      veylorah-fcmp, branch privacy-merge"
@@ -67,11 +69,11 @@ cp "$SRC/OPERATOR-GUIDE.md" "$SRC/README.md" "$SRC/RELEASE-CHECK.md" "$OUT/"
   echo "  launch manifest: mainnet/launch-manifest.json sha256 $(sha256sum "$REPO/mainnet/launch-manifest.json" | cut -c1-64)"
   echo "  submodules:      $(cd "$REPO" && git submodule status | awk '{gsub("^-","",$1); printf "%s %s; ", $2, $1}')"
   echo "  mainnet:         genesis a1046e796bf5dc06dbc64ec4b22f93808bceca1666a6df30ad033b367ae7ad9f; miner-privacy H 10000;"
-  echo "                   v17/v18 400000000 / 400000720 (PLACEHOLDER: mainnet_activation_set = false)"
+  echo "                   v17/v18 24000 / 24720 (mainnet_activation_set = true)"
   echo "  Rebuild: make-mainnet-package.sh creates a private detached worktree at $COMMIT and builds daemon simplewallet wallet_rpc_server veylorah_release_check blockchain_import blockchain_export"
 } > "$OUT/SOURCE-HASH.txt"
 
-{ echo "# CANDIDATE — FCMP++ NOT ACTIVE ON MAINNET; heights set at testnet sign-off; do not announce."
+{ echo "# FCMP++ ACTIVATING RELEASE — mainnet v17 at block 24000 (expected ~Fri 18 Dec 2026), v18 at 24720."
   echo
   echo "# Veylorah frozen FCMP++ version (mainnet candidate)"
   echo
@@ -87,7 +89,7 @@ cp "$SRC/OPERATOR-GUIDE.md" "$SRC/README.md" "$SRC/RELEASE-CHECK.md" "$OUT/"
   echo "| Toolchain used | $(rustc --version), $(gcc --version | head -1) |"
   cat <<'TAIL'
 
-**On mainnet this candidate keeps today's rules:** genesis, the six-year funding allocations and the miner-privacy upgrade at block 10000 are those of the H = 10000 release. v17/v18 are at the unreachable placeholder heights 400000000 / 400000720 (`mainnet_activation_set = false`), so FCMP++/Carrot cannot activate.
+**This release activates FCMP++/Carrot on mainnet:** genesis, the six-year funding allocations and the miner-privacy upgrade at block 10000 are those of the H = 10000 release. v17 (FCMP++/Carrot) activates at block 24000, expected around Fri 18 Dec 2026, and v18 (FCMP++ only) at block 24720. Every node, pool and wallet must run this release before block 24000.
 
 **Owner decisions recorded (25 Nov 2026):** `FULL_REWARD_ZONE_V17 = 300000` (approved); wallet "two payments" (never mixes pre-v17 and Carrot inputs); full internal rename.
 
@@ -100,7 +102,7 @@ TAIL
 GLIBC=$(for e in "$OUT"/libexec/* "$OUT"/lib/*; do objdump -T "$e" 2>/dev/null; done | grep -o 'GLIBC_[0-9.]*' | sort -uV | tail -1)
 echo "$GLIBC" > "$OUT/REQUIRES-GLIBC"
 avx512() { objdump -d --no-show-raw-insn "$1" 2>/dev/null | grep -cE '%zmm|%k[1-7]\b|\{%k[0-7]\}' || true; }
-{ echo "CANDIDATE — FCMP++ NOT ACTIVE ON MAINNET; heights set at testnet sign-off; do not announce."
+{ echo "FCMP++ ACTIVATING RELEASE — mainnet v17 at block 24000 (expected ~Fri 18 Dec 2026), v18 at 24720."
   echo
   echo "source-commit: $COMMIT"
   echo "build-source: fresh detached worktree at the source commit (external build directories are not accepted)"

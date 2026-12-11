@@ -1,4 +1,4 @@
-# CANDIDATE — FCMP++ NOT ACTIVE ON MAINNET; heights set at testnet sign-off; do not announce.
+# FCMP++ ACTIVATING RELEASE — mainnet v17 at block 24000 (expected ~Fri 18 Dec 2026), v18 at 24720.
 
 # Release-check verification steps
 
@@ -21,15 +21,15 @@ Genesis: a1046e796bf5dc06dbc64ec4b22f93808bceca1666a6df30ad033b367ae7ad9f
 Genesis allocation: 0 atomic units, 0 outputs
 Miner privacy activation height (mainnet): 10000
 Miner privacy activation height (testnet): 2000
-FCMP++ v17/v18 heights (mainnet): 400000000 / 400000720  (PLACEHOLDER, not activated)
+FCMP++ v17/v18 heights (mainnet): 24000 / 24720
 FCMP++ v17/v18 heights (testnet): 2100 / 2120
 PASS: PRODUCTION identity and funding verification
 ```
-The genesis, funding and miner-privacy lines are the same as those of the H = 10000 release. The `PLACEHOLDER` line means FCMP++ cannot activate on mainnet.
+The genesis, funding and miner-privacy lines are the same as those of the H = 10000 release. The v17/v18 line shows the mainnet activation heights of this release.
 
 **2. Offline mainnet start.** It uses a throw-away directory under `/tmp`, `--offline`, and 127.0.0.1 only. Expected:
 - `nettype mainnet`, height 1, block 0 hash `a1046e79…ad9f`;
-- `hard_fork_info`: current version below 17, v17 earliest height 400000000, v18 earliest height 400000720 (no v17 reachable);
+- `hard_fork_info`: current version below 17, v17 earliest height 24000, v18 earliest height 24720;
 - a second start with `--fixed-difficulty 1` is refused (non-zero exit).
 
 From a source checkout, the same identity gate also re-derives the configuration from the launch inputs: `python3 mainnet/verify-release.py --binary <bin>/veylorah_release_check`, which must end with `Production source, manifest and compiled identity agree.`

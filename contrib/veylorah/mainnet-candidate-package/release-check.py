@@ -8,9 +8,9 @@ usage: release-check.py --bin DIR [--manifest tools/launch-manifest.json] [--no-
 
 1. Production identity gate: DIR/veylorah_release_check --production <values from the frozen
    launch manifest>. Requires "PASS: PRODUCTION identity and funding verification", the mainnet
-   genesis a1046e79...ad9f, miner-privacy height 10000 and the v17/v18 PLACEHOLDER line.
+   genesis a1046e79...ad9f, miner-privacy height 10000 and the v17/v18 activation line 24000 / 24720.
 2. Offline mainnet start (throw-away data dir under /tmp, 127.0.0.1 ports only, --offline):
-   genesis block hash, height 1, v17/v18 earliest heights 400000000 / 400000720 (unreachable),
+   genesis block hash, height 1, v17/v18 earliest heights 24000 / 24720,
    current fork version below 17; then --fixed-difficulty must be refused on mainnet.
 Prints RESULT: PASS or RESULT: FAIL.
 """
@@ -60,7 +60,7 @@ def main():
     check(p.returncode == 0 and "PASS: PRODUCTION identity and funding verification" in out, "production identity and funding verification")
     check(("Genesis: " + GENESIS) in out, "mainnet genesis " + GENESIS[:8] + "..." + GENESIS[-4:])
     check("Miner privacy activation height (mainnet): 10000" in out, "miner-privacy height 10000 (as the H=10000 release)")
-    check("(mainnet): 400000000 / 400000720  (PLACEHOLDER, not activated)" in out, "mainnet v17/v18 are the guarded placeholders (FCMP++ not active)")
+    check("(mainnet): 24000 / 24720\n" in out, "mainnet v17/v18 activation heights 24000 / 24720")
 
     if not a.no_offline_start:
         print("== 2. offline mainnet start (throw-away data dir, 127.0.0.1:%d/%d, --offline)" % (a.rpc_port, a.p2p_port))
@@ -93,8 +93,8 @@ def main():
                     print("    hard_fork_info: current version %d; v17 earliest height %d; v18 earliest height %d"
                           % (cur["version"], h17["earliest_height"], h18["earliest_height"]))
                     check(cur["version"] < 17, "current fork version below 17")
-                    check(h17["earliest_height"] == 400000000 and h18["earliest_height"] == 400000720,
-                          "v17/v18 earliest heights 400000000 / 400000720 (no v17 reachable)")
+                    check(h17["earliest_height"] == 24000 and h18["earliest_height"] == 24720,
+                          "v17/v18 earliest heights 24000 / 24720")
             finally:
                 node.terminate()
                 try: node.wait(120)

@@ -1,14 +1,13 @@
-# CANDIDATE — FCMP++ NOT ACTIVE ON MAINNET; heights set at testnet sign-off; do not announce.
+# FCMP++ ACTIVATING RELEASE — mainnet v17 at block 24000 (expected ~Fri 18 Dec 2026), v18 at 24720.
 
-# Operator guide: Veylorah FCMP++ mainnet candidate (replay only)
+# Operator guide: Veylorah FCMP++ mainnet release
 
-> **This is not a release.** On mainnet these binaries follow exactly the rules of the current
-> H = 10000 miner-privacy release: the same genesis, the six-year funding allocations, and the
-> miner-privacy upgrade at block 10000. FCMP++/Carrot (v17/v18) sits at the unreachable placeholder
-> heights 400000000 / 400000720 (`mainnet_activation_set = false`). It cannot activate.
-> The real v17/v18 heights are set in a **new** build at testnet sign-off (~Mon 7 Dec 2026; target v17 ≈ 18300,
-> ~Thu 10 Dec 2026 ~14:00 UTC; v18 = v17 + 720). Do not announce this package. Do not give it to pools,
-> miners or exchanges.
+> **This release activates FCMP++/Carrot on mainnet.** Up to block 23999 these binaries follow the
+> rules of the current H = 10000 miner-privacy release: the same genesis, the six-year funding
+> allocations, and the miner-privacy upgrade at block 10000. v17 (FCMP++/Carrot) activates at block
+> **24000**, expected around Fri 18 Dec 2026 12:00 UTC, and v18 (FCMP++ only) at block **24720**,
+> about one day later. Every node, pool, exchange and wallet must run this release before block 24000.
+> Security sign-off: issue #76 (main @ 56207ef).
 
 Its only purpose now: run the **mainnet replay** on the owner's server **after block 10000**. The replay
 proves that this candidate reproduces the live chain block for block, and the issuance from
@@ -132,8 +131,8 @@ later release with the real heights, and only after the owner's decision. Do not
 ## 6. Verify (what "behaves exactly like the H = 10000 release" means)
 
 `tools/release-check.py --bin bin` checks, and prints each line:
-- `veylorah_release_check --production <frozen launch manifest>` → `PASS: PRODUCTION identity and funding verification`; genesis `a1046e79…ad9f`; miner-privacy height (mainnet) 10000; v17/v18 `400000000 / 400000720 (PLACEHOLDER, not activated)`.
-- An offline mainnet start in a throw-away directory, on 127.0.0.1 ports 58281/58280, shows `nettype mainnet`, height 1 and genesis `a1046e79…ad9f`. `hard_fork_info` reports a current version below 17 and v17/v18 earliest heights 400000000 / 400000720, so no v17 is reachable.
+- `veylorah_release_check --production <frozen launch manifest>` → `PASS: PRODUCTION identity and funding verification`; genesis `a1046e79…ad9f`; miner-privacy height (mainnet) 10000; v17/v18 `24000 / 24720`.
+- An offline mainnet start in a throw-away directory, on 127.0.0.1 ports 58281/58280, shows `nettype mainnet`, height 1 and genesis `a1046e79…ad9f`. `hard_fork_info` reports a current version below 17 and v17/v18 earliest heights 24000 / 24720.
 - `--fixed-difficulty` is refused on mainnet.
 
 The replay (§5) is the chain-level proof.
