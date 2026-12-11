@@ -11,6 +11,7 @@ Veylorah is derived from the Monero source code and is distributed under the sam
   - [Introduction](#introduction)
   - [License](#license)
   - [Contributing](#contributing)
+  - [Contact](#contact)
   - [Scheduled software/network upgrades](#scheduled-softwarenetwork-upgrades)
   - [Compiling Veylorah from source](#compiling-veylorah-from-source)
     - [Dependencies](#dependencies)
@@ -35,6 +36,12 @@ See [LICENSE](LICENSE).
 
 If you want to help out, see [CONTRIBUTING](docs/CONTRIBUTING.md) for a set of guidelines.
 
+## Contact
+
+- Project and general enquiries: Veydev@proton.me
+- Security issues: see [SECURITY.md](SECURITY.md)
+- Website: https://veylorah.co.uk
+
 ## Scheduled software/network upgrades
 
 Veylorah upgrades its consensus rules through scheduled hard forks. Every node, pool and wallet must run a compatible release before an upgrade height. The release that carries an upgrade is published before its height, together with a signed upgrade manifest.
@@ -43,8 +50,8 @@ Veylorah upgrades its consensus rules through scheduled hard forks. Every node, 
 | ------------ | ------------ | ------- |
 | 1 .. 16      | v1 .. v16    | Activated at launch, one version per block |
 | 10000        | v16 rule     | Miner-privacy coinbase layout (unlinkable miner outputs) |
-| owner-set    | v17          | FCMP++/Carrot. Not yet scheduled: `src/veylorah_upgrade_heights.h` |
-| owner-set    | v18          | FCMP++ only (ring signatures disabled). Not yet scheduled |
+| 24000        | v17          | FCMP++/Carrot (expected around 17–18 Dec 2026) |
+| 24720        | v18          | FCMP++ only (ring signatures disabled) |
 
 ## Compiling Veylorah from source
 
