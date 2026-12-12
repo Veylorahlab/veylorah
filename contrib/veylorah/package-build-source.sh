@@ -97,8 +97,10 @@ package_rust_build_record() {
   rust_dir="$build/src/fcmp_pp/fcmp_pp_rust"
   lib="$rust_dir/libfcmp_pp_rust.a"
   [[ -f $lib ]] || { echo "refused: $lib is missing" >&2; return 1; }
+  # Cargo before 1.100 writes build-script output to build/<crate>-<hash>/out; 1.100 and later
+  # write it to build/<crate>/<hash>/out. Accept either layout.
   mapfile -t record < <(find "$rust_dir" -type f -name veylorah-rust-build-record.txt \
-    -path '*/release/build/fcmp_pp_rust-*/out/*' | sort)
+    \( -path '*/release/build/fcmp_pp_rust-*/out/*' -o -path '*/release/build/fcmp_pp_rust/*/out/*' \) | sort)
   (( ${#record[@]} == 1 )) || {
     echo "refused: expected exactly one Rust build record, found ${#record[@]}" >&2
     return 1
