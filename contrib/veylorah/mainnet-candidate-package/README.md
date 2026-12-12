@@ -1,14 +1,22 @@
-# CANDIDATE — FCMP++ NOT ACTIVE ON MAINNET; heights set at testnet sign-off; do not announce.
+# FCMP++ ACTIVATING RELEASE — mainnet v17 at block 24000 (expected ~Thu 17 – Fri 18 Dec 2026), v18 at 24720.
 
-# Veylorah FCMP++ mainnet candidate
+# Veylorah FCMP++ mainnet release
 
-On mainnet, this build behaves exactly like the current H = 10000 miner-privacy release:
-- the same genesis;
-- the same funding allocations;
-- miner privacy from block 10000;
-- v17/v18 (FCMP++/Carrot) at unreachable placeholder heights.
+This release **activates FCMP++ and Carrot on Veylorah mainnet**:
+- v17 (FCMP++/Carrot) at block **24000**, expected around Thu 17 – Fri 18 December 2026;
+- v18 (FCMP++ only; ring-signature spends are refused) at block **24720**, about one day later.
 
-Its purpose is the **mainnet replay on the owner's server after block 10000**. It is not a release.
+Every node, pool and wallet must run this release **before block 24000**. A node still on an older
+release when block 24000 arrives will no longer follow the network. Until block 24000 this release
+follows exactly the same rules as the current H = 10000 miner-privacy release (same genesis, same
+funding allocations, miner privacy from block 10000), so upgrading early is safe.
+
+Wallets and services that still build ring-signature transactions stop working at block 24720:
+exchanges, pools and payment services must be on this release by then at the latest.
+
+Carrot uses the same address-derivation constants as Monero. Do not restore a Monero wallet seed in
+Veylorah: the same seed would give the same addresses and view keys on both chains and link them.
+Always create a fresh Veylorah wallet.
 
 | File | Purpose |
 |---|---|

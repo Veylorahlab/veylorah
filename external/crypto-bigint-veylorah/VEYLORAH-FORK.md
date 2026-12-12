@@ -48,7 +48,7 @@ and its status here.
 
 | Advisory | Status |
 |---|---|
-| RUSTSEC-2026-0387 | **Open, pre-mainnet wallet issue.** Secret proof blinds reach Montgomery multiplication and `sbb` (see above). Before FCMP++ mainnet activation: either validate the affected arithmetic in the optimized wallet build for every supported target, or adopt a reviewed fix and validate those builds. A dependency change must also keep the `#[repr(C)]` layouts the C interface needs and pass the FCMP++ proof vectors and cross-version verification tests. A passing `cargo audit` or proof test does not show constant-time behaviour. |
+| RUSTSEC-2026-0387 | **Accepted for the x86-64 Linux release, other targets unvalidated.** Secret proof blinds reach Montgomery multiplication and `sbb` (see above). Recorded for the FCMP++ activating release (commit 459d7f5, package build 12 Dec 2026): the release packaging runs the branch scanner on every shipped x86-64 executable and refuses the package if the known branch-selected reduction pattern is present; all three (`veylorahd`, `veylorah-wallet-cli`, `veylorah-wallet-rpc`) passed with the pattern absent, and the Rust library is built with `-x86-cmov-converter=false` (recorded in `BUILD-INFO.txt`). The security sign-off (issue #76) accepted this. Not yet recorded: a cargo-checkct/BINSEC result for the shipped build. aarch64, Windows and macOS builds are **not validated**. The full fix is the separate crypto-bigint 0.7 upgrade. A dependency change must keep the `#[repr(C)]` layouts the C interface needs and pass the FCMP++ proof vectors and cross-version verification tests. A passing `cargo audit` or proof test does not show constant-time behaviour. |
 
 ## Constant-time checks
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""CANDIDATE — FCMP++ NOT ACTIVE ON MAINNET; heights set at testnet sign-off; do not announce.
+"""FCMP++ ACTIVATING RELEASE — mainnet v17 at block 24000, v18 at 24720.
 
 Verification of the Veylorah FCMP++ mainnet candidate binaries (read-only; touches no live node or data).
 

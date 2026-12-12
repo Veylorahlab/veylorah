@@ -61,7 +61,7 @@ cp "$SRC/OPERATOR-GUIDE.md" "$SRC/README.md" "$SRC/RELEASE-CHECK.md" "$OUT/"
 { echo "FCMP++ ACTIVATING RELEASE — mainnet v17 at block 24000 (expected ~Fri 18 Dec 2026), v18 at 24720."
   echo
   echo "Source of the Veylorah FCMP++ mainnet candidate"
-  echo "  repository:      veylorah-fcmp, branch privacy-merge"
+  echo "  repository:      github.com/Veylorahlab/veylorah (main)"
   echo "  commit:          $COMMIT"
   echo "  git tree:        $(cd "$REPO" && git rev-parse "HEAD^{tree}")"
   echo "  src/ tree:       $(cd "$REPO" && git rev-parse HEAD:src)"
@@ -84,7 +84,7 @@ cp "$SRC/OPERATOR-GUIDE.md" "$SRC/README.md" "$SRC/RELEASE-CHECK.md" "$OUT/"
   echo "| Veylorah tree (this package) | commit \`$COMMIT\` |"
   echo "| Veylorah \`src/\` tree object | \`$(cd "$REPO" && git rev-parse HEAD:src)\` |"
   echo "| Upstream base | Monero \`v0.19.0.0-beta.3.1\`, commit \`d80596ad18110390b6ca97a77e29aba36f4644c9\` |"
-  echo "| monero-oxide | rev \`31c26d96eaadbba910ffe3613ad8b4cf9c598a93\`, vendored as \`external/monero-oxide-veylorah\`; only change: the fcmp++ \`multisig\` feature enables \`rand_chacha\` |"
+  echo "| monero-oxide | rev \`31c26d96eaadbba910ffe3613ad8b4cf9c598a93\`, vendored as \`external/monero-oxide-veylorah\`; no Rust source changed; changes: workspace \`[patch.crates-io]\` redirects crypto-bigint to the in-tree \`external/crypto-bigint-veylorah\`, the fcmp++ \`multisig\` feature enables \`rand_chacha\`, test/RPC-tooling lockfile updates (rustls, rustls-webpki, webpki-roots, tokio); see \`VEYLORAH-FORK.md\` |"
   echo "| fcmp_pp_rust Cargo.lock | sha256 \`$(sha256sum "$REPO/src/fcmp_pp/fcmp_pp_rust/Cargo.lock" | cut -c1-64)\` |"
   echo "| Toolchain used | $(rustc --version), $(gcc --version | head -1) |"
   cat <<'TAIL'
@@ -93,9 +93,9 @@ cp "$SRC/OPERATOR-GUIDE.md" "$SRC/README.md" "$SRC/RELEASE-CHECK.md" "$OUT/"
 
 **Owner decisions recorded (25 Nov 2026):** `FULL_REWARD_ZONE_V17 = 300000` (approved); wallet "two payments" (never mixes pre-v17 and Carrot inputs); full internal rename.
 
-**Still open before any mainnet activation:**
-- v17/v18 heights: target v17 ≈ 18300 (~Thu 10 Dec 2026 ~14:00 UTC), v18 = v17 + 720. They are re-estimated from the live tip at testnet sign-off (~Mon 7 Dec 2026) and set in a new build. **This package can never activate them.**
-- An independent review of the frozen FCMP++, Option A and FCMP++ multisig code, plus frozen known-answer vectors. Not done: all testing so far is Veylorah internal engineering.
+**Heights:** set from the live chain tip on 11 Dec 2026 after the security sign-off (issue #76): v17 = 24000, v18 = 24720 (v17 + 720).
+
+**Still pending:** an independent review of the frozen FCMP++, Option A and FCMP++ multisig code, plus frozen known-answer vectors. Testing so far is the project's internal security review and testnet runs.
 TAIL
 } > "$OUT/FROZEN-FCMP.md"
 
