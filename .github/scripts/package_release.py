@@ -49,6 +49,8 @@ def main():
     name = stage.name
     mac = a.platform.startswith("macos")
     exes = sorted(p for p in (stage / "bin").iterdir() if p.is_file() and not p.name.endswith(".dll"))
+    for e in exes:
+        e.chmod(0o755)  # artifact transfer drops the executable bit
     if mac:
         for e in exes:
             subprocess.run(["codesign", "--force", "--sign", "-", str(e)], check=True)

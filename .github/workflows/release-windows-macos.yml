@@ -206,7 +206,7 @@ jobs:
           cd "$PKG/bin"
           for e in veylorahd veylorah-wallet-cli veylorah-wallet-rpc veylorah-blockchain-import veylorah-blockchain-export; do
             echo "== $e --version"
-            ./$e --version | tee /tmp/v.txt || true
+            ./$e --version 2>&1 | head -3 || true
           done
           ./veylorahd --version | grep -F "$EXPECTED_VERSION"
           ./veylorah-wallet-rpc --version | grep -F "$EXPECTED_VERSION"
