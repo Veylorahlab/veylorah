@@ -197,7 +197,7 @@ jobs:
         run: |
           set -e
           ls -l dist
-          archive=$(ls dist/*.zip dist/*.tar.gz 2>/dev/null | head -1)
+          archive=$(find dist -maxdepth 1 \( -name '*.zip' -o -name '*.tar.gz' \) | head -1)
           pkg=$(${{ matrix.py }} -I .github/scripts/verify_package.py "$archive" extracted)
           echo "PKG=$pkg" >> "$GITHUB_ENV"
       - name: version check (all executables)
