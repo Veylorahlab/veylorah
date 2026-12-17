@@ -11,8 +11,12 @@ if archive.suffix == ".zip":
     with zipfile.ZipFile(archive) as z:
         z.extractall(dest)
 else:
+    if not hasattr(tarfile, "data_filter"):
+        sys.exit("This Python has no tarfile extraction filters; use Python 3.12 or newer")
     with tarfile.open(archive) as t:
-        t.extractall(dest)
+        # The "data" filter rejects absolute paths, parent references, links that leave the
+        # destination and device files.
+        t.extractall(dest, filter="data")
 (pkg,) = [p for p in dest.iterdir() if p.is_dir()]
 n = 0
 for line in (pkg / "SHA256SUMS").read_text().splitlines():
