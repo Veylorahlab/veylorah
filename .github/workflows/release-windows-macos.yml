@@ -1,0 +1,232 @@
+name: release/windows-macos
+
+# Builds the Windows (x86_64) and macOS (arm64, x86_64) packages of the FCMP++ release
+# (tag v0.19.0.0-fcmp24000) from exactly that source commit, tests them on native runners and
+# uploads them as workflow artifacts. It never publishes a release and never creates a tag.
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ci/windows-macos-release]
+    paths:
+      - '.github/workflows/release-windows-macos.yml'
+      - '.github/scripts/**'
+
+permissions:
+  contents: read
+
+env:
+  SOURCE_COMMIT: 481e65997824ec7e0fb57c4827b96cb76b599e35
+  SOURCE_TAG: v0.19.0.0-fcmp24000
+  EXPECTED_VERSION: v0.19.0.0-beta.3.1-481e65997
+  APT_SET_CONF: |
+    tee -a /etc/apt/apt.conf.d/80-custom << EOF
+    Acquire::Retries "3";
+    Acquire::http::Timeout "120";
+    Acquire::ftp::Timeout "120";
+    EOF
+
+jobs:
+  build:
+    name: build ${{ matrix.platform }}
+    runs-on: ubuntu-latest
+    container:
+      image: ${{ matrix.container }}
+      env:
+        DEBIAN_FRONTEND: noninteractive
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: windows-x86_64
+            host: x86_64-w64-mingw32
+            rust_host: x86_64-pc-windows-gnu
+            packages: g++-mingw-w64-x86-64
+            container: ubuntu:24.04 # Rust >= 1.70 requires binutils >= 2.40
+          - platform: macos-x86_64
+            host: x86_64-apple-darwin
+            rust_host: x86_64-apple-darwin
+            packages: clang-19 lld-19
+            container: ubuntu:22.04
+          - platform: macos-arm64
+            host: arm64-apple-darwin
+            rust_host: aarch64-apple-darwin
+            packages: clang-19 lld-19
+            container: ubuntu:22.04
+    steps:
+      - name: set apt conf
+        run: ${{ env.APT_SET_CONF }}
+      - name: install packages
+        run: apt update; apt -y install ca-certificates curl git
+      - name: prepare apple-darwin toolchain
+        if: ${{ contains(matrix.host, 'apple-darwin') }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Trust the LLVM package key only if it is the one pinned here.
+          apt -y install gnupg
+          export LLVM_PINNED_FPR=6084F3CF814B57C1CF12EFD515CF4D18AF4F7421
+          curl --fail --show-error --silent --location \
+            https://apt.llvm.org/llvm-snapshot.gpg.key --output /tmp/apt.llvm.org.asc
+          DOWNLOADED_FINGERPRINTS="$(
+            gpg --batch --show-keys --with-colons /tmp/apt.llvm.org.asc |
+              awk -F: '$1 == "pub" { primary = 1; next } primary && $1 == "fpr" { print $10; primary = 0 }'
+          )"
+          test "${DOWNLOADED_FINGERPRINTS}" = "${LLVM_PINNED_FPR}"
+          install -d -m 0755 /etc/apt/keyrings
+          install -m 0644 /tmp/apt.llvm.org.asc /etc/apt/keyrings/apt.llvm.org.asc
+          cat << EOF > /etc/apt/sources.list.d/apt.llvm.org.list
+          deb [signed-by=/etc/apt/keyrings/apt.llvm.org.asc] https://apt.llvm.org/jammy/ llvm-toolchain-jammy-19 main
+          deb-src [signed-by=/etc/apt/keyrings/apt.llvm.org.asc] https://apt.llvm.org/jammy/ llvm-toolchain-jammy-19 main
+          EOF
+          echo "/usr/lib/llvm-19/bin/" >> $GITHUB_PATH
+      - name: install dependencies
+        run: apt update; apt -y install build-essential cmake pkg-config ccache binutils ${{ matrix.packages }}
+      - name: install rust
+        run: |
+          curl -O https://static.rust-lang.org/rustup/archive/1.29.0/x86_64-unknown-linux-gnu/rustup-init
+          echo "4acc9acc76d5079515b46346a485974457b5a79893cfb01112423c89aeb5aa10 rustup-init" | sha256sum -c
+          chmod +x rustup-init
+          ./rustup-init -y --default-toolchain 1.93 --target ${{ matrix.rust_host }}
+          echo "$HOME/.cargo/bin" >> $GITHUB_PATH
+      - name: configure git
+        run: git config --global --add safe.directory '*'
+      - name: checkout release source (pinned commit)
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          ref: ${{ env.SOURCE_COMMIT }}
+          path: src
+          submodules: recursive
+      - name: checkout CI scripts
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          path: ci
+          sparse-checkout: .github/scripts
+      - name: verify source identity
+        run: |
+          set -eu
+          test "$(git -C src rev-parse HEAD)" = "$SOURCE_COMMIT"
+          remote=$(git ls-remote https://github.com/${{ github.repository }} "refs/tags/${SOURCE_TAG}" "refs/tags/${SOURCE_TAG}^{}" | tail -1 | cut -f1)
+          echo "tag $SOURCE_TAG -> $remote"
+          test "$remote" = "$SOURCE_COMMIT"
+      - name: restore ccache
+        uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        id: ccache-restore
+        with:
+          path: ~/.cache/ccache
+          key: relwm-ccache-${{ matrix.host }}-${{ env.SOURCE_COMMIT }}
+          restore-keys: relwm-ccache-${{ matrix.host }}-
+      - name: restore depends cache
+        uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        id: depends-restore
+        with:
+          path: src/contrib/depends/built
+          key: relwm-depends-${{ matrix.host }}-${{ hashFiles('src/contrib/depends/packages/*') }}
+          restore-keys: relwm-depends-${{ matrix.host }}-
+      - name: prepare w64-mingw32
+        if: ${{ matrix.host == 'x86_64-w64-mingw32' }}
+        run: |
+          update-alternatives --set ${{ matrix.host }}-g++ $(which ${{ matrix.host }}-g++-posix)
+          update-alternatives --set ${{ matrix.host }}-gcc $(which ${{ matrix.host }}-gcc-posix)
+      - uses: ./src/.github/actions/set-make-job-count
+      - name: build dependencies
+        working-directory: src
+        run: |
+          ccache --max-size=150M
+          make -C contrib/depends HOST=${{ matrix.host }} -j${{ env.MAKE_JOB_COUNT }}
+      - name: build node, wallet RPC, CLI wallet, tools
+        working-directory: src
+        run: |
+          mkdir -p build/${{ matrix.host }}/release
+          cd build/${{ matrix.host }}/release
+          USE_DEVICE_TREZOR_MANDATORY=1 cmake -DCMAKE_TOOLCHAIN_FILE=${GITHUB_WORKSPACE}/src/contrib/depends/${{ matrix.host }}/share/toolchain.cmake ../../..
+          cmake --build . -j${{ env.MAKE_JOB_COUNT }} --target daemon simplewallet wallet_rpc_server veylorah_release_check blockchain_import blockchain_export
+          ls -l bin
+      - name: stage package contents
+        run: bash ci/.github/scripts/stage_release.sh ${{ matrix.host }} ${{ matrix.platform }} src staged
+      - name: save ccache
+        uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        if: steps.ccache-restore.outputs.cache-hit != 'true'
+        with:
+          path: ~/.cache/ccache
+          key: ${{ steps.ccache-restore.outputs.cache-primary-key }}
+      - name: save depends cache
+        uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        if: steps.depends-restore.outputs.cache-hit != 'true'
+        with:
+          path: src/contrib/depends/built
+          key: ${{ steps.depends-restore.outputs.cache-primary-key }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: staged-${{ matrix.platform }}
+          path: staged
+          if-no-files-found: error
+          retention-days: 7
+
+  package-test:
+    name: package and test ${{ matrix.platform }}
+    needs: build
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: windows-x86_64
+            runner: windows-latest
+            py: python
+          - platform: macos-arm64
+            runner: macos-15
+            py: python3
+          - platform: macos-x86_64
+            runner: macos-15-intel
+            py: python3
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          sparse-checkout: .github/scripts
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: staged-${{ matrix.platform }}
+          path: staged
+      - name: sign (macOS), checksum and archive
+        run: ${{ matrix.py }} -I .github/scripts/package_release.py --stage staged/veylorah-v17-24000-${{ matrix.platform }} --platform ${{ matrix.platform }} --out dist
+      - name: extract the archive and verify SHA256SUMS
+        run: |
+          set -e
+          ls -l dist
+          archive=$(find dist -maxdepth 1 \( -name '*.zip' -o -name '*.tar.gz' \) | head -1)
+          pkg=$(${{ matrix.py }} -I .github/scripts/verify_package.py "$archive" extracted)
+          echo "PKG=$pkg" >> "$GITHUB_ENV"
+      - name: version check (all executables)
+        run: |
+          set -e
+          cd "$PKG/bin"
+          for e in veylorahd veylorah-wallet-cli veylorah-wallet-rpc veylorah-blockchain-import veylorah-blockchain-export; do
+            echo "== $e --version"
+            ./$e --version 2>&1 | head -3 || true
+          done
+          ./veylorahd --version | grep -F "$EXPECTED_VERSION"
+          ./veylorah-wallet-rpc --version | grep -F "$EXPECTED_VERSION"
+          ./veylorah-wallet-cli --version | grep -F "$EXPECTED_VERSION"
+      - name: release identity check (production genesis, funding, fork heights, offline start)
+        run: ${{ matrix.py }} -I "$PKG/tools/release-check.py" --bin "$PKG/bin" --manifest "$PKG/tools/launch-manifest.json"
+      - name: smoke test (test network, past FCMP++ activation, wallet transfer)
+        timeout-minutes: 40
+        run: ${{ matrix.py }} -I .github/scripts/smoke_fcmp.py --bin "$PKG/bin"
+      - name: summary
+        run: |
+          {
+            echo "### ${{ matrix.platform }}"
+            echo '```'
+            cat dist/*.sha256
+            ls -l dist
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: veylorah-v17-24000-${{ matrix.platform }}
+          path: dist
+          if-no-files-found: error

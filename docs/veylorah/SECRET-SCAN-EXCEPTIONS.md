@@ -19,6 +19,7 @@ No rule is disabled and no path is excluded.
 | `contrib/veylorah/mainnet-candidate/evidence/rebrand_remaining.tsv` | 1 | A quoted line of an upstream test file in a rename log |
 | `docs/veylorah/SECRET-SCAN-EXCEPTIONS.md` | 1 | This table: the row describing the multisig source line |
 | `.github/workflows/depends.yml` | 1 | Fingerprint of LLVM's public apt signing key, pinned so CI trusts only that key |
+| `.github/workflows/release-windows-macos.yml` | 1 | The same public LLVM apt signing key fingerprint, pinned in the release workflow (first commit of that file only) |
 
 All key-like values above are published test fixtures that also exist in the upstream
 repositories. None controls funds on Veylorah mainnet or testnet, and none is a service credential.
