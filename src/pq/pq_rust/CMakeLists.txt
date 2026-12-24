@@ -84,7 +84,7 @@ elseif(CMAKE_OBJCOPY AND CMAKE_AR AND (MINGW OR CMAKE_SYSTEM_NAME MATCHES "^(Lin
   else()
     set(PQ_RUST_LD_FLAGS -r -nostdlib -Wl,--force-group-allocation)
   endif()
-  if(CMAKE_C_COMPILER_TARGET)
+  if(CMAKE_C_COMPILER_TARGET AND CMAKE_C_COMPILER_ID MATCHES "Clang")
     list(APPEND PQ_RUST_LD_FLAGS --target=${CMAKE_C_COMPILER_TARGET})
   endif()
   set(PQ_RUST_PACKAGE
