@@ -570,6 +570,7 @@ struct options {
   const command_line::arg_descriptor<bool> daemon_ssl_allow_chained = {"daemon-ssl-allow-chained", tools::wallet2::tr("Allow user (via --daemon-ssl-ca-certificates) chain certificates"), false};
   const command_line::arg_descriptor<bool> testnet = {"testnet", tools::wallet2::tr("For testnet. Daemon must also be launched with --testnet flag"), false};
   const command_line::arg_descriptor<bool> stagenet = {"stagenet", tools::wallet2::tr("For stagenet. Daemon must also be launched with --stagenet flag"), false};
+  const command_line::arg_descriptor<bool> regtest = {"regtest", tools::wallet2::tr("For regression testing. Daemon must also be launched with --regtest flag. Addresses look like mainnet addresses; never use with a mainnet daemon"), false};
   const command_line::arg_descriptor<std::string, false, true, 2> shared_ringdb_dir = {
     "shared-ringdb-dir", tools::wallet2::tr("Set shared ring database path"),
     get_default_ringdb_path(),
@@ -639,7 +640,14 @@ std::unique_ptr<tools::wallet2> make_basic(const boost::program_options::variabl
 #ifdef VEYLORAH_PUBLIC_FCMP_TESTNET
   THROW_WALLET_EXCEPTION_IF(!testnet, tools::error::wallet_internal_error, "This is a PUBLIC FCMP++ TESTNET build: use --testnet (mainnet is refused)");
 #endif
-  const network_type nettype = testnet ? TESTNET : stagenet ? STAGENET : MAINNET;
+  // --regtest: the wallet of a --regtest daemon. It uses the regtest network type, so it
+  // follows the same rules as that daemon, the test-only ones included.
+  const bool regtest = command_line::get_arg(vm, opts.regtest);
+  THROW_WALLET_EXCEPTION_IF(regtest && testnet, tools::error::wallet_internal_error, "Can't specify more than one of --testnet and --regtest");
+#ifdef VEYLORAH_PUBLIC_FCMP_TESTNET
+  THROW_WALLET_EXCEPTION_IF(regtest, tools::error::wallet_internal_error, "This is a PUBLIC FCMP++ TESTNET build: use --testnet");
+#endif
+  const network_type nettype = testnet ? TESTNET : stagenet ? STAGENET : regtest ? FAKECHAIN : MAINNET;
   const uint64_t kdf_rounds = command_line::get_arg(vm, opts.kdf_rounds);
   THROW_WALLET_EXCEPTION_IF(kdf_rounds == 0, tools::error::wallet_internal_error, "KDF rounds must not be 0");
 
@@ -859,7 +867,14 @@ std::pair<std::unique_ptr<tools::wallet2>, tools::password_container> generate_f
 #ifdef VEYLORAH_PUBLIC_FCMP_TESTNET
   THROW_WALLET_EXCEPTION_IF(!testnet, tools::error::wallet_internal_error, "This is a PUBLIC FCMP++ TESTNET build: use --testnet (mainnet is refused)");
 #endif
-  const network_type nettype = testnet ? TESTNET : stagenet ? STAGENET : MAINNET;
+  // --regtest: the wallet of a --regtest daemon. It uses the regtest network type, so it
+  // follows the same rules as that daemon, the test-only ones included.
+  const bool regtest = command_line::get_arg(vm, opts.regtest);
+  THROW_WALLET_EXCEPTION_IF(regtest && testnet, tools::error::wallet_internal_error, "Can't specify more than one of --testnet and --regtest");
+#ifdef VEYLORAH_PUBLIC_FCMP_TESTNET
+  THROW_WALLET_EXCEPTION_IF(regtest, tools::error::wallet_internal_error, "This is a PUBLIC FCMP++ TESTNET build: use --testnet");
+#endif
+  const network_type nettype = testnet ? TESTNET : stagenet ? STAGENET : regtest ? FAKECHAIN : MAINNET;
 
   /* GET_FIELD_FROM_JSON_RETURN_ON_ERROR Is a generic macro that can return
   false. Gcc will coerce this into unique_ptr(nullptr), but clang correctly
@@ -1602,6 +1617,10 @@ wallet2::wallet2(network_type nettype, uint64_t kdf_rounds, bool unattended, std
   m_tree_cache(fcmp_pp::curve_trees::TreeCacheV1(m_curve_trees, m_max_reorg_depth))
 {
   m_http_client->set_max_response_body_size(WALLET_DAEMON_MAX_RESPONSE_BODY_SIZE);
+  // Blocks of the test network and regtest can hold post-quantum payments (experimental,
+  // testnet only), which the wallet has to be able to step over while scanning. This does
+  // nothing for a mainnet or stagenet wallet.
+  pq::enable_tx_parsing(pq::network_from_node(static_cast<uint8_t>(nettype)));
 }
 
 wallet2::~wallet2()
@@ -1617,6 +1636,11 @@ bool wallet2::has_testnet_option(const boost::program_options::variables_map& vm
 bool wallet2::has_stagenet_option(const boost::program_options::variables_map& vm)
 {
   return command_line::get_arg(vm, options().stagenet);
+}
+
+bool wallet2::has_regtest_option(const boost::program_options::variables_map& vm)
+{
+  return command_line::get_arg(vm, options().regtest);
 }
 
 bool wallet2::has_proxy_option() const
@@ -1655,6 +1679,7 @@ void wallet2::init_options(boost::program_options::options_description& desc_par
   command_line::add_arg(desc_params, opts.daemon_ssl_allow_chained);
   command_line::add_arg(desc_params, opts.testnet);
   command_line::add_arg(desc_params, opts.stagenet);
+  command_line::add_arg(desc_params, opts.regtest);
   command_line::add_arg(desc_params, opts.shared_ringdb_dir);
   command_line::add_arg(desc_params, opts.kdf_rounds);
   mms::message_store::init_options(desc_params);
@@ -11035,6 +11060,78 @@ static uint32_t get_count_above(const std::vector<wallet2::transfer_details> &tr
 // This system allows for sending (almost) the entire balance, since it does
 // not generate spurious change in all txes, thus decreasing the instantaneous
 // usable balance.
+std::vector<wallet2::pending_tx> wallet2::create_pq_deposit_transaction(
+  uint64_t amount,
+  const std::array<uint8_t, 32> &opening,
+  fee_priority priority,
+  uint32_t subaddr_account)
+{
+  // Network first. On mainnet and stagenet a deposit marker means nothing and the amount
+  // would be an ordinary fee, so no such transaction is ever built there.
+  const pq::network pq_network = pq::network_from_node(static_cast<uint8_t>(m_nettype));
+  THROW_WALLET_EXCEPTION_IF(!pq::network_permitted(pq_network), error::wallet_internal_error,
+    "Post-quantum deposits exist on the test network and regtest only");
+  THROW_WALLET_EXCEPTION_IF(!use_fork_rules(pq::HF_VERSION_PQ_PAYMENT, 0), error::wallet_internal_error,
+    "Post-quantum payments are not active on this chain yet");
+  THROW_WALLET_EXCEPTION_IF(amount == 0, error::wallet_internal_error, "The deposit amount is zero");
+  THROW_WALLET_EXCEPTION_IF(m_multisig || watch_only(), error::wallet_internal_error,
+    "Post-quantum deposits need a full, single-signer wallet");
+
+  boost::lock_guard refresh_lock(m_refresh_mutex);
+
+  hw::device &hwdev = m_account.get_device();
+  boost::unique_lock<hw::device> hwdev_lock (hwdev);
+  hw::reset_mode rst(hwdev);
+
+  // Build an ordinary payment to ourselves of the amount plus the fee for the bytes the
+  // marker adds, then turn that payment into fee. Inputs, change and the real fee are
+  // chosen by the normal transfer code and are not touched.
+  const rct::xmr_amount fee_per_weight = get_fee_per_weight_from_priority(priority, *this);
+  const uint64_t marker_fee = 2 * pq::DEPOSIT_MARKER_LEN * fee_per_weight;
+  THROW_WALLET_EXCEPTION_IF(amount > std::numeric_limits<uint64_t>::max() - marker_fee, error::wallet_internal_error,
+    "The deposit amount is too large");
+  const uint64_t carried = amount + marker_fee;
+
+  cryptonote::tx_destination_entry self;
+  self.addr = get_subaddress({subaddr_account, 0});
+  self.is_subaddress = false;
+  self.amount = carried;
+
+  auto tx_proposals = tools::wallet::make_carrot_transaction_proposals_wallet2_transfer(::get_transfers(*this),
+    carrot::subaddress_map_legacy(m_subaddresses),
+    {self},
+    fee_per_weight,
+    /*extra=*/{},
+    subaddr_account,
+    /*subaddr_indices=*/{},
+    ignore_outputs_above(),
+    ignore_outputs_below(),
+    /*max_n_inputs=*/0,
+    /*subtract_fee_from_outputs=*/{},
+    get_top_block_index(*this),
+    m_nettype);
+  THROW_WALLET_EXCEPTION_IF(tx_proposals.size() != 1, error::wallet_internal_error,
+    "A post-quantum deposit must fit one transaction; consolidate outputs first");
+
+  carrot::CarrotTransactionProposalV1 &tx_proposal = tx_proposals.front();
+  size_t matches = 0;
+  for (auto &payment : tx_proposal.normal_payment_proposals)
+    if (payment.amount == carried && matches++ == 0)
+      payment.amount = 0;
+  if (matches == 0)
+    for (auto &payment : tx_proposal.selfsend_payment_proposals)
+      if (payment.amount == carried && matches++ == 0)
+        payment.amount = 0;
+  THROW_WALLET_EXCEPTION_IF(matches != 1, error::wallet_internal_error,
+    "Could not identify the payment that carries the deposit");
+  THROW_WALLET_EXCEPTION_IF(tx_proposal.fee > std::numeric_limits<uint64_t>::max() - carried, error::wallet_internal_error,
+    "The deposit amount is too large");
+  tx_proposal.fee += carried;
+  pq::append_deposit(tx_proposal.extra, pq::deposit{opening, amount});
+
+  return carrot_tx_proposals_to_pending_txs(tx_proposals, *this);
+}
+
 std::vector<wallet2::pending_tx> wallet2::create_transactions_2(
   std::vector<cryptonote::tx_destination_entry> dsts,
   const size_t fake_outs_count,

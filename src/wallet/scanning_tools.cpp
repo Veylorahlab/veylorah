@@ -798,6 +798,11 @@ void view_incoming_scan_transaction(
     for (auto &e : enote_scan_infos_out)
         e.reset();
 
+    // A post-quantum payment (experimental, testnet only) has no outputs this scanner could
+    // own, and keeps its frame where other transactions keep their extra fields.
+    if (tx.is_pq_payment())
+        return;
+
     // 2. parse tx extra
     std::vector<crypto::public_key> main_tx_ephemeral_pubkeys;
     std::vector<crypto::public_key> additional_tx_ephemeral_pubkeys;

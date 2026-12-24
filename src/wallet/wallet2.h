@@ -220,6 +220,7 @@ private:
 
     static bool has_testnet_option(const boost::program_options::variables_map& vm);
     static bool has_stagenet_option(const boost::program_options::variables_map& vm);
+    static bool has_regtest_option(const boost::program_options::variables_map& vm);
     static std::string device_name_option(const boost::program_options::variables_map& vm);
     static std::string device_derivation_path_option(const boost::program_options::variables_map &vm);
     static void init_options(boost::program_options::options_description& desc_params);
@@ -747,6 +748,26 @@ private:
       std::set<uint32_t> subaddr_indices, // pass subaddr_indices by value on purpose
       const unique_index_container& subtract_fee_from_outputs = {},
       const std::size_t max_n_inputs = 0);
+    /**
+     * @brief Create a deposit into the post-quantum pool (experimental, testnet only)
+     *
+     * A deposit is an ordinary transaction to ourselves whose fee field carries `amount`
+     * on top of the real fee, and whose extra field carries a marker naming `amount` and
+     * `opening`. On the test network and regtest, once PQ payments are active, the amount
+     * is withheld from the block reward and credited to the PQ pool as one note whose
+     * leaf is computed from `opening` and `amount`. Whoever knows the note behind
+     * `opening` can spend it inside the pool; this wallet does not keep PQ notes.
+     *
+     * Throws on any other network: there the amount would simply be paid to a miner.
+     *
+     * @param amount atomic units to move into the pool
+     * @param opening the note's opening digest (32 bytes, four canonical field elements)
+     */
+    std::vector<wallet2::pending_tx> create_pq_deposit_transaction(
+      uint64_t amount,
+      const std::array<uint8_t, 32> &opening,
+      fee_priority priority,
+      uint32_t subaddr_account);
     /**
      * @brief Create "sweep-all" style txs (or tx proposals in hot/cold & multisig wallets)
      * @param below the money amount below which input selection should pull inputs from; higher amounts are excluded
