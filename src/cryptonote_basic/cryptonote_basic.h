@@ -289,9 +289,9 @@ namespace cryptonote
       txout_to_carrot_v1 target;
       static_assert(sizeof(target.key) == 32 && sizeof(target.view_tag) == 3 && sizeof(target.encrypted_janus_anchor) == 16,
         "withdrawal descriptor layout");
-      memcpy(&target.key, w + pq::WITHDRAWAL_ADDRESS_AT, 32);
-      memcpy(&target.view_tag, w + pq::WITHDRAWAL_VIEW_TAG_AT, 3);
-      memcpy(&target.encrypted_janus_anchor, w + pq::WITHDRAWAL_ANCHOR_AT, 16);
+      memcpy(target.key.data, w + pq::WITHDRAWAL_ADDRESS_AT, 32);
+      memcpy(target.view_tag.bytes, w + pq::WITHDRAWAL_VIEW_TAG_AT, 3);
+      memcpy(target.encrypted_janus_anchor.bytes, w + pq::WITHDRAWAL_ANCHOR_AT, 16);
       tx_out o;
       o.amount = 0;
       o.target = target;
@@ -320,8 +320,8 @@ namespace cryptonote
             return false;
           const txout_to_carrot_v1 &a = boost::get<txout_to_carrot_v1>(vout[i].target);
           const txout_to_carrot_v1 &b = boost::get<txout_to_carrot_v1>(derived[i].target);
-          if (memcmp(&a.key, &b.key, 32) != 0 || memcmp(&a.view_tag, &b.view_tag, 3) != 0
-              || memcmp(&a.encrypted_janus_anchor, &b.encrypted_janus_anchor, 16) != 0)
+          if (memcmp(a.key.data, b.key.data, 32) != 0 || memcmp(a.view_tag.bytes, b.view_tag.bytes, 3) != 0
+              || memcmp(a.encrypted_janus_anchor.bytes, b.encrypted_janus_anchor.bytes, 16) != 0)
             return false;
         }
         ar.serialize_blob(extra.data(), extra.size());
@@ -488,7 +488,8 @@ namespace cryptonote
         rct_signatures.outPk[0].dest = rct::pk2rct(boost::get<txout_to_carrot_v1>(vout.at(0).target).key);
         memcpy(rct_signatures.outPk[0].mask.bytes, w + pq::WITHDRAWAL_COMMITMENT_AT, 32);
         rct_signatures.ecdhInfo.resize(1);
-        memset(&rct_signatures.ecdhInfo[0], 0, sizeof(rct_signatures.ecdhInfo[0]));
+        memset(rct_signatures.ecdhInfo[0].mask.bytes, 0, 32);
+        memset(rct_signatures.ecdhInfo[0].amount.bytes, 0, 32);
         memcpy(rct_signatures.ecdhInfo[0].amount.bytes, w + pq::WITHDRAWAL_ENC_AMOUNT_AT, 8);
       }
     }
