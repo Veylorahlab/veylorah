@@ -4162,6 +4162,15 @@ void wallet2::refresh(bool trusted_daemon, uint64_t start_height, uint64_t & blo
 //----------------------------------------------------------------------------------------------------
 void check_block_hard_fork_version(cryptonote::network_type nettype, uint8_t hf_version, uint64_t height, bool &wallet_is_outdated, bool &daemon_is_outdated)
 {
+  // A regtest chain has whatever fork heights its daemon was started with: there is no
+  // table to hold it to.
+  if (nettype == FAKECHAIN)
+  {
+    wallet_is_outdated = false;
+    daemon_is_outdated = false;
+    return;
+  }
+
   const size_t wallet_num_hard_forks = nettype == TESTNET ? num_testnet_hard_forks
     : nettype == STAGENET ? num_stagenet_hard_forks : num_mainnet_hard_forks;
   const hardfork_t *wallet_hard_forks = nettype == TESTNET ? testnet_hard_forks
@@ -7114,6 +7123,16 @@ bool wallet2::check_version(uint32_t *version, bool *wallet_is_outdated, bool *d
 //----------------------------------------------------------------------------------------------------
 bool wallet2::check_hard_fork_version(cryptonote::network_type nettype, const std::vector<std::pair<uint8_t, uint64_t>> &daemon_hard_forks, const uint64_t height, const uint64_t target_height, bool *wallet_is_outdated, bool *daemon_is_outdated)
 {
+  // A regtest chain has whatever fork heights its daemon was started with (see above).
+  if (nettype == FAKECHAIN && !daemon_hard_forks.empty() && daemon_hard_forks.back().first >= HF_VERSION_FCMP_PLUS_PLUS)
+  {
+    if (wallet_is_outdated)
+      *wallet_is_outdated = false;
+    if (daemon_is_outdated)
+      *daemon_is_outdated = false;
+    return true;
+  }
+
   const size_t wallet_num_hard_forks = nettype == TESTNET ? num_testnet_hard_forks
     : nettype == STAGENET ? num_stagenet_hard_forks : num_mainnet_hard_forks;
   const hardfork_t *wallet_hard_forks = nettype == TESTNET ? testnet_hard_forks
