@@ -38,14 +38,15 @@ set(PQ_RUST_EXPORTS
 #
 #   ELF (Linux, BSD, Android) and MinGW: ld -r, then objcopy keeps only the C interface
 #     global. On 32-bit Windows C symbols carry a leading underscore.
-#   Apple: ld -r with an exported-symbols list. Symbols not on the list become private
-#     externs, which ld -r turns into local symbols.
+#   Apple: ld -r with an exported-symbols list, run through the C compiler driver so that
+#     it gets the platform and SDK arguments ld insists on. Symbols not on the list become
+#     private externs, which ld -r turns into local symbols.
 #
 # Anywhere else the cargo output is used directly, which works only as long as it is the
 # only Rust static library in the binary.
 set(PQ_RUST_OBJECT "${CMAKE_CURRENT_BINARY_DIR}/veylorah_pq.o")
 set(PQ_RUST_PACKAGE "")
-if(APPLE AND CMAKE_LINKER AND CMAKE_AR)
+if(APPLE AND CMAKE_AR)
   set(PQ_RUST_EXPORT_LIST "${CMAKE_CURRENT_BINARY_DIR}/veylorah_pq.exports")
   set(PQ_RUST_EXPORT_TEXT "")
   foreach(symbol IN LISTS PQ_RUST_EXPORTS)
@@ -58,8 +59,8 @@ if(APPLE AND CMAKE_LINKER AND CMAKE_AR)
     set(PQ_RUST_APPLE_ARCH x86_64)
   endif()
   set(PQ_RUST_PACKAGE
-    COMMAND ${CMAKE_LINKER} -r -arch ${PQ_RUST_APPLE_ARCH} -force_load ${PQ_RUST_RAW_LIB}
-      -exported_symbols_list ${PQ_RUST_EXPORT_LIST} -o ${PQ_RUST_OBJECT}
+    COMMAND ${CMAKE_C_COMPILER} -r -nostdlib -arch ${PQ_RUST_APPLE_ARCH} -Wl,-force_load,${PQ_RUST_RAW_LIB}
+      -Wl,-exported_symbols_list,${PQ_RUST_EXPORT_LIST} -o ${PQ_RUST_OBJECT}
     COMMAND ${CMAKE_COMMAND} -E rm -f ${PQ_RUST_LIB}
     COMMAND ${CMAKE_AR} rcs ${PQ_RUST_LIB} ${PQ_RUST_OBJECT})
 elseif(CMAKE_LINKER AND CMAKE_OBJCOPY AND CMAKE_AR AND (MINGW OR CMAKE_SYSTEM_NAME MATCHES "^(Linux|Android|FreeBSD|OpenBSD|DragonFly)$"))
