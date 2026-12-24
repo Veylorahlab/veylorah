@@ -2,7 +2,10 @@ name: Constant-time checks
 
 # RUSTSEC-2026-0387: formally checks (cargo-checkct + BINSEC) that the crypto-bigint, dalek-ff-group
 # and helioselene arithmetic reached by FCMP++ wallet proving compiles to code that does not branch,
-# or index memory, on secret values. See external/crypto-bigint-veylorah/VEYLORAH-FORK.md.
+# or index memory, on secret values.
+#
+# The job for the in-tree crypto-bigint 0.5.5 copy is gone with the move to crypto-bigint 0.7.12:
+# that copy is no longer built, and its drivers do not compile against the ported helioselene.
 
 on:
   push:
@@ -39,49 +42,6 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  checkct:
-    name: cargo-checkct (x86_64)
-    runs-on: ubuntu-24.04
-    timeout-minutes: 180
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      - name: Check out the pinned checker
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          repository: Ledger-Donjon/cargo-checkct
-          ref: 85271e5ce9eab9ba895c62c8b5d4129810a635a0
-          path: .timing-checker
-          persist-credentials: false
-
-      - name: Add the x86_64 instruction model to the checker template
-        shell: python
-        run: |
-          from pathlib import Path
-          model = Path("contrib/ci/checkct/movmskps.binsec").read_text()
-          # The checker renders this template with Rust format!().
-          with Path(".timing-checker/template/driver.binsec").open("a") as out:
-              out.write("\n" + model.replace("{", "{{").replace("}", "}}"))
-
-      - uses: ./.timing-checker
-        with:
-          setup-only: 'true'
-          directory: external/crypto-bigint-veylorah
-
-      - name: Verify instruction semantics and secret propagation
-        run: python3 contrib/ci/checkct/test-model.py
-
-      - name: Install the pinned driver compiler
-        working-directory: external/crypto-bigint-veylorah/checkct
-        run: rustup toolchain install
-
-      - name: Check all drivers, failing on inconclusive results
-        run: |
-          cargo-checkct run --dir external/crypto-bigint-veylorah --timeout 3600 \
-            --checks control-flow,memory-access,dividend,divisor --all-leaks
-
   # crypto-bigint 0.7.12, ctutils, cmov, the two dalek-ff-group forks and helioselene: the
   # arithmetic the FCMP++ library is built on since the crypto-bigint 0.7 port. The drivers are
   # in external/checkct-0.7 and are built with the compiler pinned there (Rust 1.97.1).
@@ -114,6 +74,10 @@ jobs:
         with:
           setup-only: 'true'
           directory: external/checkct-0.7
+
+      - name: Check x86_64 only
+        # The drivers are also set up for aarch64, which the pinned checker cannot analyse.
+        run: sed -i 's/^target = .*/target = ["x86_64-unknown-linux-gnu"]/' external/checkct-0.7/checkct/.cargo/config.toml
 
       - name: Install the pinned driver compiler (Rust 1.97.1)
         working-directory: external/checkct-0.7/checkct
@@ -162,6 +126,10 @@ jobs:
       - name: Verify instruction semantics and secret propagation
         working-directory: external/checkct-0.7
         run: python3 test-model.py
+
+      - name: Check x86_64 only
+        # The drivers are also set up for aarch64, which the pinned checker cannot analyse.
+        run: sed -i 's/^target = .*/target = ["x86_64-unknown-linux-gnu"]/' external/checkct-0.7/checkct/.cargo/config.toml
 
       - name: Install the pinned driver compiler (Rust 1.97.1)
         working-directory: external/checkct-0.7/checkct
