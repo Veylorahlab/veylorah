@@ -9,13 +9,13 @@
 use super::*;
 
 #[derive(Copy, Clone)]
-enum Slot {
+pub(crate) enum Slot {
     Hash(usize, usize),
     Amount(usize),
     Pad,
 }
 use Slot::*;
-fn slot(k: usize) -> Slot {
+pub(crate) fn slot(k: usize) -> Slot {
     if k < 76 {
         let s = k / 38;
         match k % 38 {
@@ -55,7 +55,7 @@ const HASH: usize = 42;
 const SECOND: usize = 43;
 const HASH_LIVE: usize = 44;
 const NC: usize = 45;
-fn constants(r: usize) -> [F; 12] {
+pub(crate) fn constants(r: usize) -> [F; 12] {
     match r {
         0..=3 => rc(r + 1),
         4..=6 => from_fn(|i| {
@@ -90,7 +90,7 @@ fn partial_map() -> [[F; 20]; 32] {
     }
     map
 }
-fn partial_word(i: usize) -> usize {
+pub(crate) fn partial_word(i: usize) -> usize {
     if i < 4 { 20 + i } else { 29 + i }
 }
 pub(crate) struct Pay(Vec<Vec<F>>, [[F; 20]; 32]);

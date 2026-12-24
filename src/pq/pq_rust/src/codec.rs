@@ -201,7 +201,7 @@ fn unpack(mut data: &[u8]) -> Option<Vec<u8>> {
     w.walk()?;
     Some(w.dst)
 }
-#[cfg(test)]
+#[cfg(any(test, feature = "prover"))]
 pub fn encode(proof: &Proof<Config>) -> Vec<u8> {
     pack(&bincode::serialize(proof).expect("proof serialization"))
         .expect("locked hiding FRI schema or byte limit")

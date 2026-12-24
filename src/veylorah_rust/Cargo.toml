@@ -17,7 +17,9 @@ crate-type = ["staticlib"]
 
 [dependencies]
 fcmp_pp_rust = { path = "../fcmp_pp/fcmp_pp_rust" }
-veylorah_pq = { path = "../pq/pq_rust" }
+# With the wallet's half (keys, encrypted notes, prover). The daemon links the same library
+# and never calls into that half.
+veylorah_pq = { path = "../pq/pq_rust", features = ["prover"] }
 
 # As in src/fcmp_pp/fcmp_pp_rust/Cargo.toml; a patch only takes effect in the manifest the
 # build starts from.

@@ -1316,6 +1316,7 @@ bool get_pruned_tx(const cryptonote::COMMAND_RPC_GET_TRANSACTIONS::entry &entry,
     // if the hash was given, check it matches
     CHECK_AND_ASSERT_MES(entry.tx_hash.empty() || epee::string_tools::pod_to_hex(tx_hash) == entry.tx_hash, false,
         "Response claims a different hash than the data yields");
+    tools::wallet::pq_withdrawal_to_received_form(tx);
     return true;
   }
   // case of a pruned tx with its prunable data hash
@@ -1608,6 +1609,8 @@ wallet2::wallet2(network_type nettype, uint64_t kdf_rounds, bool unattended, std
   m_offline(false),
   m_rpc_version(0),
   m_export_format(ExportFormat::Binary),
+  m_pq_seed{},
+  m_pq_seed_set(false),
   m_enable_multisig(false),
   m_pool_info_query_time(0),
   m_secondary_pool_info_query_time(0),
@@ -3423,6 +3426,7 @@ void wallet2::process_pool_info_extent(const cryptonote::COMMAND_RPC_GET_BLOCKS_
     cryptonote::transaction tx;
     THROW_WALLET_EXCEPTION_IF(!cryptonote::parse_and_validate_tx_base_from_blob(pool_tx.tx_blob, tx, true),
         error::wallet_internal_error, "Failed to validate transaction base from daemon");
+    wallet::pq_withdrawal_to_received_form(tx);
     added_pool_txs.emplace_back(std::move(tx), pool_tx.tx_hash, pool_tx.double_spend_seen);
   }
 
@@ -4361,6 +4365,8 @@ bool wallet2::parse_tx_batches(const std::vector<cryptonote::block_complete_entr
           boost::unique_lock<boost::mutex> lock(error_lock);
           error = true;
         }
+        else
+          wallet::pq_withdrawal_to_received_form(parsed_blocks[p.block_idx].txes[p.tx_idx]);
       }
     }, true);
   }
@@ -5491,6 +5497,15 @@ boost::optional<wallet2::keys_file_data> wallet2::get_keys_file_data(const crypt
   value2.SetInt(m_export_format);
   json.AddMember("export_format", value2, json.GetAllocator());
 
+  // Post-quantum (experimental, testnet only) seed. Never written to a watch-only or
+  // background keys file.
+  if (m_pq_seed_set && !watch_only && !background_keys_file)
+  {
+    const std::string pq_seed_hex = epee::string_tools::buff_to_hex_nodelimer(std::string(reinterpret_cast<const char *>(m_pq_seed.data()), m_pq_seed.size()));
+    value.SetString(pq_seed_hex.c_str(), pq_seed_hex.length(), json.GetAllocator());
+    json.AddMember("pq_seed", value, json.GetAllocator());
+  }
+
   value2.SetInt(false);
   json.AddMember("load_deprecated_formats", value2, json.GetAllocator());
 
@@ -5954,6 +5969,20 @@ bool wallet2::load_keys_buf(const std::string& keys_buf, const epee::wipeable_st
     GET_FIELD_FROM_JSON_RETURN_ON_ERROR(json, device_derivation_path, std::string, String, false, std::string());
     m_device_derivation_path = field_device_derivation_path;
     
+    m_pq_seed_set = false;
+    m_pq_seed.fill(0);
+    if (json.HasMember("pq_seed") && json["pq_seed"].IsString())
+    {
+      std::string pq_seed_bin;
+      if (epee::string_tools::parse_hexstr_to_binbuff(std::string(json["pq_seed"].GetString(), json["pq_seed"].GetStringLength()), pq_seed_bin)
+          && pq_seed_bin.size() == m_pq_seed.size())
+      {
+        memcpy(m_pq_seed.data(), pq_seed_bin.data(), m_pq_seed.size());
+        m_pq_seed_set = true;
+      }
+      memwipe(&pq_seed_bin[0], pq_seed_bin.size());
+    }
+
     if (json.HasMember("original_keys_available"))
     {
       GET_FIELD_FROM_JSON_RETURN_ON_ERROR(json, original_keys_available, int, Int, false, false);

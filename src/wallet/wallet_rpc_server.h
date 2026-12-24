@@ -87,6 +87,13 @@ namespace tools
         MAP_JON_RPC_WE("get_height",         on_getheight,          wallet_rpc::COMMAND_RPC_GET_HEIGHT)
         MAP_JON_RPC_WE("getheight",          on_getheight,          wallet_rpc::COMMAND_RPC_GET_HEIGHT)
         MAP_JON_RPC_WE("freeze",             on_freeze,             wallet_rpc::COMMAND_RPC_FREEZE)
+        MAP_JON_RPC_WE("pq_create_keys",     on_pq_create_keys,     wallet_rpc::COMMAND_RPC_PQ_CREATE_KEYS)
+        MAP_JON_RPC_WE("pq_address",         on_pq_address,         wallet_rpc::COMMAND_RPC_PQ_ADDRESS)
+        MAP_JON_RPC_WE("pq_balance",         on_pq_balance,         wallet_rpc::COMMAND_RPC_PQ_BALANCE)
+        MAP_JON_RPC_WE("pq_scan",            on_pq_balance,         wallet_rpc::COMMAND_RPC_PQ_BALANCE)
+        MAP_JON_RPC_WE("pq_deposit",         on_pq_deposit,         wallet_rpc::COMMAND_RPC_PQ_DEPOSIT)
+        MAP_JON_RPC_WE("pq_send",            on_pq_send,            wallet_rpc::COMMAND_RPC_PQ_SEND)
+        MAP_JON_RPC_WE("pq_withdraw",        on_pq_withdraw,        wallet_rpc::COMMAND_RPC_PQ_SEND)
         MAP_JON_RPC_WE("thaw",               on_thaw,               wallet_rpc::COMMAND_RPC_THAW)
         MAP_JON_RPC_WE("frozen",             on_frozen,             wallet_rpc::COMMAND_RPC_FROZEN)
         MAP_JON_RPC_WE("transfer",           on_transfer,           wallet_rpc::COMMAND_RPC_TRANSFER)
@@ -185,6 +192,12 @@ namespace tools
       bool on_set_account_tag_description(const wallet_rpc::COMMAND_RPC_SET_ACCOUNT_TAG_DESCRIPTION::request& req, wallet_rpc::COMMAND_RPC_SET_ACCOUNT_TAG_DESCRIPTION::response& res, epee::json_rpc::error& er, const connection_context *ctx = NULL);
       bool on_getheight(const wallet_rpc::COMMAND_RPC_GET_HEIGHT::request& req, wallet_rpc::COMMAND_RPC_GET_HEIGHT::response& res, epee::json_rpc::error& er, const connection_context *ctx = NULL);
       bool on_freeze(const wallet_rpc::COMMAND_RPC_FREEZE::request& req, wallet_rpc::COMMAND_RPC_FREEZE::response& res, epee::json_rpc::error& er, const connection_context *ctx = NULL);
+      bool on_pq_create_keys(const wallet_rpc::COMMAND_RPC_PQ_CREATE_KEYS::request& req, wallet_rpc::COMMAND_RPC_PQ_CREATE_KEYS::response& res, epee::json_rpc::error& er, const connection_context *ctx = NULL);
+      bool on_pq_address(const wallet_rpc::COMMAND_RPC_PQ_ADDRESS::request& req, wallet_rpc::COMMAND_RPC_PQ_ADDRESS::response& res, epee::json_rpc::error& er, const connection_context *ctx = NULL);
+      bool on_pq_balance(const wallet_rpc::COMMAND_RPC_PQ_BALANCE::request& req, wallet_rpc::COMMAND_RPC_PQ_BALANCE::response& res, epee::json_rpc::error& er, const connection_context *ctx = NULL);
+      bool on_pq_deposit(const wallet_rpc::COMMAND_RPC_PQ_DEPOSIT::request& req, wallet_rpc::COMMAND_RPC_PQ_DEPOSIT::response& res, epee::json_rpc::error& er, const connection_context *ctx = NULL);
+      bool on_pq_send(const wallet_rpc::COMMAND_RPC_PQ_SEND::request& req, wallet_rpc::COMMAND_RPC_PQ_SEND::response& res, epee::json_rpc::error& er, const connection_context *ctx = NULL);
+      bool on_pq_withdraw(const wallet_rpc::COMMAND_RPC_PQ_SEND::request& req, wallet_rpc::COMMAND_RPC_PQ_SEND::response& res, epee::json_rpc::error& er, const connection_context *ctx = NULL);
       bool on_thaw(const wallet_rpc::COMMAND_RPC_THAW::request& req, wallet_rpc::COMMAND_RPC_THAW::response& res, epee::json_rpc::error& er, const connection_context *ctx = NULL);
       bool on_frozen(const wallet_rpc::COMMAND_RPC_FROZEN::request& req, wallet_rpc::COMMAND_RPC_FROZEN::response& res, epee::json_rpc::error& er, const connection_context *ctx = NULL);
       bool on_transfer(const wallet_rpc::COMMAND_RPC_TRANSFER::request& req, wallet_rpc::COMMAND_RPC_TRANSFER::response& res, epee::json_rpc::error& er, const connection_context *ctx = NULL);

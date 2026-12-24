@@ -185,5 +185,18 @@ bool is_long_payment_id(const crypto::hash &pid);
 std::optional<crypto::key_image> try_derive_enote_key_image(
     const enote_view_incoming_scan_info_t &enote_scan_info,
     const carrot::key_image_device &key_image_dev);
+/**
+ * brief: turn a post-quantum (experimental, testnet only) withdrawal into the form the scanner reads
+ * param: tx - any transaction; changed only if it is a PQ withdrawal
+ *
+ * A withdrawal pays one ordinary Carrot output, but it is not an ordinary transaction: it has
+ * no inputs, and its output's ephemeral public key is in its descriptor, not in an extra
+ * field. The wallet only needs to receive and later spend that output, so it works on an
+ * equivalent version 2 prefix: one input whose "key image" is the withdrawal's first spent
+ * tag (the value the output's input context was built from), the output, and an extra field
+ * holding the ephemeral public key. The transaction keeps its real id.
+ */
+void pq_withdrawal_to_received_form(cryptonote::transaction &tx);
+
 } //namespace wallet
 } //namespace tools

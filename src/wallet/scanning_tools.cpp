@@ -786,6 +786,43 @@ void view_incoming_scan_transaction(
     }
 }
 //-------------------------------------------------------------------------------------------------------------------
+void pq_withdrawal_to_received_form(cryptonote::transaction &tx)
+{
+    const std::uint8_t * const descriptor = tx.pq_withdrawal();
+    if (descriptor == nullptr || tx.vout.size() != 1)
+        return;
+
+    const crypto::hash txid = cryptonote::get_transaction_hash(tx);
+    const std::uint8_t * const frame = tx.extra.data() + 1;
+
+    cryptonote::transaction view;
+    view.version = 2;
+    view.unlock_time = 0;
+
+    // the first spent tag stands where the first key image stands
+    cryptonote::txin_to_key in;
+    in.amount = 0;
+    static_assert(sizeof(in.k_image) == 32, "key image size");
+    memcpy(&in.k_image, frame + pq::FRAME_FIRST_TAG_AT, 32);
+    view.vin.emplace_back(std::move(in));
+
+    view.vout = tx.vout;
+
+    // D_e as the transaction public key
+    crypto::public_key ephemeral_pubkey;
+    memcpy(&ephemeral_pubkey, descriptor + pq::WITHDRAWAL_EPHEMERAL_AT, 32);
+    cryptonote::add_tx_pub_key_to_extra(view, ephemeral_pubkey);
+
+    view.rct_signatures.type = rct::RCTTypeFcmpPlusPlus;
+    view.rct_signatures.txnFee = 0;
+    view.rct_signatures.outPk = tx.rct_signatures.outPk;
+    view.rct_signatures.ecdhInfo = tx.rct_signatures.ecdhInfo;
+    view.pruned = true;
+
+    view.set_hash(txid);
+    tx = std::move(view);
+}
+//-------------------------------------------------------------------------------------------------------------------
 void view_incoming_scan_transaction(
     const cryptonote::transaction &tx,
     const carrot::view_incoming_key_device &k_view_incoming_dev,

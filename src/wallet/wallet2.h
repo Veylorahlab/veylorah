@@ -63,6 +63,8 @@
 #include "serialization/tuple.h"
 #include "serialization/containers.h"
 #include "scanning_tools.h"
+#include <array>
+#include <functional>
 
 #include "hot_cold.h"
 #include "tx_builder.h"
@@ -768,6 +770,59 @@ private:
       const std::array<uint8_t, 32> &opening,
       fee_priority priority,
       uint32_t subaddr_account);
+
+    // --- Post-quantum (experimental, testnet only) notes: wallet2_pq.cpp ---------------
+    // One note of this wallet in the PQ pool.
+    struct pq_note
+    {
+      uint64_t index;                // position of its leaf in the note tree
+      std::array<uint8_t, 32> leaf;
+      std::array<uint8_t, 32> nonce;
+      uint64_t amount;
+      bool spent;
+      bool deposit;                  // made by a deposit of this wallet, not received in a payment
+      crypto::hash txid;
+      uint64_t height;
+    };
+    // What a scan of the chain finds.
+    struct pq_state
+    {
+      std::vector<std::array<uint8_t, 32>> leaves; // every leaf of the note tree, in order
+      std::array<uint8_t, 32> root;
+      std::vector<pq_note> notes;                  // this wallet's, spent ones included
+      uint64_t balance;                            // sum of the unspent ones
+      uint64_t height;                             // chain height scanned to
+      uint64_t next_deposit;                       // first deposit counter not seen in use
+      uint64_t pool_balance;                       // the pool's public balance
+      bool active;                                 // PQ payments are active for the next block
+    };
+    // What a payment did.
+    struct pq_sent
+    {
+      crypto::hash txid;
+      size_t inputs;
+      uint64_t change;
+      uint64_t fee;            // all that left the pool: miner fee, plus the amount withdrawn
+      double proving_seconds;
+    };
+    bool pq_has_keys() const;
+    // Draws the PQ seed. The caller must store the keys file afterwards (rewrite()).
+    void pq_create_keys();
+    // Sets the PQ seed from a backup. The caller must store the keys file afterwards.
+    void pq_restore_keys(const std::string &seed_hex);
+    std::string pq_seed() const;
+    std::string pq_address() const;
+    // Reads the PQ pool's history from the daemon and finds this wallet's notes in it.
+    pq_state pq_scan();
+    // A deposit to this wallet's own PQ address.
+    std::vector<wallet2::pending_tx> create_pq_deposit_to_self(uint64_t amount, fee_priority priority, uint32_t subaddr_account);
+    // Minimum fee the daemon will relay a payment (or withdrawal) with.
+    uint64_t pq_payment_fee(bool withdrawal);
+    // Pays `amount` to a PQ address. fee 0: the minimum. Proves; takes a while.
+    crypto::hash pq_send(const std::string &recipient_hex, uint64_t amount, uint64_t fee = 0, pq_sent *sent = nullptr);
+    // Pays `amount` out of the pool to an ordinary address. fee 0: the minimum.
+    crypto::hash pq_withdraw(uint64_t amount, const cryptonote::account_public_address &destination, bool is_subaddress,
+      uint64_t fee = 0, pq_sent *sent = nullptr);
     /**
      * @brief Create "sweep-all" style txs (or tx proposals in hot/cold & multisig wallets)
      * @param below the money amount below which input selection should pull inputs from; higher amounts are excluded
@@ -1761,6 +1816,14 @@ private:
     std::unique_ptr<wallet_device_callback> m_device_callback;
 
     ExportFormat m_export_format;
+
+    // Post-quantum (experimental, testnet only): the seed of the PQ keys, kept in the keys
+    // file. Random, never derived from the account keys.
+    std::array<uint8_t, 32> m_pq_seed;
+    bool m_pq_seed_set;
+    pq::network pq_require_network() const;
+    crypto::hash pq_build_and_send(const pq_state &state, const std::string &recipient_hex, uint64_t pay, uint64_t out_of_pool,
+      const std::function<std::vector<uint8_t>(const std::array<uint8_t, 32> &first_tag)> &make_descriptor, pq_sent *sent);
 
     bool m_has_ever_refreshed_from_node;
 
