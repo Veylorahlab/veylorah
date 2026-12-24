@@ -6,9 +6,12 @@ name: Constant-time checks
 
 on:
   push:
-    branches: [main]
+    branches: [main, testnet-unified]
     paths:
       - 'external/crypto-bigint-veylorah/**'
+      - 'external/checkct-0.7/**'
+      - 'external/dalek-ff-group-veylorah/**'
+      - 'external/dalek-ff-group-0.4-veylorah/**'
       - 'contrib/ci/checkct/**'
       - 'external/monero-oxide-veylorah/crypto/helioselene/**'
       - 'external/monero-oxide-veylorah/crypto/divisors/**'
@@ -18,6 +21,9 @@ on:
     branches: [main]
     paths:
       - 'external/crypto-bigint-veylorah/**'
+      - 'external/checkct-0.7/**'
+      - 'external/dalek-ff-group-veylorah/**'
+      - 'external/dalek-ff-group-0.4-veylorah/**'
       - 'contrib/ci/checkct/**'
       - 'external/monero-oxide-veylorah/crypto/helioselene/**'
       - 'external/monero-oxide-veylorah/crypto/divisors/**'
@@ -75,3 +81,96 @@ jobs:
         run: |
           cargo-checkct run --dir external/crypto-bigint-veylorah --timeout 3600 \
             --checks control-flow,memory-access,dividend,divisor --all-leaks
+
+  # crypto-bigint 0.7.12, ctutils, cmov, the two dalek-ff-group forks and helioselene: the
+  # arithmetic the FCMP++ library is built on since the crypto-bigint 0.7 port. The drivers are
+  # in external/checkct-0.7 and are built with the compiler pinned there (Rust 1.97.1).
+  #
+  # Two jobs. The first uses the checker as published: every driver it can decide must be
+  # secure, and a driver it cannot decide is reported but does not fail the job. On x86_64 one
+  # driver (ConstMontyForm::invert) contains an SSE instruction the checker cannot decode. The
+  # second job adds a hand-written model of that instruction, checks the model against the
+  # instruction's documented behaviour, and then accepts no undecided driver at all.
+  checkct-0-7:
+    name: cargo-checkct 0.7 drivers (x86_64, checker as published)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
+    env:
+      RUSTC_BOOTSTRAP: 1 # the drivers need -Zbuild-std on the pinned stable compiler
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Check out the pinned checker
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: Ledger-Donjon/cargo-checkct
+          ref: 85271e5ce9eab9ba895c62c8b5d4129810a635a0
+          path: .timing-checker
+          persist-credentials: false
+
+      - uses: ./.timing-checker
+        with:
+          setup-only: 'true'
+          directory: external/checkct-0.7
+
+      - name: Install the pinned driver compiler (Rust 1.97.1)
+        working-directory: external/checkct-0.7/checkct
+        run: |
+          rustup toolchain install
+          rustc --version | grep -F '1.97.1'
+
+      - name: Check all drivers, reporting undecided ones without failing
+        run: |
+          cargo-checkct run --dir external/checkct-0.7 --timeout 3600 \
+            --checks control-flow,memory-access,dividend,divisor --all-leaks --skip-unknown
+
+  checkct-0-7-movmskps:
+    name: cargo-checkct 0.7 drivers (x86_64, with the movmskps model)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
+    env:
+      RUSTC_BOOTSTRAP: 1
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Check out the pinned checker
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: Ledger-Donjon/cargo-checkct
+          ref: 85271e5ce9eab9ba895c62c8b5d4129810a635a0
+          path: .timing-checker
+          persist-credentials: false
+
+      - name: Add the x86_64 instruction model to the checker template
+        shell: python
+        run: |
+          from pathlib import Path
+          model = Path("external/checkct-0.7/movmskps.binsec").read_text()
+          # The checker renders this template with Rust format!().
+          with Path(".timing-checker/template/driver.binsec").open("a") as out:
+              out.write("\n" + model.replace("{", "{{").replace("}", "}}"))
+
+      - uses: ./.timing-checker
+        with:
+          setup-only: 'true'
+          directory: external/checkct-0.7
+
+      - name: Verify instruction semantics and secret propagation
+        working-directory: external/checkct-0.7
+        run: python3 test-model.py
+
+      - name: Install the pinned driver compiler (Rust 1.97.1)
+        working-directory: external/checkct-0.7/checkct
+        run: |
+          rustup toolchain install
+          rustc --version | grep -F '1.97.1'
+
+      - name: Check all drivers, failing on undecided results
+        run: |
+          cargo-checkct run --dir external/checkct-0.7 --timeout 3600 \
+            --checks control-flow,memory-access,dividend,divisor --all-leaks
+
