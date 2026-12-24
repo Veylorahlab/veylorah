@@ -203,7 +203,7 @@ namespace pq
     return verdict::OK;
   }
 
-  verdict pool_state::add_payment(const uint8_t *blob, size_t len, uint64_t *fee)
+  verdict pool_state::add_payment(const uint8_t *blob, size_t len, uint64_t *fee, uint64_t *withdrawn)
   {
     if (!network_permitted(m_net))
       return verdict::NETWORK_FORBIDDEN;
@@ -227,9 +227,12 @@ namespace pq
       m_spent.insert(tag);
       m_current.tags.push_back(tag);
     }
+    // The whole public fee leaves the pool, whoever it is paid to.
     m_balance -= p.fee;
     if (fee)
       *fee = p.fee;
+    if (withdrawn)
+      *withdrawn = p.withdrawn;
     return verdict::OK;
   }
 

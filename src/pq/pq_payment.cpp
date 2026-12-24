@@ -37,6 +37,10 @@ namespace pq
   static_assert(PROFILE_A8 == VEY_PQ_PROFILE_A8 && PROFILE_A9 == VEY_PQ_PROFILE_A9, "profile bytes out of step with the verifier");
   static_assert(FRAME_LEN_A8 == VEY_PQ_FRAME_LEN_A8 && FRAME_LEN_A9 == VEY_PQ_FRAME_LEN_A9, "frame lengths out of step with the verifier");
   static_assert(sizeof(vey_pq_public) == 168, "unexpected layout of vey_pq_public");
+  static_assert(CONTEXT_AT == VEY_PQ_CONTEXT_AT && CONTEXT_LEN == VEY_PQ_CONTEXT_LEN
+    && CONTEXT_WITHDRAWAL == VEY_PQ_CONTEXT_WITHDRAWAL && WITHDRAWAL_LEN == VEY_PQ_WITHDRAWAL_LEN,
+    "withdrawal constants out of step with the verifier");
+  static_assert(WITHDRAWAL_EPHEMERAL_AT + 32 == WITHDRAWAL_LEN, "withdrawal descriptor layout");
 
   const char *to_string(verdict v)
   {
@@ -51,6 +55,7 @@ namespace pq
       case verdict::BAD_LENGTH: return "wrong PQ frame length";
       case verdict::BAD_HEADER: return "malformed PQ frame header";
       case verdict::BAD_AMOUNT: return "invalid PQ deposit";
+      case verdict::BAD_WITHDRAWAL: return "invalid PQ withdrawal";
       case verdict::EMPTY_OUTPUT: return "empty PQ output commitment";
       case verdict::DOUBLE_SPEND: return "PQ spent tag already used";
       case verdict::DUPLICATE_OUTPUT: return "PQ commitment already in the note tree";
@@ -88,8 +93,9 @@ namespace pq
       return verdict::BAD_PROFILE;
     if (!profile_enabled(net, profile))
       return verdict::PROFILE_DISABLED;
-    // 4. Exact length.
-    if (len != TX_PREFIX_LEN + want)
+    // 4. Exact length: the frame, or the frame and a withdrawal descriptor.
+    const bool with_descriptor = len == TX_PREFIX_LEN + want + WITHDRAWAL_LEN;
+    if (len != TX_PREFIX_LEN + want && !with_descriptor)
       return verdict::BAD_LENGTH;
     // 5. Frame header.
     const uint8_t *frame = blob + TX_PREFIX_LEN;
@@ -119,7 +125,38 @@ namespace pq
       return verdict::EMPTY_OUTPUT;
     if (out.tags[0] == out.tags[1] || out.outputs[0] == out.outputs[1])
       return verdict::BAD_HEADER;
+    // 6. Withdrawal. The first context byte says whether the frame was made to go with a
+    //    descriptor; the blob must agree, in both directions.
+    out.withdrawal = nullptr;
+    out.withdrawn = 0;
+    const uint8_t *context = frame + CONTEXT_AT;
+    if ((context[0] == CONTEXT_WITHDRAWAL) != with_descriptor)
+      return verdict::BAD_WITHDRAWAL;
+    if (with_descriptor)
+    {
+      const uint8_t *descriptor = frame + want;
+      std::array<uint8_t, CONTEXT_LEN> expected;
+      if (!withdrawal_context(net, profile, descriptor, expected))
+        return verdict::INTERNAL;
+      if (std::memcmp(context, expected.data(), CONTEXT_LEN) != 0)
+        return verdict::BAD_WITHDRAWAL;
+      uint64_t amount = 0;
+      for (size_t i = 0; i < 8; ++i)
+        amount |= uint64_t(descriptor[WITHDRAWAL_AMOUNT_AT + i]) << (8 * i);
+      if (amount == 0 || amount > out.fee)
+        return verdict::BAD_WITHDRAWAL;
+      out.withdrawal = descriptor;
+      out.withdrawn = amount;
+    }
     return verdict::OK;
+  }
+
+  bool withdrawal_context(network net, uint8_t profile, const uint8_t *descriptor, std::array<uint8_t, CONTEXT_LEN> &out)
+  {
+    const char *tag = network_tag(net);
+    if (tag == nullptr || descriptor == nullptr)
+      return false;
+    return vey_pq_withdrawal_context(profile, reinterpret_cast<const uint8_t *>(tag), descriptor, WITHDRAWAL_LEN, out.data()) == VEY_PQ_OK;
   }
 
   verdict verify_payment_proof(network net, const payment &p)

@@ -99,6 +99,17 @@ const PROOF_AT: usize = HEADER_LEN + 4;
 pub const NETWORK_TAG_LEN: usize = 8;
 /// A digest: four canonical Goldilocks elements as little-endian u64s.
 pub type Digest = [u8; 32];
+/// Offset and length of the transaction context in a frame. The context is part of the
+/// header, the SHA3-256 of the header is eight of the public values, and the public values
+/// enter the proof transcript before any challenge is drawn: a proof made for one context
+/// does not verify with another.
+pub const CONTEXT_AT: usize = 16;
+pub const CONTEXT_LEN: usize = 24;
+/// First context byte of a frame that pays part of its public fee out of the pool
+/// (a withdrawal). Every other frame must carry a different first byte.
+pub const CONTEXT_WITHDRAWAL: u8 = 0x57;
+/// Length of a withdrawal descriptor, the bytes that follow the frame in a withdrawal.
+pub const WITHDRAWAL_LEN: usize = 163;
 
 /// Payment profile. The numeric value is the profile byte carried next to the frame.
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
@@ -191,13 +202,27 @@ fn check_profile(params: &StarkSecurityParams) {
 // seeds it from the operating system; a verifier has no use for entropy, so a fixed seed is
 // used here. THIS CONFIGURATION MUST NEVER BE USED TO PROVE: its masks would be predictable.
 fn configured(air: &Pay, profile: Profile) -> (Config, StarkSecurityParams) {
+    let (pcs, challenger, params) =
+        scheme(air, profile, StdRng::seed_from_u64(0), StdRng::seed_from_u64(0));
+    (StarkConfig::new(joint::Joint::new(pcs), challenger), params)
+}
+
+// Everything of the configuration that the verifier and the wallet's prover share. The two
+// generators are the commitment scheme's: a verifier never draws from them, a prover must
+// be given generators seeded by the operating system.
+fn scheme(
+    air: &Pay,
+    profile: Profile,
+    tree_rng: StdRng,
+    pcs_rng: StdRng,
+) -> (P, C, StarkSecurityParams) {
     let (bl, pow, final_len, fold) = (LOG_BLOWUP, profile.query_grinding_bits(), 7, 4);
     let h = H::new(KeccakF {});
     let m = M::new(
         SerializingHasher::new(h),
         CompressionFunctionFromHasher::new(h),
         0,
-        StdRng::seed_from_u64(0),
+        tree_rng,
     );
     let fri = FriParameters {
         log_blowup: bl,
@@ -228,14 +253,12 @@ fn configured(air: &Pay, profile: Profile) -> (Config, StarkSecurityParams) {
     check_profile(&params);
     params.num_batched_functions = 2 * (W + 4) + 3 * (1 + params.num_quotient_chunks) + 4;
     check_profile(&params);
-    let pcs = P::new(Default::default(), m, fri, 4, StdRng::seed_from_u64(0));
+    let pcs = P::new(Default::default(), m, fri, 4, pcs_rng);
     (
-        StarkConfig::new(
-            joint::Joint::new(pcs),
-            C::from_hasher(
-                format!("VEY06/{}", profile.name()).into_bytes(),
-                Keccak256Hash {},
-            ),
+        pcs,
+        C::from_hasher(
+            format!("VEY06/{}", profile.name()).into_bytes(),
+            Keccak256Hash {},
         ),
         params,
     )
@@ -413,10 +436,33 @@ pub fn note_leaf(opening: &Digest, amount: u64) -> Option<Digest> {
     Some(field_to_digest(&hash(digest_to_field(opening)?, limbs, 4)))
 }
 
+/// The context a withdrawal frame must carry for a descriptor: the marker byte, then the
+/// first 23 bytes of SHA3-256("VEYPQWD1" | network tag | profile byte | descriptor). The
+/// proof covers the context, so it covers the descriptor: who is paid, and how much.
+pub fn withdrawal_context(
+    profile: Profile,
+    network: &[u8; NETWORK_TAG_LEN],
+    descriptor: &[u8; WITHDRAWAL_LEN],
+) -> [u8; CONTEXT_LEN] {
+    let mut h = Sha3_256::new();
+    h.update(b"VEYPQWD1");
+    h.update(network);
+    h.update([profile as u8]);
+    h.update(descriptor);
+    let d = h.finalize();
+    let mut out = [0u8; CONTEXT_LEN];
+    out[0] = CONTEXT_WITHDRAWAL;
+    out[1..].copy_from_slice(&d[..CONTEXT_LEN - 1]);
+    out
+}
+
 /// True if the 32 bytes are four canonical field elements.
 pub fn is_canonical(d: &Digest) -> bool {
     digest_to_field(d).is_some()
 }
+
+#[cfg(feature = "prover")]
+pub mod prover;
 
 #[cfg(test)]
 mod tests;

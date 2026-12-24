@@ -24,6 +24,10 @@ extern "C" {
 #define VEY_PQ_FRAME_LEN_A9 44544
 #define VEY_PQ_NETWORK_TAG_LEN 8
 #define VEY_PQ_DIGEST_LEN 32
+#define VEY_PQ_CONTEXT_AT 16           /* offset of the transaction context in a frame */
+#define VEY_PQ_CONTEXT_LEN 24
+#define VEY_PQ_CONTEXT_WITHDRAWAL 0x57 /* first context byte of a withdrawal, and of nothing else */
+#define VEY_PQ_WITHDRAWAL_LEN 163      /* withdrawal descriptor, carried after the frame */
 
 #define VEY_PQ_OK 0
 #define VEY_PQ_REJECT_ARGUMENT 1 /* unknown profile or null pointer */
@@ -66,6 +70,13 @@ int32_t vey_pq_tree_parent(const uint8_t left[VEY_PQ_DIGEST_LEN],
 /* out = leaf of a note whose amount is public. Fails if the opening is not canonical. */
 int32_t vey_pq_note_leaf(const uint8_t opening[VEY_PQ_DIGEST_LEN], uint64_t amount,
                          uint8_t out[VEY_PQ_DIGEST_LEN]);
+
+/* out = the context a withdrawal frame must carry for a descriptor: the marker byte, then
+ * 23 bytes of SHA3-256("VEYPQWD1" | network | profile | descriptor). The proof covers the
+ * frame's context (it is hashed into the public values), so it covers the descriptor. */
+int32_t vey_pq_withdrawal_context(uint8_t profile, const uint8_t network[VEY_PQ_NETWORK_TAG_LEN],
+                                  const uint8_t *descriptor, size_t len,
+                                  uint8_t out[VEY_PQ_CONTEXT_LEN]);
 
 /* Start-up check of the library as built and linked: VEY_PQ_OK if an internal failure of
  * the verifier is caught and reported as a rejection. Call once before enabling PQ

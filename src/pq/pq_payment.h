@@ -53,6 +53,7 @@ namespace pq
     BAD_LENGTH,          // blob is not exactly prefix + the profile's frame length
     BAD_HEADER,          // magic, network tag, length prefix, padding or a public value
     BAD_AMOUNT,          // zero deposit, or a non-canonical deposit opening
+    BAD_WITHDRAWAL,      // descriptor missing, not the one the frame names, or its output is invalid
     EMPTY_OUTPUT,        // an output commitment is the empty leaf
     DOUBLE_SPEND,        // a spent tag is already in the spent set
     DUPLICATE_OUTPUT,    // a commitment is already in the note tree
@@ -77,10 +78,23 @@ namespace pq
     uint64_t fee;                  // leaves the pool; public
     const uint8_t *frame;          // points into the caller's blob
     size_t frame_len;
+    // Withdrawal: `withdrawal` points at the WITHDRAWAL_LEN descriptor bytes in the
+    // caller's blob, or is null for a plain payment. Of the fee, withdrawn is paid to the
+    // descriptor's output and fee - withdrawn to the miner. withdrawn is 0 for a plain
+    // payment and never above fee.
+    const uint8_t *withdrawal;
+    uint64_t withdrawn;
+
+    uint64_t miner_fee() const { return fee - withdrawn; }
   };
 
+  // The context a withdrawal frame must carry for a descriptor. False on a bad argument.
+  bool withdrawal_context(network net, uint8_t profile, const uint8_t *descriptor, std::array<uint8_t, CONTEXT_LEN> &out);
+
   // Everything that can be decided without chain state and without the proof, in order:
-  // network, activation, version byte, profile, profile policy, exact length, frame header.
+  // network, activation, version byte, profile, profile policy, exact length, frame header,
+  // and for a withdrawal that the frame's context names the descriptor and the amount is
+  // not zero and within the fee. The descriptor's output is the node's to check.
   // On OK, out refers to blob, which must outlive it.
   verdict parse_payment(network net, uint8_t hf_version, const uint8_t *blob, size_t len, payment &out);
 

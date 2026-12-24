@@ -3134,6 +3134,50 @@ namespace cryptonote
     return true;
   }
   //------------------------------------------------------------------------------------------------------------------------------
+  bool core_rpc_server::on_get_pq_blocks(const COMMAND_RPC_GET_PQ_BLOCKS::request& req, COMMAND_RPC_GET_PQ_BLOCKS::response& res, epee::json_rpc::error& error_resp, const connection_context *ctx)
+  {
+    RPC_TRACKER(get_pq_blocks);
+
+    const uint64_t count = req.count == 0 || req.count > 1000 ? 1000 : req.count;
+    std::vector<Blockchain::pq_block_entries> blocks;
+    if (!m_core.get_blockchain_storage().get_pq_blocks(req.start_height, count, blocks, res.first_height, res.pool_blocks, res.next_height, res.height))
+    {
+      error_resp.code = CORE_RPC_ERROR_CODE_INTERNAL_ERROR;
+      error_resp.message = "Failed to read the PQ pool history";
+      return false;
+    }
+    const auto hex = [](const pq::digest &d) { return epee::string_tools::buff_to_hex_nodelimer(std::string(reinterpret_cast<const char *>(d.data()), d.size())); };
+    res.blocks.reserve(blocks.size());
+    for (const Blockchain::pq_block_entries &b : blocks)
+    {
+      COMMAND_RPC_GET_PQ_BLOCKS::block_entries out;
+      out.height = b.height;
+      out.hash = epee::string_tools::pod_to_hex(b.hash);
+      for (const Blockchain::pq_entry &e : b.entries)
+      {
+        COMMAND_RPC_GET_PQ_BLOCKS::entry o;
+        o.txid = epee::string_tools::pod_to_hex(e.txid);
+        o.deposit = e.deposit;
+        for (const pq::digest &d : e.notes)
+          o.notes.push_back(hex(d));
+        for (const pq::digest &d : e.tags)
+          o.tags.push_back(hex(d));
+        o.amount = e.fee;
+        o.withdrawn = e.withdrawn;
+        if (!e.deposit)
+        {
+          o.magic = epee::string_tools::buff_to_hex_nodelimer(e.magic);
+          for (const std::string &packet : e.packets)
+            o.packets.push_back(epee::string_tools::buff_to_hex_nodelimer(packet));
+        }
+        out.entries.push_back(std::move(o));
+      }
+      res.blocks.push_back(std::move(out));
+    }
+    res.status = CORE_RPC_STATUS_OK;
+    return true;
+  }
+  //------------------------------------------------------------------------------------------------------------------------------
   bool core_rpc_server::on_get_output_distribution(const COMMAND_RPC_GET_OUTPUT_DISTRIBUTION::request& req, COMMAND_RPC_GET_OUTPUT_DISTRIBUTION::response& res, epee::json_rpc::error& error_resp, const connection_context *ctx)
   {
     RPC_TRACKER(get_output_distribution);

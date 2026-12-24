@@ -356,12 +356,20 @@ namespace cryptonote
     READ_VARINT(summary_out.version);
     if (summary_out.version == pq::PQ_TX_VERSION && pq::tx_parsing_enabled())
     {
-      // PQ payment: version byte, profile byte, frame. All of it is unprunable.
+      // PQ payment: version byte, profile byte, frame, and for a withdrawal its
+      // descriptor. All of it is unprunable. The first byte of the frame's context
+      // says which of the two lengths is the right one.
       summary_out.n_inputs = 0;
-      summary_out.n_outputs = 0;
       summary_out.is_coinbase = false;
-      if (end <= p || pq::frame_len(*p) == 0 || static_cast<std::size_t>(end - p) != 1 + pq::frame_len(*p))
+      if (end <= p)
         return false;
+      const std::size_t pq_frame_len = pq::frame_len(*p);
+      if (pq_frame_len == 0 || static_cast<std::size_t>(end - p) < 1 + pq_frame_len)
+        return false;
+      const bool pq_withdrawal = p[1 + pq::CONTEXT_AT] == pq::CONTEXT_WITHDRAWAL;
+      if (static_cast<std::size_t>(end - p) != 1 + pq_frame_len + (pq_withdrawal ? pq::WITHDRAWAL_LEN : 0))
+        return false;
+      summary_out.n_outputs = pq_withdrawal ? 1 : 0;
       summary_out.extra_len = end - p;
       summary_out.prefix_size = tx_blob.size();
       summary_out.unprunable_size = tx_blob.size();
@@ -1273,7 +1281,9 @@ namespace cryptonote
   {
     static_assert(CURRENT_TRANSACTION_VERSION == 2, "This section of code was written with 2 tx versions in mind. "
       "Revisit this section and update for the new tx version.");
-    CHECK_AND_ASSERT_THROW_MES(tx.version == 1 || tx.version == 2, "encountered unexpected tx version");
+    // A PQ withdrawal (version 3) keeps the commitment of its one output where a
+    // version 2 transaction does.
+    CHECK_AND_ASSERT_THROW_MES(tx.version == 1 || tx.version == 2 || tx.is_pq_payment(), "encountered unexpected tx version");
 
     if (tx.version >= 2 && !tx.is_coinbase())
     {
@@ -1665,6 +1675,12 @@ namespace cryptonote
     {
     case 2:
       cryptonote::get_blob_hash(prunable_tx_blob, res);
+      return true;
+    case pq::PQ_TX_VERSION:
+      // A PQ payment has no prunable part. Only where such a transaction can exist at all.
+      if (!pq::tx_parsing_enabled() || !prunable_tx_blob.empty())
+        return false;
+      res = crypto::null_hash;
       return true;
     default:
       return false;

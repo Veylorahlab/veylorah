@@ -37,6 +37,8 @@
 #include "blockchain_db/blockchain_db.h"
 #include "cryptonote_basic/cryptonote_format_utils.h"
 #include "misc_log_ex.h"
+#include "ringct/rctOps.h"
+#include "ringct/rctSigs.h"
 
 #undef VEYLORAH_DEFAULT_LOG_CATEGORY
 #define VEYLORAH_DEFAULT_LOG_CATEGORY "blockchain.pq"
@@ -59,6 +61,41 @@ namespace
     blob.push_back(static_cast<char>(pq::PQ_TX_VERSION));
     blob.append(reinterpret_cast<const char *>(tx.extra.data()), tx.extra.size());
     return blob;
+  }
+
+  // The one output of a withdrawal. The frame's proof covers the descriptor (through
+  // the context, checked by pq::parse_payment), so what is left to check is that the
+  // descriptor describes an output this chain can hold and that is worth exactly what
+  // leaves the pool for it:
+  //   - the transaction object carries that output and nothing else;
+  //   - the blinding factor is a canonical scalar and the commitment is
+  //     blinding * G + amount * H for the public amount, so whoever spends the output
+  //     later spends exactly that amount;
+  //   - the one-time address and the commitment are valid points without torsion and
+  //     the address is not the identity, as for every output from the FCMP++ fork on.
+  bool pq_withdrawal_output_ok(const transaction &tx, const pq::payment &p)
+  {
+    if (p.withdrawal == nullptr || p.withdrawn == 0 || p.withdrawn > p.fee)
+      return false;
+    if (tx.vout.size() != 1 || tx.vout[0].amount != 0 || tx.vout[0].target.type() != typeid(txout_to_carrot_v1))
+      return false;
+    if (tx.rct_signatures.outPk.size() != 1 || tx.rct_signatures.ecdhInfo.size() != 1)
+      return false;
+    rct::key address, commitment, blinding;
+    std::memcpy(address.bytes, p.withdrawal + pq::WITHDRAWAL_ADDRESS_AT, 32);
+    std::memcpy(commitment.bytes, p.withdrawal + pq::WITHDRAWAL_COMMITMENT_AT, 32);
+    std::memcpy(blinding.bytes, p.withdrawal + pq::WITHDRAWAL_BLINDING_AT, 32);
+    // The object must show the same output the descriptor names.
+    if (std::memcmp(&boost::get<txout_to_carrot_v1>(tx.vout[0].target).key, address.bytes, 32) != 0
+        || !rct::equalKeys(tx.rct_signatures.outPk[0].mask, commitment))
+      return false;
+    if (sc_check(blinding.bytes) != 0)
+      return false;
+    if (!rct::equalKeys(rct::commit(p.withdrawn, blinding), commitment))
+      return false;
+    if (rct::equalKeys(address, rct::identity()))
+      return false;
+    return rct::verPointsForTorsion({address, commitment});
   }
 }
 //------------------------------------------------------------------
@@ -97,9 +134,17 @@ pq::verdict Blockchain::pq_check_tx(const transaction &tx, uint8_t hf_version, u
       return pq::verdict::NETWORK_FORBIDDEN;
     const blobdata blob = pq_payment_blob(tx);
     pq::payment p;
-    const pq::verdict v = m_pq_pool->check_payment(hf_version, reinterpret_cast<const uint8_t *>(blob.data()), blob.size(), &p);
+    // The cheap checks, the withdrawal's output among them, come before the proof.
+    pq::verdict v = pq::parse_payment(pq_net(m_nettype), hf_version, reinterpret_cast<const uint8_t *>(blob.data()), blob.size(), p);
+    if (v != pq::verdict::OK)
+      return v;
+    if (p.withdrawal != nullptr && !pq_withdrawal_output_ok(tx, p))
+      return pq::verdict::BAD_WITHDRAWAL;
+    if (p.withdrawal == nullptr && !tx.vout.empty())
+      return pq::verdict::BAD_WITHDRAWAL;
+    v = m_pq_pool->check_payment(hf_version, reinterpret_cast<const uint8_t *>(blob.data()), blob.size(), &p);
     if (v == pq::verdict::OK)
-      miner_fee = p.fee;
+      miner_fee = p.miner_fee();
     return v;
   }
 
@@ -133,10 +178,26 @@ pq::verdict Blockchain::pq_apply_tx(const transaction &tx, uint8_t hf_version, u
     if (!pq::network_permitted(pq_net(m_nettype)) || !m_pq_pool)
       return pq::verdict::NETWORK_FORBIDDEN;
     const blobdata blob = pq_payment_blob(tx);
-    uint64_t fee = 0;
-    const pq::verdict v = m_pq_pool->add_payment(reinterpret_cast<const uint8_t *>(blob.data()), blob.size(), &fee);
+    if (!m_pq_pool->in_block())
+      return pq::verdict::NO_BLOCK;
+    // A withdrawal's output is checked before anything is applied; add_payment parses
+    // the same bytes again and verifies the proof.
+    pq::payment p;
+    pq::verdict v = pq::parse_payment(pq_net(m_nettype), hf_version, reinterpret_cast<const uint8_t *>(blob.data()), blob.size(), p);
+    if (v != pq::verdict::OK)
+      return v;
+    if (p.withdrawal != nullptr && !pq_withdrawal_output_ok(tx, p))
+      return pq::verdict::BAD_WITHDRAWAL;
+    if (p.withdrawal == nullptr && !tx.vout.empty())
+      return pq::verdict::BAD_WITHDRAWAL;
+    uint64_t fee = 0, withdrawn = 0;
+    v = m_pq_pool->add_payment(reinterpret_cast<const uint8_t *>(blob.data()), blob.size(), &fee, &withdrawn);
     if (v == pq::verdict::OK)
-      miner_fee = fee;
+    {
+      // Of what leaves the pool, the miner may claim only what is not paid out.
+      CHECK_AND_ASSERT_THROW_MES(withdrawn == p.withdrawn && withdrawn <= fee, "PQ withdrawal changed between its two checks");
+      miner_fee = fee - withdrawn;
+    }
     return v;
   }
 
@@ -328,6 +389,88 @@ bool Blockchain::get_pq_info(pq_info &info) const
   const pq::digest root = m_pq_pool->root();
   static_assert(sizeof(info.root.data) == sizeof(root), "root size");
   std::memcpy(info.root.data, root.data(), sizeof(info.root.data));
+  return true;
+}
+//------------------------------------------------------------------
+bool Blockchain::get_pq_blocks(uint64_t start_height, uint64_t max_blocks, std::vector<pq_block_entries> &blocks,
+  uint64_t &first_height, uint64_t &pool_blocks, uint64_t &next_height, uint64_t &chain_height) const
+{
+  CRITICAL_REGION_LOCAL(m_blockchain_lock);
+  blocks.clear();
+  first_height = 0;
+  pool_blocks = 0;
+  chain_height = m_db->height();
+  next_height = chain_height;
+  if (!m_pq_pool || m_pq_pool->blocks() == 0)
+    return true;
+
+  db_rtxn_guard rtxn_guard(m_db);
+  first_height = m_pq_first_height;
+  pool_blocks = m_pq_pool->blocks();
+  const uint64_t end = std::min(chain_height, first_height + pool_blocks);
+  uint64_t height = std::max(start_height, first_height);
+  for (uint64_t scanned = 0; height < end && scanned < max_blocks; ++height, ++scanned)
+  {
+    const block b = m_db->get_block_from_height(height);
+    const uint8_t hf_version = b.major_version;
+    if (!pq_active(hf_version))
+      continue;
+    pq_block_entries be;
+    be.height = height;
+    be.hash = get_block_hash(b);
+    for (const crypto::hash &txid : b.tx_hashes)
+    {
+      transaction tx;
+      if (!m_db->get_tx(txid, tx) && !m_db->get_pruned_tx(txid, tx))
+      {
+        MERROR("PQ pool: transaction " << txid << " of block " << height << " is missing");
+        return false;
+      }
+      pq_entry e;
+      e.txid = txid;
+      e.deposit = false;
+      e.fee = 0;
+      e.withdrawn = 0;
+      if (tx.is_pq_payment())
+      {
+        blobdata blob;
+        pq::payment p;
+        if (pq_parse_payment(tx, hf_version, p, blob) != pq::verdict::OK)
+        {
+          MERROR("PQ pool: payment " << txid << " of block " << height << " does not parse");
+          return false;
+        }
+        e.notes.assign(p.outputs.begin(), p.outputs.end());
+        e.tags.assign(p.tags.begin(), p.tags.end());
+        e.fee = p.fee;
+        e.withdrawn = p.withdrawn;
+        e.magic.assign(reinterpret_cast<const char *>(p.frame), 16);
+        static const size_t packet_at[2] = {208, 1396};
+        static const size_t packet_len = 1188;
+        for (size_t i = 0; i < 2; ++i)
+          e.packets[i].assign(reinterpret_cast<const char *>(p.frame) + packet_at[i], packet_len);
+      }
+      else
+      {
+        pq::deposit d;
+        if (!get_pq_deposit_marker(tx, d))
+          continue;
+        pq::digest leaf;
+        if (!pq::note_leaf(d.opening, d.amount, leaf))
+        {
+          MERROR("PQ pool: deposit " << txid << " of block " << height << " has no leaf");
+          return false;
+        }
+        e.deposit = true;
+        e.notes.push_back(leaf);
+        e.fee = d.amount; // for a deposit: the amount credited
+      }
+      be.entries.push_back(std::move(e));
+    }
+    if (!be.entries.empty())
+      blocks.push_back(std::move(be));
+  }
+  next_height = height >= end ? chain_height : height;
   return true;
 }
 //------------------------------------------------------------------

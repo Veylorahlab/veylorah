@@ -814,6 +814,35 @@ namespace cryptonote
     void pq_abort_block();
     bool get_pq_info(pq_info &info) const;
 
+    // What one transaction did to the PQ pool, for wallets. A deposit adds one note; a
+    // payment spends two tags, adds two notes and carries one encrypted note for each.
+    struct pq_entry
+    {
+      crypto::hash txid;
+      bool deposit;
+      std::vector<pq::digest> notes;  // leaves appended to the note tree, in order
+      std::vector<pq::digest> tags;   // tags spent (payments)
+      uint64_t fee;                   // payments: public fee, all that left the pool
+      uint64_t withdrawn;             // payments: part of the fee paid to a transparent output
+      std::string magic;              // payments: first 16 bytes of the frame
+      std::string packets[2];         // payments: the two encrypted notes
+    };
+    struct pq_block_entries
+    {
+      uint64_t height;
+      crypto::hash hash;
+      std::vector<pq_entry> entries;  // in the order the chain applied them
+    };
+    /**
+     * @brief the PQ pool's history from start_height, at most max_blocks blocks of it
+     *
+     * Only blocks with at least one entry are returned. next_height is where to carry on;
+     * it equals chain_height when everything has been returned. first_height is the first
+     * block the pool processed (meaningless while pool_blocks is 0).
+     */
+    bool get_pq_blocks(uint64_t start_height, uint64_t max_blocks, std::vector<pq_block_entries> &blocks,
+      uint64_t &first_height, uint64_t &pool_blocks, uint64_t &next_height, uint64_t &chain_height) const;
+
     /**
      * @brief check that a transaction's outputs conform to current standards
      *

@@ -144,6 +144,53 @@ namespace pq
     return profile == PROFILE_A8 ? FRAME_LEN_A8 : profile == PROFILE_A9 ? FRAME_LEN_A9 : 0;
   }
 
+  // A withdrawal is a payment whose public fee is split: part goes to the block's miner,
+  // the rest is paid out to one transparent output. The output is described by a
+  // fixed-length descriptor that follows the frame in the transaction blob. The frame
+  // itself is unchanged in length and layout; it names the descriptor through its 24-byte
+  // transaction context (frame bytes 16 to 39), which the proof covers:
+  //
+  //   context[0]     = CONTEXT_WITHDRAWAL
+  //   context[1..23] = first 23 bytes of SHA3-256("VEYPQWD1" | network tag | profile | descriptor)
+  //
+  // A frame with that first context byte is valid only with its descriptor, and a frame
+  // without a descriptor must carry any other first byte, so a withdrawal cannot be
+  // turned into a plain payment (whose whole fee would go to the miner) by cutting the
+  // descriptor off.
+  //
+  // Descriptor, 163 bytes, integers little endian:
+  //   0   8  amount paid out, atomic units, not zero, at most the frame's fee
+  //   8  32  one-time address of the output
+  //  40  32  amount commitment of the output
+  //  72  32  blinding factor of the commitment (public: the amount is public anyway)
+  // 104   8  encrypted amount
+  // 112   3  view tag
+  // 115  16  encrypted Janus anchor
+  // 131  32  ephemeral public key
+  constexpr size_t CONTEXT_AT = 16;
+  constexpr size_t CONTEXT_LEN = 24;
+  constexpr uint8_t CONTEXT_WITHDRAWAL = 0x57;
+  constexpr size_t WITHDRAWAL_LEN = 163;
+  constexpr size_t WITHDRAWAL_AMOUNT_AT = 0;
+  constexpr size_t WITHDRAWAL_ADDRESS_AT = 8;
+  constexpr size_t WITHDRAWAL_COMMITMENT_AT = 40;
+  constexpr size_t WITHDRAWAL_BLINDING_AT = 72;
+  constexpr size_t WITHDRAWAL_ENC_AMOUNT_AT = 104;
+  constexpr size_t WITHDRAWAL_VIEW_TAG_AT = 112;
+  constexpr size_t WITHDRAWAL_ANCHOR_AT = 115;
+  constexpr size_t WITHDRAWAL_EPHEMERAL_AT = 131;
+  // Offset of the first spent tag in a frame. It stands in for the first key image when
+  // the output of a withdrawal is addressed: it is unique on the chain for the same reason.
+  constexpr size_t FRAME_FIRST_TAG_AT = 72;
+
+  // Length of the part of a PQ transaction after the version and profile bytes: the frame,
+  // or the frame and a descriptor. 0 if neither.
+  constexpr bool is_tx_body_len(uint8_t profile, size_t len)
+  {
+    const size_t f = frame_len(profile);
+    return f != 0 && (len == f || len == f + WITHDRAWAL_LEN);
+  }
+
   constexpr bool profile_enabled(network n, uint8_t profile)
   {
     if (!network_permitted(n))

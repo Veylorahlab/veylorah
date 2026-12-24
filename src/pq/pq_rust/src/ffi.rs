@@ -155,6 +155,37 @@ pub unsafe extern "C" fn vey_pq_note_leaf(opening: *const u8, amount: u64, out: 
     )
 }
 
+/// out = the context a withdrawal frame must carry for this descriptor.
+///
+/// # Safety
+/// `network` must point to 8 bytes, `descriptor` to `len` bytes and `out` to 24 bytes.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn vey_pq_withdrawal_context(
+    profile: u8,
+    network: *const u8,
+    descriptor: *const u8,
+    len: usize,
+    out: *mut u8,
+) -> i32 {
+    let run = || -> Result<[u8; CONTEXT_LEN], Reject> {
+        let profile = Profile::from_byte(profile).ok_or(Reject::Argument)?;
+        let network = unsafe { array::<NETWORK_TAG_LEN>(network) }.ok_or(Reject::Argument)?;
+        if len != WITHDRAWAL_LEN {
+            return Err(Reject::Length);
+        }
+        let descriptor = unsafe { array::<WITHDRAWAL_LEN>(descriptor) }.ok_or(Reject::Argument)?;
+        if out.is_null() {
+            return Err(Reject::Argument);
+        }
+        Ok(withdrawal_context(profile, network, descriptor))
+    };
+    code(
+        catch_unwind(run)
+            .unwrap_or(Err(Reject::Internal))
+            .map(|c| unsafe { out.copy_from_nonoverlapping(c.as_ptr(), CONTEXT_LEN) }),
+    )
+}
+
 /// Checks, in the library as it was built and linked, that a panic is caught and comes back
 /// as a rejection. Returns 0 if it does. The node calls this once before it enables PQ
 /// payments: a build that aborts on panic would let one malformed frame stop the node, and

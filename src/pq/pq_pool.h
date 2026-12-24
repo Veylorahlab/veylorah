@@ -94,7 +94,7 @@ namespace pq
     verdict add_deposit(const digest &opening, uint64_t amount);
     // check_payment, then: both tags spent, both outputs appended, fee taken from the
     // balance. On OK *fee receives the fee, which the caller adds to the block reward.
-    verdict add_payment(const uint8_t *blob, size_t len, uint64_t *fee = nullptr);
+    verdict add_payment(const uint8_t *blob, size_t len, uint64_t *fee = nullptr, uint64_t *withdrawn = nullptr);
     verdict end_block();
     void abort_block();
     bool pop_block();

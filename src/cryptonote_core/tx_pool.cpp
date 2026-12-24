@@ -232,7 +232,7 @@ namespace cryptonote
         pq::payment parsed;
         blobdata parsed_from;
         pq_verdict = m_blockchain.pq_parse_payment(tx, version, parsed, parsed_from);
-        policy_fee = parsed.fee;
+        policy_fee = pq_verdict == pq::verdict::OK ? parsed.miner_fee() : 0;
       }
       if (pq_verdict != pq::verdict::OK)
       {
@@ -247,7 +247,7 @@ namespace cryptonote
         return false;
       }
       if (pq_payment)
-        fee = policy_fee; // a payment declares its fee in the frame, and all of it is the miner's
+        fee = policy_fee; // a payment declares its fee in the frame; the miner's part is what is not paid out
     }
 
     bool fee_good = false;

@@ -1783,6 +1783,79 @@ inline const std::string get_rpc_status(const bool trusted_daemon, const std::st
     typedef epee::misc_utils::struct_init<response_t> response;
   };
 
+  // Post-quantum payments (experimental, testnet only): what each transaction did to the
+  // PQ pool, in chain order, for wallets. Only blocks with at least one entry are listed.
+  struct COMMAND_RPC_GET_PQ_BLOCKS
+  {
+    struct request_t: public rpc_access_request_base
+    {
+      uint64_t start_height;
+      uint64_t count; // blocks to look at, at most 1000; 0 means 1000
+
+      BEGIN_KV_SERIALIZE_MAP()
+        KV_SERIALIZE_PARENT(rpc_access_request_base)
+        KV_SERIALIZE_OPT(start_height, (uint64_t)0)
+        KV_SERIALIZE_OPT(count, (uint64_t)0)
+      END_KV_SERIALIZE_MAP()
+    };
+    typedef epee::misc_utils::struct_init<request_t> request;
+
+    struct entry
+    {
+      std::string txid;
+      bool deposit;                     // true: one note of a public amount; false: a payment
+      std::vector<std::string> notes;   // leaves appended to the note tree, in order
+      std::vector<std::string> tags;    // tags spent
+      uint64_t amount;                  // deposit: amount credited; payment: public fee
+      uint64_t withdrawn;               // payment: part of the fee paid to a transparent output
+      std::string magic;                // payment: first 16 bytes of the frame
+      std::vector<std::string> packets; // payment: the two encrypted notes
+
+      BEGIN_KV_SERIALIZE_MAP()
+        KV_SERIALIZE(txid)
+        KV_SERIALIZE(deposit)
+        KV_SERIALIZE(notes)
+        KV_SERIALIZE(tags)
+        KV_SERIALIZE(amount)
+        KV_SERIALIZE(withdrawn)
+        KV_SERIALIZE(magic)
+        KV_SERIALIZE(packets)
+      END_KV_SERIALIZE_MAP()
+    };
+
+    struct block_entries
+    {
+      uint64_t height;
+      std::string hash;
+      std::vector<entry> entries;
+
+      BEGIN_KV_SERIALIZE_MAP()
+        KV_SERIALIZE(height)
+        KV_SERIALIZE(hash)
+        KV_SERIALIZE(entries)
+      END_KV_SERIALIZE_MAP()
+    };
+
+    struct response_t: public rpc_access_response_base
+    {
+      uint64_t first_height; // first block the pool processed
+      uint64_t pool_blocks;  // blocks the pool has processed; 0: nothing yet
+      uint64_t next_height;  // where to carry on; equals height when done
+      uint64_t height;       // chain height
+      std::vector<block_entries> blocks;
+
+      BEGIN_KV_SERIALIZE_MAP()
+        KV_SERIALIZE_PARENT(rpc_access_response_base)
+        KV_SERIALIZE(first_height)
+        KV_SERIALIZE(pool_blocks)
+        KV_SERIALIZE(next_height)
+        KV_SERIALIZE(height)
+        KV_SERIALIZE(blocks)
+      END_KV_SERIALIZE_MAP()
+    };
+    typedef epee::misc_utils::struct_init<response_t> response;
+  };
+
   struct txpool_histo
   {
     uint32_t txs;
