@@ -31,23 +31,29 @@ mkdir -p "$work"
 [ -f "$lib" ] || { echo "no such library: $lib" >&2; exit 64; }
 
 include="-I $root/src/fcmp_pp/fcmp_pp_rust"
+# harness.c supplies memcpy and friends itself and they must stay loops.
+cflags="-std=c11 -O1 -Wall -Wextra -fno-builtin -fno-tree-loop-distribute-patterns"
 libs="-lpthread -ldl -lm"
 
 case $mode in
 native)
-  ${CC:-cc} -std=c11 -O1 -Wall -Wextra -DCT_NATIVE $include "$here/harness.c" "$lib" $libs -o "$work/harness-native"
+  ${CC:-cc} $cflags -DCT_NATIVE $include "$here/harness.c" "$lib" $libs -o "$work/harness-native"
   "$work/harness-native"
   ;;
 check)
   command -v binsec >/dev/null || { echo "binsec is not installed" >&2; exit 64; }
   # Static and not position independent: the checker needs absolute addresses.
-  ${CC:-cc} -std=c11 -O1 -Wall -Wextra -static -no-pie -fno-pie $include "$here/harness.c" "$lib" $libs -o "$work/harness"
+  ${CC:-cc} $cflags -static -no-pie -fno-pie $include "$here/harness.c" "$lib" $libs -o "$work/harness"
+  # Every allocated data section with an ordinary name, in file order.
+  sections=$(readelf -S -W "$work/harness" | sed -n 's/^ *\[ *[0-9]*\] \(\.[A-Za-z0-9_.]*\) *\(PROGBITS\|NOBITS\|INIT_ARRAY\|FINI_ARRAY\) .* \(A\|WA\|AM\|AMS\) .*$/\1/p' | tr '\n' ' ' | sed 's/ $//; s/ /, /g')
+  [ -n "$sections" ] || { echo "no data sections found in the harness" >&2; exit 64; }
+  echo "sections loaded: $sections"
   entries=$(sed -n 's/^void \(checkct_[a-z_]*\)(void)$/\1/p; s/^BLIND_GETTER(\([a-z_]*\))$/checkct_\1/p; s/^BLIND_BLINDER(\([a-z_]*\),.*$/checkct_\1/p' "$here/harness.c")
   leaks=0
   unknown=0
   for entry in $entries; do
     script=$work/$entry.binsec
-    sed "s/@ENTRY@/$entry/" "$here/entry.binsec" > "$script"
+    sed "s/@ENTRY@/$entry/; s/@SECTIONS@/$sections/" "$here/entry.binsec" > "$script"
     log=$work/$entry.log
     if timeout "${CT_TIMEOUT:-3600}" binsec -sse -checkct -sse-script "$script" -sse-depth "${CT_DEPTH:-100000000}" \
         "$work/harness" > "$log" 2>&1; then status=0; else status=$?; fi
@@ -59,7 +65,8 @@ check)
       leaks=1
     else
       echo "undecided $entry (binsec exit status $status)"
-      tail -5 "$log" | sed 's/^/          /'
+      grep -A6 "Exploration is incomplete\|rror" "$log" | head -12 | sed 's/^/          /'
+      tail -3 "$log" | sed 's/^/          /'
       unknown=1
     fi
   done

@@ -89,6 +89,52 @@ int posix_memalign(void **out, size_t align, size_t size)
 }
 size_t malloc_usable_size(void *p) { (void)p; return 0; }
 
+/* --- memory functions -------------------------------------------------------------- */
+
+/* The C library picks its memcpy and friends at start-up, through resolver functions,
+ * for the processor it runs on. The checker starts at an entry, so that start-up has not
+ * happened and a call through those slots goes nowhere. These plain versions replace
+ * them. Their running time depends on the length only. The harness is compiled with
+ * -fno-builtin and without loop-pattern replacement so that they stay loops. */
+void *memcpy(void *restrict dst, const void *restrict src, size_t n)
+{
+  unsigned char *d = dst;
+  const unsigned char *s = src;
+  for (size_t i = 0; i < n; ++i)
+    d[i] = s[i];
+  return dst;
+}
+void *memmove(void *dst, const void *src, size_t n)
+{
+  unsigned char *d = dst;
+  const unsigned char *s = src;
+  if (d < s)
+    for (size_t i = 0; i < n; ++i)
+      d[i] = s[i];
+  else
+    for (size_t i = n; i > 0; --i)
+      d[i - 1] = s[i - 1];
+  return dst;
+}
+void *memset(void *dst, int c, size_t n)
+{
+  unsigned char *d = dst;
+  for (size_t i = 0; i < n; ++i)
+    d[i] = (unsigned char)c;
+  return dst;
+}
+int memcmp(const void *a, const void *b, size_t n)
+{
+  const unsigned char *x = a, *y = b;
+  int r = 0;
+  /* no early exit: the whole length is always read */
+  for (size_t i = n; i > 0; --i)
+    if (x[i - 1] != y[i - 1])
+      r = x[i - 1] < y[i - 1] ? -1 : 1;
+  return r;
+}
+int bcmp(const void *a, const void *b, size_t n) { return memcmp(a, b, n); }
+
 /* --- entries ----------------------------------------------------------------------- */
 
 /* A scalar that is secret: 32 secret bytes, with the top bits cleared so that it is below

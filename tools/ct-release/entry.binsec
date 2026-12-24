@@ -1,5 +1,8 @@
-# Written per entry by run.sh: @ENTRY@ is replaced by the entry's name.
-load sections .rodata, .data, .bss from file
+# Written per entry by run.sh: @ENTRY@ is replaced by the entry's name and @SECTIONS@ by
+# the program's data sections. The checker starts at the entry, not at the program's start,
+# so memory holds what the file holds: constants, initialised data and the tables the
+# linker filled in (.got among them, through which the library calls the allocator).
+load sections @SECTIONS@ from file
 
 starting from <@ENTRY@>
 with concrete stack pointer
