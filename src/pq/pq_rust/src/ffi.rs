@@ -26,7 +26,12 @@ fn code(r: Result<(), Reject>) -> i32 {
     }
 }
 fn store(out: *mut VeyPqPublic, p: PublicFields) {
-    // SAFETY: the caller checked `out` for null; C guarantees it points to a VeyPqPublic.
+    // The callers check `out` before they get here; the check is repeated so that this
+    // function is safe on its own.
+    if out.is_null() {
+        return;
+    }
+    // SAFETY: `out` is not null, and C guarantees it points to a VeyPqPublic.
     unsafe {
         out.write(VeyPqPublic {
             root: p.root,
