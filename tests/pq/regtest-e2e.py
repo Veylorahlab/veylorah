@@ -2,7 +2,7 @@
 # Copyright (c) 2026, The Veylorah Project
 """End-to-end check of post-quantum (experimental, testnet only) payments on a regtest node.
 
-Starts a regression-test daemon on a fresh chain, mines past the activation height, makes
+Starts a regression-test daemon (--regtest --regtest-pq) on a fresh chain, mines past the activation height, makes
 two deposits with the wallet, submits a payment made by tools/pq-fixtures/generate.py and
 checks, step by step: the pool balance and note tree, what the miner is paid, that a second
 spend of the same notes is refused in the transaction pool and after the first is mined,
@@ -102,7 +102,7 @@ def main():
 
     def start_node():
         out = open(os.path.join(work, "node.out"), "ab")
-        p = subprocess.Popen([regtest_daemon, "--regtest", "--keep-fakechain", "--fixed-difficulty", "1",
+        p = subprocess.Popen([regtest_daemon, "--regtest", "--regtest-pq", "--keep-fakechain", "--fixed-difficulty", "1",
                               "--data-dir", node_dir, "--p2p-bind-ip", "127.0.0.1", "--p2p-bind-port", str(P2P),
                               "--rpc-bind-ip", "127.0.0.1", "--rpc-bind-port", str(RPC), "--no-zmq", "--no-igd",
                               "--offline", "--non-interactive", "--disable-dns-checkpoints", "--check-updates",
@@ -116,8 +116,8 @@ def main():
 
     def wallet(stdin, *command):
         r = subprocess.run([wallet_cli, "--regtest", "--password", "", "--daemon-address", "127.0.0.1:%d" % RPC,
-                            "--trusted-daemon", "--daemon-ssl", "disabled", "--log-file", os.path.join(work, "wallet.log"),
-                            "--allow-mismatched-daemon-version"] + list(command),
+                            "--trusted-daemon", "--daemon-ssl", "disabled", "--log-file", os.path.join(work, "wallet.log")]
+                           + list(command),
                            input=stdin.encode(), stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=1800)
         return r.stdout.decode(errors="replace")
 
@@ -283,7 +283,7 @@ def main():
         stop_node(node)
         other_dir = os.path.join(work, "node2")
         out2 = open(os.path.join(work, "node2.out"), "ab")
-        other_args = [regtest_daemon, "--regtest", "--keep-fakechain", "--fixed-difficulty", "1",
+        other_args = [regtest_daemon, "--regtest", "--regtest-pq", "--keep-fakechain", "--fixed-difficulty", "1",
                       "--data-dir", other_dir, "--p2p-bind-ip", "127.0.0.1", "--p2p-bind-port", str(P2P + 10),
                       "--rpc-bind-ip", "127.0.0.1", "--rpc-bind-port", str(RPC + 10), "--no-zmq", "--no-igd",
                       "--non-interactive", "--disable-dns-checkpoints", "--check-updates", "disabled",
@@ -301,7 +301,7 @@ def main():
             other = subprocess.Popen(other_args, stdout=out2, stderr=out2)
             wait_up(RPC + 10)
             out1 = open(os.path.join(work, "node.out"), "ab")
-            node = subprocess.Popen([regtest_daemon, "--regtest", "--keep-fakechain", "--fixed-difficulty", "1",
+            node = subprocess.Popen([regtest_daemon, "--regtest", "--regtest-pq", "--keep-fakechain", "--fixed-difficulty", "1",
                                      "--data-dir", node_dir, "--p2p-bind-ip", "127.0.0.1", "--p2p-bind-port", str(P2P),
                                      "--rpc-bind-ip", "127.0.0.1", "--rpc-bind-port", str(RPC), "--no-zmq", "--no-igd",
                                      "--non-interactive", "--disable-dns-checkpoints", "--check-updates", "disabled",

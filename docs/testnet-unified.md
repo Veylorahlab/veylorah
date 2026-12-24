@@ -56,10 +56,15 @@ Decisions applied here, each to be confirmed in review:
   64-bit limbs there, which changes the alignment of the types C holds by value; the static
   assertions in `fcmp_pp_rust` stop the build. The `cpubits="32"` override is deliberately
   not shipped.
-- **Constant-time drivers in CI.** `.github/workflows/constant-time.yml` has two new jobs
-  for `external/checkct-0.7` on the pinned Rust 1.97.1: one with the checker as published
-  (an undecided driver is reported, not failed), one with the `movmskps` model for x86_64
-  that accepts no undecided driver. They have not run yet; see "Known limits".
+- **Constant-time drivers in CI.** `.github/workflows/constant-time.yml` has two jobs for
+  `external/checkct-0.7` on the pinned Rust 1.97.1, x86_64: one with the checker as
+  published (an undecided driver is reported, not failed), one with the `movmskps` model
+  that accepts no undecided driver. Results of the runs on this branch: 67 of 68 drivers
+  secure and one undecided (`monty_invert`) with the checker as published; 68 of 68 secure
+  with the model; none insecure. The job for the 0.5.5 copy is removed: its drivers do not
+  compile against the ported helioselene. aarch64 is not checked in CI, because the pinned
+  checker cannot analyse it; the aarch64 results that came with the port are from a
+  modified checker.
 
 ### Post-quantum payments (experimental, testnet only)
 
@@ -70,7 +75,7 @@ description is [pq-testnet.md](pq-testnet.md). This branch wires it into the nod
 |---|---|
 | `src/pq/pq_tx.h` | The parse gate and the deposit marker. |
 | `src/cryptonote_basic/cryptonote_basic.h`, `cryptonote_format_utils.cpp` | A PQ payment is a transaction blob `03 | profile | frame`. It parses only when the gate is open; its id is the hash of the blob; its weight is its size; nothing in it can be pruned. |
-| `src/hardforks/hardforks.cpp`, `cryptonote_core.cpp` | Fork version 19 on the test network (height below) and on regtest (height 2). No mainnet or stagenet entry. |
+| `src/hardforks/hardforks.cpp`, `cryptonote_core.cpp` | Fork version 19 on the test network (height below) and, with `--regtest-pq`, on regtest (height 2). No mainnet or stagenet entry. |
 | `src/cryptonote_core/blockchain_pq.cpp`, `blockchain.cpp` | The PQ pool kept in step with the chain: block validation, block template, disconnecting blocks, start-up. |
 | `src/cryptonote_core/tx_pool.cpp` | Admission of payments and deposits, conflicts by spent tag, block template. |
 | `src/blockchain_db/` | LMDB table `pq_blocks`: one record per block from activation. Created on the test network and regtest only. |
@@ -174,7 +179,9 @@ values; a node built with other heights will fork off at the first differing hei
 To carry on from an existing test-network chain instead of a new one, choose a PQ height
 above that chain's current height.
 
-Regtest: v18 at height 1, v19 at height 2, fixed.
+Regtest: v18 at height 1. v19 follows at height 2 only when the daemon is started with
+`--regtest-pq`; without it a regtest chain is what it was before, which is what the
+existing regtest-based suites expect. (`--regtest` exists only in the test daemon.)
 
 ## Launching a seed node
 
@@ -355,7 +362,9 @@ Run on this branch (2 CPU cores, Linux x86_64, Rust 1.97.0):
 | vendored FCMP++ workspace: helioselene and ec-divisors | 20 passed |
 | vendored FCMP++ workspace: FCMP++ crate with `--features multisig` | 4 passed |
 | `tools/fcmp-vectors`: `cargo test --release --locked` | 2 passed: byte-identical to the 0.5.5 baseline, every baseline proof verifies |
+| `src/pq/pq_rust`: `cargo test --release --locked` | 16 passed, 1 ignored (the every-bit test, about 393,000 verifications, run with the module) |
 | `unit_tests_pq` | 38 passed (10 payment, 7 pool, 2 chain scenarios, 19 node-level) |
+| `unit_tests` (the full suite, 1,622 tests) | 1,610 pass, 6 skipped by the suite, 6 fail: the DNS and address-from-URL tests, which need a resolver this machine does not have. (Eight wallet-storage tests and `notify.works` need a private test-data directory and the `test_notifier` binary; with those they pass.) |
 | `tests/pq/regtest-e2e.py` | 53 checks passed |
 
 `tests/pq/regtest-e2e.py` is the end-to-end check on running daemons: mine past
@@ -385,13 +394,17 @@ node's longer chain, and a mainnet daemon refusing all of it.
 - The daemon cannot build block templates on side branches (as on `main`), so the
   end-to-end check disconnects blocks with `pop_blocks` and tests a real reorganisation
   with a second node.
-- The constant-time check was not run against the built release library on this machine
-  (no BINSEC here); only the drivers have results, from the port. The new CI jobs have not
-  run yet and may need adjusting on their first run.
+- The constant-time check was not run against the built release library
+  (`libfcmp_pp_rust.a` as the node links it): there is no BINSEC on the build machine, and
+  the checker works on small stand-alone drivers, not on a library with a C interface. Only
+  the drivers have results. Checking the library itself needs a harness that calls its
+  entry points with secret inputs marked, and is still to do.
 - The Rust tests of the vendored FCMP++ workspace under `external/` were run with 1.97.0
   because the pinned 1.97.1 could not be downloaded here.
-- `external/crypto-bigint-veylorah` (0.5.5) is unused but still in the tree, and the first
-  job of `constant-time.yml` still checks it.
+- `external/crypto-bigint-veylorah` (0.5.5) is unused but still in the tree.
+- No quantum-recoverable outputs for coins that are not in the pool:
+  [pq-recovery.md](pq-recovery.md) explains why the simple version is not sound and what a
+  sound one needs. Design only.
 
 ## For the reviewer
 

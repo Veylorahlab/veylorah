@@ -37,7 +37,9 @@ set(PQ_RUST_EXPORTS
 # private runtime, built with unwinding, whatever the other library was built with.
 #
 #   ELF (Linux, BSD, Android) and MinGW: ld -r, then objcopy keeps only the C interface
-#     global. On 32-bit Windows C symbols carry a leading underscore.
+#     global. On 32-bit Windows C symbols carry a leading underscore. objcopy also drops
+#     the LLVM bitcode sections Rust leaves in its objects: a normal link ignores them
+#     where they are, but after ld -r on Windows they would be linked into the image.
 #   Apple: ld -r with an exported-symbols list, run through the C compiler driver so that
 #     it gets the platform and SDK arguments ld insists on. Symbols not on the list become
 #     private externs, which ld -r turns into local symbols.
@@ -63,7 +65,7 @@ if(APPLE AND CMAKE_AR)
       -Wl,-exported_symbols_list,${PQ_RUST_EXPORT_LIST} -o ${PQ_RUST_OBJECT}
     COMMAND ${CMAKE_COMMAND} -E rm -f ${PQ_RUST_LIB}
     COMMAND ${CMAKE_AR} rcs ${PQ_RUST_LIB} ${PQ_RUST_OBJECT})
-elseif(CMAKE_LINKER AND CMAKE_OBJCOPY AND CMAKE_AR AND (MINGW OR CMAKE_SYSTEM_NAME MATCHES "^(Linux|Android|FreeBSD|OpenBSD|DragonFly)$"))
+elseif(CMAKE_OBJCOPY AND CMAKE_AR AND (MINGW OR CMAKE_SYSTEM_NAME MATCHES "^(Linux|Android|FreeBSD|OpenBSD|DragonFly)$"))
   if(MINGW AND NOT VEYLORAH_RUST_TARGET MATCHES "^(x86_64|aarch64)")
     set(PQ_RUST_SYMBOL_PREFIX "_")
   else()
@@ -72,17 +74,22 @@ elseif(CMAKE_LINKER AND CMAKE_OBJCOPY AND CMAKE_AR AND (MINGW OR CMAKE_SYSTEM_NA
   set(PQ_RUST_UNDEFINED "")
   set(PQ_RUST_KEEP "")
   foreach(symbol IN LISTS PQ_RUST_EXPORTS)
-    list(APPEND PQ_RUST_UNDEFINED -u ${PQ_RUST_SYMBOL_PREFIX}${symbol})
+    list(APPEND PQ_RUST_UNDEFINED -Wl,-u,${PQ_RUST_SYMBOL_PREFIX}${symbol})
     list(APPEND PQ_RUST_KEEP --keep-global-symbol=${PQ_RUST_SYMBOL_PREFIX}${symbol})
   endforeach()
+  # The relocatable link is run through the C compiler driver, not ld directly: in a
+  # cross build the driver is the one tool that is certain to be the target's.
   if(MINGW)
-    set(PQ_RUST_LD_FLAGS -r)
+    set(PQ_RUST_LD_FLAGS -r -nostdlib)
   else()
-    set(PQ_RUST_LD_FLAGS -r --force-group-allocation)
+    set(PQ_RUST_LD_FLAGS -r -nostdlib -Wl,--force-group-allocation)
+  endif()
+  if(CMAKE_C_COMPILER_TARGET)
+    list(APPEND PQ_RUST_LD_FLAGS --target=${CMAKE_C_COMPILER_TARGET})
   endif()
   set(PQ_RUST_PACKAGE
-    COMMAND ${CMAKE_LINKER} ${PQ_RUST_LD_FLAGS} ${PQ_RUST_UNDEFINED} ${PQ_RUST_RAW_LIB} -o ${PQ_RUST_OBJECT}
-    COMMAND ${CMAKE_OBJCOPY} ${PQ_RUST_KEEP} ${PQ_RUST_OBJECT}
+    COMMAND ${CMAKE_C_COMPILER} ${PQ_RUST_LD_FLAGS} ${PQ_RUST_UNDEFINED} ${PQ_RUST_RAW_LIB} -o ${PQ_RUST_OBJECT}
+    COMMAND ${CMAKE_OBJCOPY} ${PQ_RUST_KEEP} --remove-section=.llvmbc --remove-section=.llvmcmd ${PQ_RUST_OBJECT}
     COMMAND ${CMAKE_COMMAND} -E rm -f ${PQ_RUST_LIB}
     COMMAND ${CMAKE_AR} rcs ${PQ_RUST_LIB} ${PQ_RUST_OBJECT})
 else()
