@@ -93,6 +93,8 @@ endif()
 
 set(RUST_TARGET "${RUST_ARCH}-${RUST_PLATFORM}${RUST_TOOLCHAIN}")
 message(STATUS "Using Rust target ${RUST_TARGET}")
+# The other Rust library of the tree (src/pq/pq_rust) is built for the same target.
+set(VEYLORAH_RUST_TARGET "${RUST_TARGET}" CACHE INTERNAL "Rust target triple of this build")
 
 # RUSTSEC-2026-0620: curve25519-dalek 4.1.3 compiles its AVX-512 backend (wrong scalar
 # multiplication on attacker-chosen points) only with a nightly compiler. Normal builds must
