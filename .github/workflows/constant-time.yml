@@ -19,6 +19,7 @@ on:
       - 'external/monero-oxide-veylorah/crypto/helioselene/**'
       - 'external/monero-oxide-veylorah/crypto/divisors/**'
       - 'src/fcmp_pp/fcmp_pp_rust/Cargo.*'
+      - 'src/veylorah_rust/Cargo.*'
       - '.github/workflows/constant-time.yml'
   pull_request:
     branches: [main]
@@ -31,6 +32,7 @@ on:
       - 'external/monero-oxide-veylorah/crypto/helioselene/**'
       - 'external/monero-oxide-veylorah/crypto/divisors/**'
       - 'src/fcmp_pp/fcmp_pp_rust/Cargo.*'
+      - 'src/veylorah_rust/Cargo.*'
       - '.github/workflows/constant-time.yml'
   workflow_dispatch:
 

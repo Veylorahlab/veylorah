@@ -5,7 +5,9 @@ edition = "2021"
 
 [lib]
 name = "fcmp_pp_rust"
-crate-type = ["staticlib"]
+# "staticlib" for a build of this crate on its own (tests, tools); "rlib" so that
+# src/veylorah_rust can make it part of the one static library the tree links.
+crate-type = ["staticlib", "rlib"]
 
 [dependencies]
 rand_core = { version = "0.6", default-features = false }

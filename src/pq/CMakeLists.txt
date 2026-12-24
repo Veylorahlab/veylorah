@@ -33,15 +33,6 @@ target_include_directories(pq PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
 
 if(WIN32)
   set(PQ_EXTRA_RUST_LIBRARIES ws2_32 ntdll userenv)
-  if(MINGW)
-    # The packed verifier object has thread-local storage, and the linker then needs the
-    # C runtime's TLS directory, which nothing else is certain to pull in.
-    if(CMAKE_SIZEOF_VOID_P EQUAL 8)
-      list(APPEND PQ_EXTRA_RUST_LIBRARIES -Wl,--undefined=_tls_used)
-    else()
-      list(APPEND PQ_EXTRA_RUST_LIBRARIES -Wl,--undefined=__tls_used)
-    endif()
-  endif()
 else()
   set(PQ_EXTRA_RUST_LIBRARIES ${CMAKE_DL_LIBS})
 endif()
