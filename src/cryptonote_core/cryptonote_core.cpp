@@ -88,6 +88,11 @@ namespace cryptonote
   , "Run in a regression testing mode."
   , false
   };
+  const command_line::arg_descriptor<bool> arg_regtest_pq = {
+    "regtest-pq"
+  , "With --regtest: activate post-quantum payments (experimental, test only) at height 2. Without it a regtest chain stops at the newest mainnet fork version."
+  , false
+  };
   const command_line::arg_descriptor<bool> arg_keep_fakechain = {
     "keep-fakechain"
   , "Don't delete any existing database when in fakechain mode."
@@ -315,6 +320,7 @@ namespace cryptonote
     command_line::add_arg(desc, arg_testnet_on);
     command_line::add_arg(desc, arg_stagenet_on);
     command_line::add_arg(desc, arg_regtest_on);
+    command_line::add_arg(desc, arg_regtest_pq);
     command_line::add_arg(desc, arg_keep_fakechain);
     command_line::add_arg(desc, arg_fixed_difficulty);
     command_line::add_arg(desc, arg_dns_checkpoints);
@@ -670,10 +676,16 @@ namespace cryptonote
       MERROR("Failed to parse block rate notify spec: " << e.what());
     }
 
-    // Regtest reaches the newest mainnet version at height 1 and, one block later, the
-    // post-quantum payment version, which exists on the test network and regtest only.
+    // Regtest reaches the newest mainnet version at height 1. With --regtest-pq the
+    // post-quantum payment version, which exists on the test network and regtest only,
+    // follows one block later. It is not the default, so that regtest stays what the
+    // existing test suites expect: a chain with mainnet's newest rules.
+    const bool regtest_pq = command_line::get_arg(vm, arg_regtest_pq);
+    CHECK_AND_ASSERT_MES(!regtest_pq || regtest, false, "--regtest-pq needs --regtest");
+    const std::pair<uint8_t, uint64_t> regtest_pq_fork = regtest_pq
+      ? std::make_pair(pq::regtest_pq_hard_fork.version, pq::regtest_pq_hard_fork.height) : std::make_pair(uint8_t(0), uint64_t(0));
     const std::pair<uint8_t, uint64_t> regtest_hard_forks[4] = {std::make_pair(1, 0), std::make_pair(mainnet_hard_forks[num_mainnet_hard_forks-1].version, 1),
-      std::make_pair(pq::regtest_pq_hard_fork.version, pq::regtest_pq_hard_fork.height), std::make_pair(0, 0)};
+      regtest_pq_fork, std::make_pair(0, 0)};
     const cryptonote::test_options regtest_test_options = {
       regtest_hard_forks,
       0
