@@ -10,5 +10,16 @@ with concrete stack pointer
 secret global ct_secret
 public global ct_public
 
+# CPUID, which the checker does not interpret. The library asks the processor which
+# vector extensions it has and picks its code accordingly. Modelled here: a processor
+# that reports nothing, so the path analysed is the portable one. The paths taken on a
+# processor with AVX2 or AVX-512 are NOT analysed by this script.
+replace opcode 0f a2 by
+  rax := rax - rax
+  rbx := rbx - rbx
+  rcx := rcx - rcx
+  rdx := rdx - rdx
+end
+
 halt at <ct_done>
 explore all

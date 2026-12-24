@@ -478,15 +478,17 @@ Run on this branch (2 CPU cores, Linux x86_64, Rust 1.97.0):
 | `tools/fcmp-vectors`: `cargo test --release --locked` | 2 passed: byte-identical to the 0.5.5 baseline, every baseline proof verifies |
 | `src/pq/pq_rust`: `cargo test --release --locked` | 16 passed, 1 ignored (the every-bit test, about 393,000 verifications, run with the module) |
 | `src/pq/pq_rust`: `cargo test --release --locked --features prover prover::` | 5 passed: keys, note encryption and its rejections, the tree against the chain's hash, requests refused before proving, and two real proofs (send, receive, spend the change with a withdrawal context) |
-| `unit_tests_pq` | 44 passed (10 payment, 7 pool, 2 chain scenarios, 19 node-level, 6 withdrawal). The withdrawal tests make two proofs and take about three minutes. |
+| `unit_tests_pq` | 44 passed (10 payment, 7 pool, 2 chain scenarios, 19 node-level, 6 withdrawal). The withdrawal tests make two proofs; the binary takes one to four minutes. |
 | `tests/pq/one-rust-library.sh` | passes: one library, a call into each half, a panic contained |
 | `tests/pq/daemon-has-no-prover.sh` | passes: verifier in the daemon, no wallet code; prover in the wallet |
 | `tools/ct-release/run.sh native` | 10 of 10 entries reach the release library and return |
 | `tests/pq/regtest-e2e.py` | 87 checks passed |
 
-The full `unit_tests` suite and the FCMP++ Rust tests were not run again in phase 2; their
-results in the table are phase 1's. What changed under them: the FCMP++ crate is now also
-built as an `rlib` and, inside the node, with `panic = "unwind"`.
+Run again in phase 2, after the FCMP++ crate became an `rlib` as well: its own tests (19
+passed) and `tools/fcmp-vectors` (2 passed, byte-identical). The full `unit_tests` suite
+and the vendored workspace's tests were not run again; their rows are phase 1's. Inside
+the node the FCMP++ code is now compiled with `panic = "unwind"`, and what tests that
+build is `unit_tests_pq`, the end-to-end check and CI.
 
 `core_tests` was also run: 30 of 168 pass, 138 fail while generating their test chains
 ("block hash wasn't found"). Unmodified `main`, built and run the same way on the same
@@ -510,26 +512,39 @@ a deposit and the withdrawal.
 
 ## Known limits
 
-- **Platforms.** CI_PLATFORMS_BEGIN
-  Results of the CI runs for the commit that introduced the one Rust library; the phase 2
-  commits after it had not been through CI when this was written.
-  Confirmed by build and tests: Linux x86_64 (here, and the Arch, Debian 12, Ubuntu 22.04
-  and Ubuntu 24.04 CI jobs; on 24.04 the one failing test is `functional_tests_rpc`,
-  which fails on `main` in the same way).
-  Confirmed by build in the `depends` cross builds: Windows (x86_64-w64-mingw32), macOS
-  x86_64, RISC-V 64, ARMv8 Linux.
-  macOS native (CI "macOS (brew)"): builds; 19 of 20 tests pass, `unit_tests_pq` among
-  them. The one failure is `libwallet_api_tests` `WalletCallbackReceived`, which gave up
-  after one second of the twenty it allows for a wallet callback; it passed on the
-  previous commit and has to be seen again before it is called a timing failure.
-  Windows native (CI "Windows (MSYS2)"): configures, builds and links with the
-  configure-time stop removed. Its test step, which is what shows that the executables
-  start, had not finished.
-  Not finished: 32-bit x86, Android, macOS aarch64 cross, FreeBSD, x86_64 Linux `depends`.
-  The Guix jobs fail before building: the archive of vendored Rust dependencies has a
-  pinned hash, and the lock file changed (`contrib/guix/guix-build`, `RUST_DEPS_HASH`).
-  32-bit ARM is not supported (above).
-  CI_PLATFORMS_END
+- **Platforms.** From CI, as far as its runs had got when this was written. Three
+  commits matter: (a) the one Rust library, (b) withdrawals and the wallet, (c) a fix for
+  a line of (b) that clang refused. Runs of (c) had not finished.
+  - **Linux x86_64**: works. Here, and the Arch, Debian 12, Ubuntu 22.04 and 24.04 jobs.
+    On 24.04, `unit_tests_pq` (withdrawals and proving included) and
+    `check_missing_rpc_methods` pass; `functional_tests_rpc` fails as it does on `main`;
+    `libwallet_api_tests` see below.
+  - **Windows, native (MSYS2)**: works. On (a) and on (b) it builds and 19 of its 20
+    tests pass, `unit_tests_pq` among them, which on (b) proves two withdrawals in the
+    process (87 s). The programs start: the access violation is gone. The configure-time
+    stop is removed. The twentieth test is `libwallet_api_tests`, below.
+  - **Windows, cross (`depends`, x86_64-w64-mingw32)**: builds, (a) and (b).
+  - **32-bit x86, RISC-V 64, ARMv8 Linux (`depends`)**: build, (a) and (b). 32-bit x86
+    failed at the packing step before (a).
+  - **macOS, native**: (a) builds and 19 of 20 tests pass; (b) did not compile with
+    clang, fixed in (c), not yet rerun.
+  - **macOS cross (both), Android, FreeBSD (`depends`)**: macOS x86_64 built on (a). On
+    (b) all four got past the Rust library, where they failed before (a), and stopped at
+    the line clang refused; fixed in (c), not yet rerun. FreeBSD and Android have
+    therefore not completed a build yet.
+  - **x86_64 Linux (`depends`)**: no finished run since (a).
+  - **Guix**: fails before building. The archive of vendored Rust dependencies has a
+    pinned hash and the lock file changed; `RUST_DEPS_HASH` in `contrib/guix/guix-build`
+    has to be set to the hash a Guix run prints for the final lock file, and
+    `RUST_DEPS_VERSION` raised. Not done: the lock file changed again in (b).
+  - **32-bit ARM**: not supported (above).
+  - **`libwallet_api_tests`** fails on Windows, macOS and Ubuntu 24.04 in these runs, in
+    `WalletTest2.WalletCallbackReceived` (and `WalletCallbackNewBlock` after it). It is a
+    race in the test, and `main` has it: the test reads a balance as soon as a callback
+    arrives, and the callback can be the confirmation of the previous test's payment,
+    which the balance already counted. Unmodified `main`, built here, passed once and
+    failed once in two runs with the same two balances; this branch failed in its one
+    run here. Which way it falls depends on timing. It is not fixed here.
 - **The PQ wallet is a test-network wallet.** One address per wallet, no checksum on the
   address, at most two notes spent per payment, a full rescan of the pool on every
   command, no record of sent payments beyond what the chain shows, no hardware wallet,
@@ -557,20 +572,34 @@ a deposit and the withdrawal.
 - The daemon cannot build block templates on side branches (as on `main`), so the
   end-to-end check disconnects blocks with `pop_blocks` and tests a real reorganisation
   with a second node.
-- **The constant-time check of the release library has a harness and a CI job, and no
-  result yet.** `tools/ct-release` links a C harness against the finished library
-  (`libfcmp_pp_rust.a` as the node links it) with one entry per exported function that
-  takes a secret: reading scalars, reading the four blinds of a rerandomised output, and
-  blinding each of them. `run.sh native` shows the entries reach the library (10 of 10
-  here). `run.sh check` runs BINSEC's constant-time analysis from each entry, and the job
-  "release library through its C interface" in `.github/workflows/constant-time.yml` does
-  that on every change. It could not be run on the build machine, for one precise
-  reason: BINSEC is not installed there and cannot be installed (it comes from the OCaml
-  package repository, which that machine cannot reach; the CI job installs it with the
-  pinned checker's own action). The BINSEC script (`tools/ct-release/entry.binsec`) had
-  therefore never been executed when it was written.
-  Not covered by any entry: proving and signing, which draw randomness from the
-  operating system and are far larger than the checker explores, and every target other
+- **The constant-time check of the release library: a harness, a CI job and first
+  results, far from complete.** `tools/ct-release` links a C harness against the
+  finished library (`libfcmp_pp_rust.a` as the node links it, x86_64 Linux) with one entry
+  per exported function that takes a secret: reading scalars, reading the four blinds of
+  a rerandomised output, and blinding each of them. `run.sh native` shows the entries
+  reach the library (10 of 10 here). `run.sh check` runs BINSEC's constant-time analysis
+  from each entry, and the job "release library through its C interface" in
+  `.github/workflows/constant-time.yml` does that on every change. It cannot run on the
+  build machine: BINSEC is not installed there and cannot be (it comes from the OCaml
+  package repository, which that machine cannot reach; the CI job installs BINSEC 0.11.3
+  with the pinned checker's own action). So it was developed against CI:
+  - run 1: every entry stopped early. The library reaches the allocator through `.got`,
+    which the script did not load, and the C library's `memcpy` is chosen at start-up.
+    Fixed in the harness and the script;
+  - run 2: **`selene_scalar_from_bytes` and `selene_scalar_to_bytes` are reported
+    secure**, in the machine code of the release library. The other eight entries passed
+    every check they reached (for the first of them 7,607 control-flow and 8,626
+    memory-access checks) and then stopped at a CPUID instruction, which BINSEC does not
+    interpret: the library asks the processor for its vector extensions. They are
+    undecided, not secure;
+  - a model of CPUID for a processor without extensions was added after run 2. Its
+    result was not in when this was written, and it may well show the next obstacle
+    rather than a verdict.
+  An undecided entry does not fail the job, an insecure one does; the job's log says
+  which entries were shown secure, and only those count.
+  Not covered, and not coverable by more of the same: the code paths the library takes
+  on a processor with AVX2 or AVX-512; proving and signing, which draw randomness from
+  the operating system and are far larger than the checker explores; every target other
   than x86_64 Linux.
 - The Rust tests of the vendored FCMP++ workspace under `external/` were run with 1.97.0
   because the pinned 1.97.1 could not be downloaded here.
@@ -584,11 +613,11 @@ a deposit and the withdrawal.
 | Asked | State |
 |---|---|
 | CI fixed on the platforms the branch broke | The cross builds that failed at the packing step no longer have that step. Per platform: "Known limits". |
-| Windows start-up crash | Fixed by the one Rust library; the configure-time stop is removed. Confirmation that Windows executables start is the CI test step of the MSYS2 job: "Known limits". |
+| Windows start-up crash | Fixed by the one Rust library; the configure-time stop is removed. Confirmed in CI: the MSYS2 job builds and 19 of its 20 tests pass, `unit_tests_pq` among them. Not checked under wine: there is none on the build machine, and no Rust target for Windows could be installed there. |
 | Withdrawals | Done, test network and regtest only: consensus, transaction pool, block template, database and tree through the ordinary output path, wallet receive and spend, tests. See "Withdrawals". |
 | PQ wallet | Done as a test-network wallet: CLI and wallet RPC, proving in the wallet, ML-KEM-768 + X25519 notes, decrypt-then-recompute on receive, withdraw, balance. Limits under "Known limits". |
 | Quantum-recoverable outputs | **Not built, on purpose.** [pq-recovery.md](pq-recovery.md) now has a design that is sound on paper, its cost, and why it cannot protect any wallet that exists today. |
-| Constant-time check of the release library | Harness and CI job added; no result on the build machine (no BINSEC there). See "Known limits". |
+| Constant-time check of the release library | Harness and CI job added and run in CI: 2 of 10 entries shown secure, 8 undecided so far. It cannot run on the build machine (no BINSEC there). See "Known limits". |
 
 ## For the reviewer
 
