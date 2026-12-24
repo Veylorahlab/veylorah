@@ -15,7 +15,9 @@ pub struct VeyPqPublic {
     pub outputs: [[u8; 32]; 2],
     pub fee: u64,
 }
-const _: () = assert!(size_of::<VeyPqPublic>() == 168 && align_of::<VeyPqPublic>() == 8);
+// 168 bytes on every target. The alignment is that of a 64-bit integer, which is 8 except on
+// 32-bit x86, where it is 4; the fee sits at offset 160 either way.
+const _: () = assert!(size_of::<VeyPqPublic>() == 168 && align_of::<VeyPqPublic>() == align_of::<u64>());
 
 fn code(r: Result<(), Reject>) -> i32 {
     match r {
