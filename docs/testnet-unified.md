@@ -88,12 +88,12 @@ daemon refuses to start if the library would stop the process on an internal fai
 instead of rejecting.
 
 **Two Rust static libraries in one binary.** The node links `libfcmp_pp_rust.a` and
-`libveylorah_pq.a`. On Linux the second is packed into one relocatable object in which
-every symbol but its six C functions is local (`src/pq/pq_rust/CMakeLists.txt`), so the two
-copies of the Rust runtime cannot collide; `veylorahd`, `veylorah-wallet-cli` and the test
-binaries link and run this way. **macOS and Windows are not solved**: there the build prints
-a warning, uses the cargo output as it is, and the link is expected to fail on duplicate
-symbols. See "Known limits".
+`libveylorah_pq.a`, and two Rust static libraries collide on every symbol of the Rust
+runtime. So the second is packed into one relocatable object in which every symbol but
+its six C functions is local (`src/pq/pq_rust/CMakeLists.txt`): with the compiler driver's
+`-r` and `objcopy` on ELF and MinGW, and with `-r` and an exported-symbols list on Apple.
+The verifier is built for the same Rust target as the FCMP++ library, so cross builds
+follow the node. Which platforms this is confirmed on is under "Known limits".
 
 ## Mainnet cannot have it
 
@@ -367,6 +367,12 @@ Run on this branch (2 CPU cores, Linux x86_64, Rust 1.97.0):
 | `unit_tests` (the full suite, 1,622 tests) | 1,610 pass, 6 skipped by the suite, 6 fail: the DNS and address-from-URL tests, which need a resolver this machine does not have. (Eight wallet-storage tests and `notify.works` need a private test-data directory and the `test_notifier` binary; with those they pass.) |
 | `tests/pq/regtest-e2e.py` | 53 checks passed |
 
+`core_tests` was also run: 30 of 168 pass, 138 fail while generating their test chains
+("block hash wasn't found"). Unmodified `main`, built and run the same way on the same
+machine, gives the same count and the same list of failing tests, so this is not a change
+of this branch; it was not investigated further. CI does not reach `core_tests` on `main`
+either, because `functional_tests_rpc` fails before it there.
+
 `tests/pq/regtest-e2e.py` is the end-to-end check on running daemons: mine past
 activation, two wallet deposits, a payment, a second spend refused in the pool and after
 mining, blocks disconnected and mined again, a restart, a reorganisation onto a second
@@ -374,9 +380,19 @@ node's longer chain, and a mainnet daemon refusing all of it.
 
 ## Known limits
 
-- **Linux only for now.** macOS and Windows builds of this branch are expected to fail at
-  link time (two Rust static libraries). Cross builds of the PQ verifier are not set up
-  either (`src/pq/pq_rust/CMakeLists.txt` builds for the host).
+- **Platforms.** Works, confirmed by build and tests: Linux x86_64 (here, and the Arch,
+  Debian 12 and Ubuntu 22.04 CI builds) and macOS native (CI "macOS (brew)": build and all
+  20 tests, `unit_tests_pq` among them).
+  **Windows does not work.** A MinGW build (CI "Windows (MSYS2)") compiles and links, but
+  every executable that contains the verifier stops with an access violation as it starts,
+  so the build now stops at configuration with a message instead. The likely answers are
+  to ship the verifier as a DLL on Windows or to build both Rust crates into one static
+  library; neither is done. MSVC is not a toolchain this tree builds with.
+  The cross builds used for release packages (`depends`) are not all confirmed: RISC-V and
+  ARMv8 Linux have built; x86_64 Linux, 32-bit x86, Android and the macOS cross builds each
+  failed at the packing step and have fixes pushed whose CI runs had not finished when
+  this was written; FreeBSD has no fix (the linker there aborts on the relocatable link).
+  32-bit ARM is not supported (above).
 - **No withdrawals** (above). Test coins put into the pool stay there.
 - **No PQ wallet.** No keys, no proving, no scanning of encrypted notes. `pq_deposit` and
   the lab prover are the only ways in. The encrypted notes in a frame are not checked by
@@ -405,6 +421,21 @@ node's longer chain, and a mainnet daemon refusing all of it.
 - No quantum-recoverable outputs for coins that are not in the pool:
   [pq-recovery.md](pq-recovery.md) explains why the simple version is not sound and what a
   sound one needs. Design only.
+
+## Asked for later and not in this branch
+
+These were added to the brief after the work above was under way. None of them is done,
+and each is more than can be added safely as an afterthought to a branch that is to be
+reviewed once:
+
+- **Withdrawals** with a public output in the statement (above: what it needs).
+- **A wallet for PQ notes**: keys, proving in the wallet (the lab's prover builds its
+  witness in a Python model, which would have to be rewritten), ML-KEM-768 and X25519
+  notes, scanning with decrypt-then-check, withdraw, balance. `pq_deposit` is the only
+  wallet command.
+- **Quantum-recoverable outputs** as code: [pq-recovery.md](pq-recovery.md) is the design
+  note, and explains why the simple form was not built.
+- **The constant-time check of the release library itself** (under "Known limits").
 
 ## For the reviewer
 

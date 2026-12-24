@@ -46,6 +46,17 @@ set(PQ_RUST_EXPORTS
 #
 # Anywhere else the cargo output is used directly, which works only as long as it is the
 # only Rust static library in the binary.
+# Windows is not supported yet. With the packing below a MinGW build links, but every
+# executable that contains the verifier stops with an access violation as it starts: a
+# relocatable link does not keep what a PE image needs from the Rust runtime's objects in
+# working order. The likely answer is to ship the verifier as a DLL there, or to build
+# both Rust crates into one static library. Until then a Windows build stops here instead
+# of producing programs that cannot run. The option is for whoever continues that work.
+option(VEYLORAH_PQ_WINDOWS_EXPERIMENTAL "Build the PQ verifier for Windows although the result does not run" OFF)
+if(WIN32 AND NOT VEYLORAH_PQ_WINDOWS_EXPERIMENTAL)
+  message(FATAL_ERROR "This branch does not build for Windows yet: the post-quantum payment verifier cannot share a Windows executable with the FCMP++ Rust library. See docs/testnet-unified.md, \"Known limits\".")
+endif()
+
 set(PQ_RUST_OBJECT "${CMAKE_CURRENT_BINARY_DIR}/veylorah_pq.o")
 set(PQ_RUST_PACKAGE "")
 if(APPLE AND CMAKE_AR)
