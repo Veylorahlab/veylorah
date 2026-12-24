@@ -1,14 +1,20 @@
 # Post-quantum payments (experimental, testnet only)
 
 Status: the verifier and its consensus rules (phase 1, described here) are wired into the
-node on the branch `testnet-unified`, with deposits; see [testnet-unified.md](testnet-unified.md)
-for the node side, how to build and how to run a test network. No withdrawals and no wallet
-for PQ notes yet. **Not available on mainnet and not meant to be.**
+node on the branch `testnet-unified`, with deposits, withdrawals and a wallet for PQ notes
+(phase 2); see [testnet-unified.md](testnet-unified.md) for the node side, how to build,
+how to use it and how to run a test network. **Not available on mainnet and not meant to
+be.**
 
 The sections "What phase 1 does not contain" and "Building and testing" below describe the
-module as it was delivered on its own, before the node wiring; items 1 (node wiring) and 2
-(deposits) of that list are done on `testnet-unified`, and the default test-network height
-is now set with the CMake option `-DVEYLORAH_TESTNET_PQ_HEIGHT`.
+module as it was delivered on its own, before the node wiring. Of that list, items 1 (node
+wiring), 2 (deposits), 3 (withdrawals) and 4 (wallet) are done on `testnet-unified`.
+Withdrawals did not need the change to the proof statement that item 3 expected: the
+proof already covers the frame's transaction context, and the withdrawal is named there.
+The crate is no longer verifier-only when built with its `prover` feature, which the
+wallet uses and the verifier does not depend on; and inside the node it is no longer a
+static library of its own but part of `src/veylorah_rust`, so the remarks below about
+making its symbols local with `ld -r` describe phase 1 only.
 
 This is an experiment for the test network. It has had no independent review. Nothing here
 should be described as proven secure against quantum computers; the accurate wording is
@@ -37,7 +43,7 @@ zero-padded to the fixed length. `SPEC.md` of the lab has the byte layout.
 
 | Path | What |
 |---|---|
-| `src/pq/pq_rust/` | Rust crate `veylorah_pq`: A8 and A9 verifiers, note-tree hash, C interface (`veylorah_pq.h`). Verifier only: the prover entry points are removed. |
+| `src/pq/pq_rust/` | Rust crate `veylorah_pq`: A8 and A9 verifiers, note-tree hash, C interface (`veylorah_pq.h`). Verifier only unless built with the `prover` feature (phase 2: the wallet's half, `veylorah_pq_wallet.h`). |
 | `src/pq/pq_config.h` | Activation and network rules, as compile-time constants. |
 | `src/pq/pq_payment.{h,cpp}` | The transaction blob and every check that needs no chain state. |
 | `src/pq/pq_pool.{h,cpp}` | The pool: note tree, anchors, spent tags, public balance; block connect and disconnect. |
@@ -200,7 +206,7 @@ so a generated payment cannot be spent onward. That needs the wallet.
 - Disconnecting blocks restores tags, notes, anchors and balance exactly.
 - The verifier library and the FCMP++ library link into one program in either order, and
   the verifier still turns an internal failure into a rejection there
-  (`tests/pq/link-with-fcmp.sh`). The FCMP++ crate's own tests are unaffected: no existing
+  (`tests/pq/link-with-fcmp.sh` in phase 1; `tests/pq/one-rust-library.sh` now). The FCMP++ crate's own tests are unaffected: no existing
   file is changed.
 
 ## For the reviewer

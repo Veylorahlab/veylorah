@@ -1,0 +1,11 @@
+# Written per entry by run.sh: @ENTRY@ is replaced by the entry's name.
+load sections .rodata, .data, .bss from file
+
+starting from <@ENTRY@>
+with concrete stack pointer
+
+secret global ct_secret
+public global ct_public
+
+halt at <ct_done>
+explore all

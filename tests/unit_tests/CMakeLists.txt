@@ -230,6 +230,7 @@ veylorah_add_minimal_executable(unit_tests_pq
   unit_tests_utils.cpp
   pq_payment.cpp
   pq_node.cpp
+  pq_withdrawal.cpp
   unit_tests_utils.h)
 target_link_libraries(unit_tests_pq
   PRIVATE

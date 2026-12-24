@@ -8,8 +8,17 @@ checks, step by step: the pool balance and note tree, what the miner is paid, th
 spend of the same notes is refused in the transaction pool and after the first is mined,
 that disconnecting blocks takes payments and deposits back out and mining puts them in
 again, that the pool survives a restart, and that a reorganisation onto a longer chain from
-a second node leaves the pool equal to that node's. Then it starts a mainnet daemon on an empty directory, offline,
-and checks that it refuses both the payment and a deposit.
+a second node leaves the pool equal to that node's.
+
+On the chain it has then, two wallets go the whole way without the lab prover: deposits to
+the first wallet's own PQ address, a payment to the second wallet (proven in the wallet,
+note encrypted with ML-KEM-768 and X25519), the second wallet finding it, a withdrawal to
+a transparent address, the same withdrawal refused a second time and refused without or
+with another descriptor, its block disconnected and mined again, and finally the withdrawn
+output spent in an ordinary transaction.
+
+Then it starts a mainnet daemon on an empty directory, offline, and checks that it refuses
+the payment, a deposit and the withdrawal.
 
 usage: regtest-e2e.py BUILD_DIR SCENARIO.json WORK_DIR
 
@@ -25,6 +34,7 @@ Exit status 0 means every check passed.
 """
 import json
 import os
+import re
 import subprocess
 import sys
 import time
@@ -323,6 +333,138 @@ def main():
             stop_node(node)
             node = start_node()
             check(pq() == info, "and it is the same after a restart")
+
+            # --- two wallets, no lab prover: deposit -> send -> receive -> withdraw ------------
+            def money(text):
+                whole, _, frac = text.partition(".")
+                return int(whole) * COIN + int((frac + "0" * 12)[:12])
+
+            def pq_address(args):
+                # the first line of input answers the password prompt when keys are created
+                out = wallet("\n\n", *args, "pq_address")
+                lines = [l.strip() for l in out.splitlines() if re.fullmatch("[0-9a-f]{2560}", l.strip())]
+                if not lines:
+                    raise RuntimeError("no PQ address in: " + out[-2000:])
+                return lines[-1]
+
+            def pq_balance(args):
+                out = wallet("\n", *args, "pq_balance")
+                m = re.search(r"Post-quantum balance \(experimental, testnet only\): ([0-9.]+) in (\d+) unspent notes", out)
+                if not m:
+                    raise RuntimeError("no PQ balance in: " + out[-2000:])
+                return money(m.group(1)), int(m.group(2))
+
+            def balance(args):
+                out = wallet("\n", *args, "balance")
+                m = re.search(r"Balance: ([0-9.]+), unlocked balance: ([0-9.]+)", out)
+                if not m:
+                    raise RuntimeError("no balance in: " + out[-2000:])
+                return money(m.group(1)), money(m.group(2))
+
+            def sent(out, what):
+                m = re.search(what + r" sent: <([0-9a-f]{64})>.*proof built in ([0-9.]+) s", out)
+                f = re.search(r"fee ([0-9.]+)\.", out)
+                if not m or not f:
+                    raise RuntimeError("not sent: " + out[-3000:])
+                return m.group(1), money(f.group(1)), float(m.group(2))
+
+            # The transactions of the abandoned chain are still in the transaction pool,
+            # where they can never be mined. Clear them so the pool can be compared exactly.
+            rpc("flush_txpool")
+            check(pool() == [], "transaction pool cleared of the abandoned chain's transactions")
+            wallet_b = os.path.join(work, "wallet-b")
+            out = wallet("\n", "--generate-new-wallet", wallet_b, "--mnemonic-language", "English", "address")
+            address_b = [l for l in out.splitlines() if "Primary address" in l][-1].split()[1]
+            b_args = ["--wallet-file", wallet_b]
+            wallet("\n", *wallet_args, "refresh")
+            pq_a = pq_address(wallet_args)
+            pq_b = pq_address(b_args)
+            check(pq_a != pq_b and pq_address(wallet_args) == pq_a, "each wallet has its own PQ address, and keeps it")
+            check(pq_balance(wallet_args) == (0, 0) and pq_balance(b_args) == (0, 0), "both wallets start with no PQ notes")
+
+            for i, coins in enumerate((5, 2)):
+                out = wallet("\ny\n", *wallet_args, "pq_deposit", "%d" % coins)
+                check("Transaction successfully submitted" in out, "wallet A: deposit %d of %d to its own PQ address" % (i + 1, coins))
+                mine(1)
+                wallet("\n", *wallet_args, "refresh")
+            info = pq()
+            check(info["balance"] == 7 * COIN and info["notes"] == 2, "pool: 7 coins in two notes")
+            check(pq_balance(wallet_args) == (7 * COIN, 2), "wallet A finds both deposits: 7 coins in 2 notes")
+            check(pq_balance(b_args) == (0, 0), "wallet B sees nothing of them")
+
+            # send: A -> B, 4 coins, proven in the wallet
+            out = wallet("\n\n", *wallet_args, "pq_send", pq_b, "4")
+            send_txid, send_fee, send_seconds = sent(out, "Payment")
+            check(pool() == [send_txid], "wallet A: payment of 4 to wallet B proven (%.0f s) and accepted by the transaction pool" % send_seconds)
+            mine(1)
+            info = pq()
+            check(info["balance"] == 7 * COIN - send_fee and info["notes"] == 4, "pool: minus the fee, two more notes")
+            check(pq_balance(b_args) == (4 * COIN, 1), "wallet B decrypts its note, recomputes the commitment and has 4 coins")
+            check(pq_balance(wallet_args) == (3 * COIN - send_fee, 2), "wallet A is left with 3 coins minus the fee: one deposit and the change")
+
+            # withdraw: B takes 3 coins out to its own transparent address
+            mine(1)
+            empty_now = header()["reward"]
+            before = pq()
+            out = wallet("\n\n", *b_args, "pq_withdraw", "3")
+            wd_txid, wd_fee, wd_seconds = sent(out, "Withdrawal")
+            check(pool() == [wd_txid], "wallet B: withdrawal of 3 proven (%.0f s) and accepted by the transaction pool" % wd_seconds)
+            # The wallet does not know about the withdrawal in the transaction pool, so asked
+            # again it builds a second, different withdrawal of the same note.
+            out = wallet("\n\n", *b_args, "pq_withdraw", "3")
+            check("refused the post-quantum payment" in out and pool() == [wd_txid],
+                  "a second withdrawal of the same note is proven by the wallet and refused by the transaction pool")
+            withdraw_hex = post(RPC, "/get_transactions", {"txs_hashes": [wd_txid]})["txs"][0]["as_hex"]
+            check(len(withdraw_hex) == 2 * (2 + 49152 + 163), "the withdrawal is the 49,152-byte frame and a 163-byte descriptor")
+            mine(1)
+            h_wd = height() - 1
+            info = pq()
+            check(block_txs(h_wd) == [wd_txid], "withdrawal mined in block %d" % h_wd)
+            check(info["balance"] == before["balance"] - 3 * COIN - wd_fee and info["notes"] == before["notes"] + 2,
+                  "pool: minus the 3 coins and the fee")
+            check(abs(header()["reward"] - empty_now - wd_fee) < 10 ** 9, "the miner of block %d is paid the fee, not the 3 coins" % h_wd)
+            check(pq_balance(b_args) == (COIN - wd_fee, 2), "wallet B keeps 1 coin minus the fee in the pool")
+            wallet("\n", *b_args, "refresh")
+            check(balance(b_args) == (3 * COIN, 0), "wallet B's transparent balance is 3 coins, still locked")
+
+            # a second time, without its descriptor, with another descriptor
+            r = submit(withdraw_hex)
+            check(r["status"] != "OK" or pool() == [], "the mined withdrawal cannot be submitted again")
+            r = submit(withdraw_hex[:-326])
+            check(r["status"] != "OK", "the withdrawal without its descriptor is refused: the whole fee would be the miner's")
+            changed = bytearray.fromhex(withdraw_hex)
+            changed[-163 + 8] ^= 1
+            r = submit(changed.hex())
+            check(r["status"] != "OK", "the withdrawal with another output address is refused")
+            changed = bytearray.fromhex(withdraw_hex)
+            changed[-163] ^= 1
+            r = submit(changed.hex())
+            check(r["status"] != "OK", "the withdrawal with another amount is refused")
+            check(pool() == [] and pq() == info, "none of them changed anything")
+
+            # disconnect the withdrawal's block and mine it again
+            pop(1)
+            check(pq()["balance"] == before["balance"] and pool() == [wd_txid], "block %d disconnected: the 3 coins are back in the pool, the withdrawal waits" % h_wd)
+            mine(1)
+            check(block_txs(h_wd) == [wd_txid] and pq() == info, "mined again in block %d, pool state as before" % h_wd)
+
+            # the withdrawn output is an ordinary output: it unlocks and can be spent
+            mine(12)
+            wallet("\n", *b_args, "refresh")
+            check(balance(b_args) == (3 * COIN, 3 * COIN), "after 12 blocks wallet B's 3 coins are unlocked")
+            out = wallet("\ny\n", *b_args, "transfer", address, "1")
+            check("Transaction successfully submitted" in out, "wallet B spends the withdrawn output in an ordinary transaction")
+            spend = pool()
+            mine(1)
+            check(len(spend) == 1 and block_txs(height() - 1) == spend, "and it is mined")
+            wallet("\n", *b_args, "refresh")
+            total_b, _ = balance(b_args)
+            check(COIN < total_b < 2 * COIN, "wallet B has its change of just under 2 coins")
+            before = pq()
+            stop_node(node)
+            node = start_node()
+            check(pq() == before and pq_balance(b_args) == (COIN - wd_fee, 2), "the same after a restart")
+            wallets_final = before
         finally:
             try:
                 post(RPC + 10, "/stop_daemon", {})
@@ -349,7 +491,7 @@ def main():
         info = rpc("get_pq_info", port=MAIN_RPC)
         check(not info["permitted"] and not info["active"] and info["balance"] == 0 and info["root"] == "",
               "mainnet: no PQ pool")
-        for label, tx_hex in (("payment", payment_hex), ("second spend", respend_hex)):
+        for label, tx_hex in (("payment", payment_hex), ("second spend", respend_hex), ("withdrawal", withdraw_hex)):
             r = submit(tx_hex, MAIN_RPC)
             check(r["status"] == "Failed" and r["reason"] == "Sanity check failed", "mainnet refuses the PQ %s at the first check" % label)
             r = post(MAIN_RPC, "/send_raw_transaction", {"tx_as_hex": tx_hex, "do_not_relay": False, "do_sanity_checks": False})
@@ -368,8 +510,10 @@ def main():
         if main_node.poll() is None:
             main_node.kill()
 
-    print("\n%d checks passed. Regtest state before the reorganisation: height %d, PQ pool %s; reorganised onto a chain of height %d"
-          % (check.n, final_height, json.dumps(final, sort_keys=True), reorg_height))
+    print("\n%d checks passed. Regtest state before the reorganisation: height %d, PQ pool %s; reorganised onto a chain of height %d; "
+          "after the two-wallet round trip: PQ pool %s; proofs built in %.0f s and %.0f s"
+          % (check.n, final_height, json.dumps(final, sort_keys=True), reorg_height, json.dumps(wallets_final, sort_keys=True),
+             send_seconds, wd_seconds))
 
 
 if __name__ == "__main__":

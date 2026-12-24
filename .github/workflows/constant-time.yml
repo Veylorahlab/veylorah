@@ -20,6 +20,7 @@ on:
       - 'external/monero-oxide-veylorah/crypto/divisors/**'
       - 'src/fcmp_pp/fcmp_pp_rust/Cargo.*'
       - 'src/veylorah_rust/Cargo.*'
+      - 'tools/ct-release/**'
       - '.github/workflows/constant-time.yml'
   pull_request:
     branches: [main]
@@ -33,6 +34,7 @@ on:
       - 'external/monero-oxide-veylorah/crypto/divisors/**'
       - 'src/fcmp_pp/fcmp_pp_rust/Cargo.*'
       - 'src/veylorah_rust/Cargo.*'
+      - 'tools/ct-release/**'
       - '.github/workflows/constant-time.yml'
   workflow_dispatch:
 
@@ -144,3 +146,55 @@ jobs:
           cargo-checkct run --dir external/checkct-0.7 --timeout 3600 \
             --checks control-flow,memory-access,dividend,divisor --all-leaks
 
+  # The release library itself: the static library the node and the wallets link, built as
+  # the node's build builds it, entered through its exported C functions by the harness in
+  # tools/ct-release. The two jobs above check the arithmetic crates compiled on their own;
+  # this one looks at the machine code that ships.
+  #
+  # An entry the checker finds insecure fails the job. An entry it cannot decide (too deep,
+  # an instruction it cannot decode, a script it does not accept) is reported and does not:
+  # the job's log says which entries were actually shown secure, and only those count.
+  release-library:
+    name: release library through its C interface (x86_64)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Check out the pinned checker
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: Ledger-Donjon/cargo-checkct
+          ref: 85271e5ce9eab9ba895c62c8b5d4129810a635a0
+          path: .timing-checker
+          persist-credentials: false
+
+      # Only for the BINSEC it installs.
+      - uses: ./.timing-checker
+        with:
+          setup-only: 'true'
+          directory: external/checkct-0.7
+
+      - name: Build the release library as the node's build does
+        working-directory: src/veylorah_rust
+        run: |
+          rustc --version
+          cargo build --release --locked
+          sha256sum target/release/libveylorah_rust.a
+
+      - name: The harness reaches every entry
+        run: tools/ct-release/run.sh native src/veylorah_rust/target/release/libveylorah_rust.a "$RUNNER_TEMP/ct-native"
+
+      - name: Constant-time analysis of every entry
+        env:
+          CT_TIMEOUT: 1500
+        run: |
+          status=0
+          tools/ct-release/run.sh check src/veylorah_rust/target/release/libveylorah_rust.a "$RUNNER_TEMP/ct" || status=$?
+          if [ "$status" -eq 2 ]; then
+            echo "::warning::some entries of the release library could not be decided; see the log"
+            exit 0
+          fi
+          exit "$status"

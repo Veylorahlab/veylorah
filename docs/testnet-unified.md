@@ -5,7 +5,8 @@ One branch for the next test network. It carries three things on top of `main`:
 1. the node (`veylorahd`, wallets, tools) as on `main`;
 2. the FCMP++ Rust code moved from crypto-bigint 0.5.5 to **crypto-bigint 0.7.12**;
 3. **post-quantum payments (experimental, testnet only)**: a second, separate pool of
-   notes with hash-based proofs, with deposits from ordinary VEY.
+   notes with hash-based proofs, with deposits from ordinary VEY, payments inside the
+   pool, withdrawals back to ordinary VEY, and a wallet that does all three.
 
 It is for the test network and for regtest. **It is not a mainnet release and must not be
 tagged or packaged as one.** Nothing here has had its independent review yet; one review is
@@ -15,7 +16,7 @@ quantum computers. The wording to use is "post-quantum (experimental, testnet on
 Contents: [what is in it](#what-is-in-it) · [mainnet](#mainnet-cannot-have-it) ·
 [build](#build) · [fork heights](#fork-heights) · [seed node](#launching-a-seed-node) ·
 [miners](#how-miners-join) · [using PQ payments](#using-post-quantum-payments) ·
-[consensus rules](#consensus-rules-added) · [withdrawals](#withdrawals-not-in-this-branch) ·
+[consensus rules](#consensus-rules-added) · [withdrawals](#withdrawals) ·
 [tests](#tests) · [known limits](#known-limits) · [for the reviewer](#for-the-reviewer)
 
 ## What is in it
@@ -79,21 +80,40 @@ description is [pq-testnet.md](pq-testnet.md). This branch wires it into the nod
 | `src/cryptonote_core/blockchain_pq.cpp`, `blockchain.cpp` | The PQ pool kept in step with the chain: block validation, block template, disconnecting blocks, start-up. |
 | `src/cryptonote_core/tx_pool.cpp` | Admission of payments and deposits, conflicts by spent tag, block template. |
 | `src/blockchain_db/` | LMDB table `pq_blocks`: one record per block from activation. Created on the test network and regtest only. |
-| `src/rpc/` | `get_pq_info` (JSON-RPC): pool balance, note count, root, activation height. |
-| `src/wallet/`, `src/simplewallet/` | `pq_deposit` in the wallet CLI; the wallet steps over PQ payments when scanning; `--regtest` for a wallet of a regtest daemon. |
-| `tests/unit_tests/pq_node.cpp`, `tests/pq/regtest-e2e.py` | Node-level tests and the end-to-end check. |
+| `src/rpc/` | `get_pq_info` (JSON-RPC): pool balance, note count, root, activation height. `get_pq_blocks`: what each transaction did to the pool, in chain order, for wallets. |
+| `src/pq/pq_rust/src/prover/` | The wallet's half, behind the crate's `prover` feature: keys, ML-KEM-768 + X25519 note encryption, witness building and the prover, with a C interface (`veylorah_pq_wallet.h`). |
+| `src/wallet/wallet2_pq.cpp`, `src/simplewallet/`, `src/wallet/wallet_rpc_server.*` | The wallet for PQ notes: `pq_address`, `pq_seed`, `pq_deposit`, `pq_balance`/`pq_scan`, `pq_send`, `pq_withdraw`, in the CLI and over wallet RPC. `--regtest` for a wallet of a regtest daemon. |
+| `src/veylorah_rust/` | The one Rust static library every program links (below). |
+| `tests/unit_tests/pq_node.cpp`, `pq_withdrawal.cpp`, `tests/pq/regtest-e2e.py` | Node-level tests and the end-to-end check. |
 
 The verifier is self-tested when a testnet or regtest daemon starts (`pq::selftest()`); the
 daemon refuses to start if the library would stop the process on an internal failure
 instead of rejecting.
 
-**Two Rust static libraries in one binary.** The node links `libfcmp_pp_rust.a` and
-`libveylorah_pq.a`, and two Rust static libraries collide on every symbol of the Rust
-runtime. So the second is packed into one relocatable object in which every symbol but
-its six C functions is local (`src/pq/pq_rust/CMakeLists.txt`): with the compiler driver's
-`-r` and `objcopy` on ELF and MinGW, and with `-r` and an exported-symbols list on Apple.
-The verifier is built for the same Rust target as the FCMP++ library, so cross builds
-follow the node. Which platforms this is confirmed on is under "Known limits".
+**One Rust static library.** A Rust static library carries its own copy of the Rust
+standard library, and a program can hold only one. Phase 1 built the FCMP++ code and the
+verifier as two static libraries and made the second one's symbols local with a
+relocatable link; that worked on Linux x86_64 and native macOS, failed in four cross
+builds and produced Windows programs that crashed at start-up. Now the two crates are
+ordinary Rust libraries joined in `src/veylorah_rust`, which is the only static library:
+
+- it is built by `src/fcmp_pp/fcmp_pp_rust/CMakeLists.txt` and keeps the file name
+  `libfcmp_pp_rust.a`, which the packaging scripts and build records use;
+- its lock file (`src/veylorah_rust/Cargo.lock`) keeps every version of the FCMP++ lock
+  file; eight utility crates of the verifier's own lock file move to the FCMP++ versions
+  (serde 1.0.228, zeroize 1.9.0 and the like). Plonky3 stays pinned to 0.9.0-rc.2;
+- its profiles are the FCMP++ crate's with one difference: `panic = "unwind"` instead of
+  `"abort"`. The verifier needs unwinding to turn a panic on a malformed frame into a
+  rejection. For the FCMP++ code a panic still ends the process, at the edge of its
+  `extern "C"` functions. **This is a change to how the FCMP++ code is compiled**, and the
+  reviewer should confirm it: the vectors are byte-identical and the tests pass, but the
+  machine code differs from `main`'s;
+- the FCMP++ crate's build script still runs and still refuses an x86 release build
+  without `-x86-cmov-converter=false`. The flag now applies to the PQ crate as well;
+- the library also holds the wallet's half of PQ payments. The daemon calls none of it,
+  and on ELF targets its link drops it (`-Wl,--gc-sections`);
+  `tests/pq/daemon-has-no-prover.sh` checks that the daemon contains the verifier and no
+  wallet, prover, ML-KEM, X25519 or AES-GCM code.
 
 ## Mainnet cannot have it
 
@@ -117,7 +137,8 @@ Each of these holds on its own.
 4. **The database.** The `pq_blocks` table is created only for the test network and
    regtest. A mainnet `data.mdb` never contains it.
 5. **The wallet** refuses to build a deposit on mainnet and stagenet, and `pq_deposit`
-   says so before connecting to anything.
+   says so before connecting to anything. Every other PQ function of the wallet (keys,
+   address, scan, send, withdraw) starts with the same network check.
 6. **The release daemon refuses `--regtest`** (as on `main`); regtest runs only from the
    test target `veylorah_regtest_daemon`.
 
@@ -128,13 +149,20 @@ to be credited, and the whole declared fee belongs to the miner as for any other
 transaction. What a mainnet node of this branch does is refuse to take such a transaction
 into its pool or relay it (policy, not consensus), and the wallet refuses to build one.
 
-Tests that show it: `pq_node.mainnet_*` (unit, on real mainnet and stagenet chain objects
-over LMDB) and the last part of `tests/pq/regtest-e2e.py` (a running mainnet daemon).
+Withdrawals are behind the same gates: a withdrawal is a PQ payment with more bytes after
+it, so a mainnet process does not parse it, and every path behind the parser returns
+`NETWORK_FORBIDDEN` for it as for any payment.
+
+Tests that show it: `pq_node.mainnet_*` and `pq_withdrawal.mainnet_node_refuses_withdrawals`
+(unit, on real mainnet and stagenet chain objects over LMDB) and the last part of
+`tests/pq/regtest-e2e.py` (a running mainnet daemon refusing a payment, a deposit and a
+withdrawal).
 
 ## Build
 
-Linux x86_64. Dependencies as in the top-level README, plus Rust (stable; tested with
-1.97.0) and, for the PQ verifier library, `ld` and `objcopy` from binutils.
+Dependencies as in the top-level README, plus Rust (stable, 1.85 or later; tested with
+1.97.0 here and 1.93 in the cross builds). Nothing else: the relocatable link of phase 1,
+and its need for `ld` and `objcopy`, is gone. Platforms are under "Known limits".
 
     git clone --recursive -b testnet-unified https://github.com/Veylorahlab/veylorah
     cd veylorah
@@ -195,6 +223,14 @@ A default build of this branch has the default test-network identity (network id
 `...88496a88`), which differs from the public FCMP++ test network's, and no compiled-in
 seed, so the two networks cannot find or accept each other.
 
+Nothing has been deployed there by the work on this branch; this section is what to do,
+not a record of what was done. Phase 2 changes nothing about ports, users or directories.
+What it adds for whoever launches: every node of the network must be built from the same
+commit, because withdrawals are a consensus rule from v19 on, and a node built from the
+phase 1 commit would reject the first block that holds one. The daemon needs nothing new
+at run time. A machine that runs a **wallet** to send or withdraw PQ notes needs about
+3 GB of free memory for a minute; the seed node itself proves nothing.
+
 On the server, with the three binaries copied to `/opt/veylorah-unified/bin`:
 
     sudo useradd --system --home-dir /var/lib/veylorah-unified --create-home --shell /usr/sbin/nologin veyunified
@@ -211,7 +247,8 @@ Open 49080/tcp in the firewall. Check it:
     curl -s http://127.0.0.1:49081/json_rpc -d '{"jsonrpc":"2.0","id":"0","method":"get_pq_info"}'
 
 `get_info` must say `"nettype": "testnet"`, and `get_pq_info` must say `"permitted": true`
-with the activation height the build was given.
+with the activation height the build was given. The method `get_pq_blocks`, called the
+same way, lists what has happened in the pool.
 
 A node mines only once it has synchronised with a peer, so a seed with no peers produces no
 blocks. Start a second node, on the same host if need be, pointed at the seed, and let that
@@ -245,37 +282,65 @@ with external XMRig use fast mode, or the patched XMRig described in
 
 ## Using post-quantum payments
 
-There is no wallet for PQ notes yet. What exists:
+Everything here is in `veylorah-wallet-cli` on the test network (`--testnet`) and on
+regtest, after activation. The same functions are in `veylorah-wallet-rpc` (`pq_create_keys`,
+`pq_address`, `pq_balance` or `pq_scan`, `pq_deposit`, `pq_send`, `pq_withdraw`).
 
-**Deposit** (wallet CLI, test network and regtest, after activation):
+**Keys.** `pq_address` shows the wallet's PQ address, and the first time it creates the
+wallet's PQ keys (it asks for the wallet password, because the keys file is rewritten).
+The address is 1,280 bytes, shown as 2,560 hex characters: two digests, an ML-KEM-768 key
+and an X25519 key. One address per wallet; it can be reused, and reuse cannot be seen on
+the chain.
 
-    pq_deposit <amount> <opening as 64 hex characters> [<priority>]
+The PQ keys come from a 32-byte seed that is drawn at random and kept in the keys file.
+**It is not derived from the wallet's spend key, and the wallet's 25-word seed does not
+restore PQ notes.** That is deliberate: the spend key is exactly what the attacker this
+pool is meant for can compute from an address. `pq_seed` shows the seed for backup;
+`pq_seed restore <seed>` puts it into a wallet that has none.
 
-It moves `<amount>` out of the wallet into the PQ pool as one note. The note belongs to
-whoever knows what is behind the opening digest; the wallet does not keep it. The amount
-cannot come back out (see "Withdrawals").
+**Deposit.** `pq_deposit <amount>` moves the amount out of the wallet into the pool as a
+note of the wallet's own. `pq_deposit <amount> <opening>` (64 hex characters) makes a note
+for whoever holds the note behind that opening, as in phase 1.
 
-**Payment.** A payment is a 49,152-byte frame made by a prover. Until the wallet can prove,
-frames come from the lab prover through `tools/pq-fixtures/generate.py`, which also prints
-the two deposits (opening, amount) that fund the payment:
+**Balance.** `pq_balance` (or `pq_scan`) reads the pool's history from the daemon and
+finds the wallet's notes: its deposits, by trying its own derived openings against the
+public ones; received notes, by decrypting both packets of every payment and recomputing
+the commitment from what is inside, crediting a note only if the two match; spent notes,
+by computing each note's tag and looking for it among the spent tags. `pq_balance detail`
+lists the notes. Nothing is stored between scans.
 
-    # in an unpacked VEY-Lab-06-R5, built, with its requirements installed
-    python <repo>/tools/pq-fixtures/generate.py . out/ --name demo --network VEYTEST1 \
-      --amounts 3000000000000 2000000000000 4000000000000 500000000000 --fee 500000000000
+**Send.** `pq_send <PQ address> <amount>` pays from the wallet's notes to a PQ address.
+The wallet builds the witness, encrypts a note for the recipient and one for its own
+change, proves, checks the finished frame with the consensus verifier and submits it. The
+fee is public; the wallet pays the per-byte fee of an ordinary transaction at normal
+priority for the 49 kB, four times the node's minimum and about 0.98 VEY on an idle chain. The recipient's next `pq_balance` shows the note.
 
-(`--network SYNTH001` for regtest.) The proof is made against the tree that holds exactly
-those two deposits as its first two notes, in that order, so this route works for the first
-two deposits of a chain; anything later needs the wallet. Make the two deposits, each in a
-block of its own, then submit the frame with `03 08` in front:
+**Withdraw.** `pq_withdraw <amount> [<address>]` pays the amount out of the pool to an
+ordinary address, the wallet's own by default. The amount and the output are public. See
+"Withdrawals" below.
 
-    curl -s http://127.0.0.1:49081/send_raw_transaction \
-      -d "{\"tx_as_hex\":\"0308$(xxd -p -c 0 out/demo.a8)\"}"
+**What proving costs.** Measured here, on 2 cores, one thread (the proof library's
+parallel feature is off, so that the node's verifier stays single-threaded): 15 to 16
+seconds a proof with the machine otherwise idle, 44 to 78 seconds while a build was using
+the same cores, and 2.4 GB of memory at the peak. The lab measured about 8 seconds on a
+server with parallel proving. A wallet needs about 3 GB of free memory to send or
+withdraw.
 
-The fee must meet the node's minimum for a transaction of 49,154 bytes (the per-byte fee
-from `get_fee_estimate` times the size; about 0.24 VEY on an idle chain) and it is paid
-out of the pool to the miner.
+**What the wallet cannot do.** A payment spends at most two notes: an amount larger than
+the two largest notes together has to be gathered first by sending to oneself. A
+withdrawal leaves one atomic unit in the pool as a note (the proof insists that the
+payment note is not zero). Each scan reads the whole pool history again, which is fine on
+a test network and would not be on a long chain. The PQ address has no checksum and no
+short form.
 
-**State:** `get_pq_info`.
+**Without the wallet.** Frames can still be made with the lab prover through
+`tools/pq-fixtures/generate.py` and submitted with `send_raw_transaction`
+(`0308` | frame as hex), as in phase 1. The end-to-end check does that for its first half.
+A frame whose transaction context happens to start with byte `57` is a withdrawal frame
+and is refused without a descriptor; a generated frame hits that once in 256 times, and
+is then simply made again.
+
+**State:** `get_pq_info`; history: `get_pq_blocks`.
 
 ## Consensus rules added
 
@@ -307,9 +372,29 @@ The transaction is otherwise an ordinary FCMP++ transaction and is validated as 
 balance it proves is inputs = outputs + declared fee, which is what makes the debit real:
 the depositor's inputs pay for the amount.
 
-*Supply.* Transparent supply falls by each deposit and rises by each payment fee. The pool
-balance is the difference and can never go below zero. It bounds what can leave the pool;
-it cannot detect inflation that stays inside the pool.
+*Withdrawals.* A payment whose blob is followed by a 163-byte descriptor. Rules, in the
+order they are checked:
+
+- the first byte of the frame's 24-byte transaction context is `57` if and only if a
+  descriptor follows, and then the context is that byte and the first 23 bytes of
+  SHA3-256("VEYPQWD1" | network tag | profile byte | descriptor). The proof covers the
+  context, so it covers the descriptor;
+- the descriptor's amount is not zero and not above the frame's fee;
+- the transaction object shows exactly the descriptor's output; the descriptor's blinding
+  factor is a canonical scalar and its commitment is blinding * G + amount * H; the
+  one-time address and the commitment are valid points without torsion and the address
+  is not the identity;
+- then every rule of a payment, the proof last.
+
+A valid withdrawal takes the frame's whole fee out of the pool balance, as any payment
+does. The descriptor's amount becomes one ordinary output with the descriptor's one-time
+address and commitment; the rest of the fee is the miner's. Nothing else changes: the
+output is stored, enters the FCMP++ tree after the usual ten blocks and is spent like any
+other.
+
+*Supply.* Transparent supply falls by each deposit and rises by each payment fee and each
+withdrawn amount. The pool balance is the difference and can never go below zero. It
+bounds what can leave the pool; it cannot detect inflation that stays inside the pool.
 
 *Before activation, and on a build without a v19 entry,* the marker has no meaning in a
 block. The transaction pool of a testnet or regtest node refuses marked transactions until
@@ -323,34 +408,63 @@ rebuilt from the stored records. At start-up the records are replayed and checke
 the chain; if they do not match, they are dropped and rebuilt from the blocks, verifying
 every proof again.
 
-## Withdrawals: not in this branch
+## Withdrawals
 
-Value that enters the pool can move inside it and pay fees; it cannot be paid out to a
-transparent address. This is the one item of the brief that is left for the next phase.
-What it needs, precisely:
+Value leaves the pool through a withdrawal: a payment of which a public part is paid to
+one ordinary output. The frame is the unchanged 49,152 bytes (44,544 for A9); what is new
+travels behind it.
 
-1. **A public withdrawal bound by the proof.** Two routes.
-   - *Change the statement:* add a public withdrawal amount to the balance equation of the
-     AIR (inputs = payment + change + fee + withdrawal) with its range limbs, and the
-     destination to the public values. This changes the trace, so the proof size has to be
-     re-measured against the 49,152-byte frame (the A8 frame has little slack; A9 has
-     none), the prover in the lab has to follow, and every saved frame has to be remade.
-   - *Use what the statement already binds:* the lab's specification says the proof
-     transcript takes in the SHA3-256 of header bytes 0 to 2583, which includes the
-     24-byte "transaction context" at offset 16. A withdrawal could be a descriptor
-     (amount, destination) carried next to the frame, with its hash in the context field,
-     and the amount taken out of the public fee. No AIR change and no change to the frame
-     length. It needs a decision on a 192-bit binding, a prover that sets the context
-     instead of drawing it at random, and a review of exactly what the transcript covers.
-     This has been read in the specification, not tested.
-2. **A transparent output created by a non-coinbase transaction.** The paid-out amount has
-   to appear as an output that the database, the FCMP++ tree and wallets handle: a public
-   amount with the identity mask, as coinbase outputs have, but outside a coinbase. Today
-   that path exists for coinbase transactions only (database, tree, lock time, wallet
-   scanning), and the coinbase rules themselves are too strict to carry it there.
-3. **Rules for the split** of the public value leaving the pool between the miner (fee)
-   and the destination, and the matching block-template code.
-4. Wallet support and tests of the same kind as for deposits.
+**How the proof binds the payout.** The statement was not changed. The lab's frame has a
+24-byte "transaction context" at offset 16, which its prover fills with random bytes. The
+header, context included, is hashed (SHA3-256 of bytes 0 to 2583) into eight of the 32
+public values, and the public values go into the proof's transcript before any challenge
+is drawn (`p3-uni-stark` 0.9.0-rc.2, `verify_with_preprocessed`: "Replay both committed
+traces and the public values, then redraw the batching challenge"). So a proof made for
+one context does not verify for another. That was checked in the code, not only read:
+`prove_send_receive_and_spend_on` (Rust) and `pq_withdrawal.the_proof_binds_the_descriptor`
+(C++) change the context of real frames, including to the context of a different
+descriptor, and the verifier refuses; phase 1's every-bit test covers the same bytes.
+
+The AIR does not constrain those eight values. The binding is the transcript's: it is as
+strong as the Fiat-Shamir transformation of this proof system, which is also what stops a
+proof being moved to another root, tag or fee. No AIR change was needed.
+
+**The descriptor** (163 bytes, after the frame): amount; one-time address; amount
+commitment; the commitment's blinding factor; encrypted amount; view tag; encrypted Janus
+anchor; ephemeral public key. The layout is in `src/pq/pq_config.h`. The context holds a
+marker byte and 184 bits of the descriptor's hash. To redirect somebody else's withdrawal
+an attacker needs a second descriptor with the same 184 bits, a second-preimage search
+(2^184 classically, 2^92 by Grover's algorithm). A collision between two descriptors of
+one's own gains nothing. The marker byte makes a withdrawal frame unusable as a plain
+payment: without it, a miner could cut the descriptor off and claim the whole fee.
+
+**The output** is an ordinary Carrot output, not a special kind. Its amount is public, so
+its commitment's blinding factor is published and the chain checks that the commitment
+opens to the amount; from then on the database, the FCMP++ tree and wallets treat it like
+any other output, and the transaction object carries it where a version 2 transaction
+carries its outputs (`vout`, `outPk`, `ecdhInfo`, filled from the descriptor when the blob
+is read and never written back). Its Carrot input context is built from the payment's
+**first spent tag** in the place of the first key image. Tags are unique on the chain by
+consensus, as key images are, which is what the input context needs; a tag equal to a
+real key image would need a preimage of the note hash. The receiving wallet reads a
+withdrawal as an equivalent version 2 prefix (`pq_withdrawal_to_received_form`): one input
+whose key image is the tag, the output, and the ephemeral key as the transaction public
+key. It keeps the transaction's real id.
+
+**What the reviewer should look at here**, most important first:
+
+1. That the transcript binding above is enough, given that the AIR itself does not use
+   the header hash.
+2. The 184-bit binding and the marker byte `57`.
+3. The tag in the place of a key image in the Carrot input context (domain separator "R").
+   A separate domain separator would be cleaner and would need the Carrot scanning code
+   to take an input context instead of a key image.
+4. The published blinding factor. It is a hash output, used for nothing else.
+5. `pq_reset_signatures` and `pq_withdrawal_vout` in `cryptonote_basic.h`: derived fields
+   on a transaction object, and the check that refuses to serialise an object whose
+   output has come apart from its descriptor.
+6. A withdrawal's miner fee can be anything from zero up; relay policy applies the
+   ordinary per-byte minimum to the miner's part.
 
 ## Tests
 
@@ -363,9 +477,16 @@ Run on this branch (2 CPU cores, Linux x86_64, Rust 1.97.0):
 | vendored FCMP++ workspace: FCMP++ crate with `--features multisig` | 4 passed |
 | `tools/fcmp-vectors`: `cargo test --release --locked` | 2 passed: byte-identical to the 0.5.5 baseline, every baseline proof verifies |
 | `src/pq/pq_rust`: `cargo test --release --locked` | 16 passed, 1 ignored (the every-bit test, about 393,000 verifications, run with the module) |
-| `unit_tests_pq` | 38 passed (10 payment, 7 pool, 2 chain scenarios, 19 node-level) |
-| `unit_tests` (the full suite, 1,622 tests) | 1,610 pass, 6 skipped by the suite, 6 fail: the DNS and address-from-URL tests, which need a resolver this machine does not have. (Eight wallet-storage tests and `notify.works` need a private test-data directory and the `test_notifier` binary; with those they pass.) |
-| `tests/pq/regtest-e2e.py` | 53 checks passed |
+| `src/pq/pq_rust`: `cargo test --release --locked --features prover prover::` | 5 passed: keys, note encryption and its rejections, the tree against the chain's hash, requests refused before proving, and two real proofs (send, receive, spend the change with a withdrawal context) |
+| `unit_tests_pq` | 44 passed (10 payment, 7 pool, 2 chain scenarios, 19 node-level, 6 withdrawal). The withdrawal tests make two proofs and take about three minutes. |
+| `tests/pq/one-rust-library.sh` | passes: one library, a call into each half, a panic contained |
+| `tests/pq/daemon-has-no-prover.sh` | passes: verifier in the daemon, no wallet code; prover in the wallet |
+| `tools/ct-release/run.sh native` | 10 of 10 entries reach the release library and return |
+| `tests/pq/regtest-e2e.py` | 87 checks passed |
+
+The full `unit_tests` suite and the FCMP++ Rust tests were not run again in phase 2; their
+results in the table are phase 1's. What changed under them: the FCMP++ crate is now also
+built as an `rlib` and, inside the node, with `panic = "unwind"`.
 
 `core_tests` was also run: 30 of 168 pass, 138 fail while generating their test chains
 ("block hash wasn't found"). Unmodified `main`, built and run the same way on the same
@@ -373,30 +494,56 @@ machine, gives the same count and the same list of failing tests, so this is not
 of this branch; it was not investigated further. CI does not reach `core_tests` on `main`
 either, because `functional_tests_rpc` fails before it there.
 
-`tests/pq/regtest-e2e.py` is the end-to-end check on running daemons: mine past
-activation, two wallet deposits, a payment, a second spend refused in the pool and after
-mining, blocks disconnected and mined again, a restart, a reorganisation onto a second
-node's longer chain, and a mainnet daemon refusing all of it.
+`tests/pq/regtest-e2e.py` is the end-to-end check on running daemons. First half, with
+frames from the lab prover: mine past activation, two wallet deposits, a payment, a second
+spend refused in the pool and after mining, blocks disconnected and mined again, a
+restart, a reorganisation onto a second node's longer chain. Second half, with two wallets
+and no lab prover: both wallets create PQ keys; wallet A deposits twice to its own
+address and finds both notes; A sends 4 VEY to B; B finds the note, A its change; B
+withdraws 3 VEY to its transparent address; a second withdrawal of the same note is
+proven by the wallet and refused by the transaction pool; the miner of the block is paid
+the fee and not the 3 VEY; the mined withdrawal is refused again, and refused without its
+descriptor, with another address and with another amount; the block is disconnected and
+mined again; after twelve blocks B's 3 VEY are unlocked and B spends them in an ordinary
+FCMP++ transaction; a restart changes nothing. Then a mainnet daemon refuses the payment,
+a deposit and the withdrawal.
 
 ## Known limits
 
-- **Platforms.** Works, confirmed by build and tests: Linux x86_64 (here, and the Arch,
-  Debian 12 and Ubuntu 22.04 CI builds) and macOS native (CI "macOS (brew)": build and all
-  20 tests, `unit_tests_pq` among them).
-  **Windows does not work.** A MinGW build (CI "Windows (MSYS2)") compiles and links, but
-  every executable that contains the verifier stops with an access violation as it starts,
-  so the build now stops at configuration with a message instead. The likely answers are
-  to ship the verifier as a DLL on Windows or to build both Rust crates into one static
-  library; neither is done. MSVC is not a toolchain this tree builds with.
-  The cross builds used for release packages (`depends`) are not all confirmed: RISC-V and
-  ARMv8 Linux have built; x86_64 Linux, 32-bit x86, Android and the macOS cross builds each
-  failed at the packing step and have fixes pushed whose CI runs had not finished when
-  this was written; FreeBSD has no fix (the linker there aborts on the relocatable link).
+- **Platforms.** CI_PLATFORMS_BEGIN
+  Results of the CI runs for the commit that introduced the one Rust library; the phase 2
+  commits after it had not been through CI when this was written.
+  Confirmed by build and tests: Linux x86_64 (here, and the Arch, Debian 12, Ubuntu 22.04
+  and Ubuntu 24.04 CI jobs; on 24.04 the one failing test is `functional_tests_rpc`,
+  which fails on `main` in the same way).
+  Confirmed by build in the `depends` cross builds: Windows (x86_64-w64-mingw32), macOS
+  x86_64, RISC-V 64, ARMv8 Linux.
+  macOS native (CI "macOS (brew)"): builds; 19 of 20 tests pass, `unit_tests_pq` among
+  them. The one failure is `libwallet_api_tests` `WalletCallbackReceived`, which gave up
+  after one second of the twenty it allows for a wallet callback; it passed on the
+  previous commit and has to be seen again before it is called a timing failure.
+  Windows native (CI "Windows (MSYS2)"): configures, builds and links with the
+  configure-time stop removed. Its test step, which is what shows that the executables
+  start, had not finished.
+  Not finished: 32-bit x86, Android, macOS aarch64 cross, FreeBSD, x86_64 Linux `depends`.
+  The Guix jobs fail before building: the archive of vendored Rust dependencies has a
+  pinned hash, and the lock file changed (`contrib/guix/guix-build`, `RUST_DEPS_HASH`).
   32-bit ARM is not supported (above).
-- **No withdrawals** (above). Test coins put into the pool stay there.
-- **No PQ wallet.** No keys, no proving, no scanning of encrypted notes. `pq_deposit` and
-  the lab prover are the only ways in. The encrypted notes in a frame are not checked by
-  consensus.
+  CI_PLATFORMS_END
+- **The PQ wallet is a test-network wallet.** One address per wallet, no checksum on the
+  address, at most two notes spent per payment, a full rescan of the pool on every
+  command, no record of sent payments beyond what the chain shows, no hardware wallet,
+  multisig or view-only support, and nothing in the GUI wallets. Proving takes 15 seconds to
+  over a minute, and 2.4 GB, here. The note encryption uses the `ml-kem` 0.2.3, `x25519-dalek`,
+  `hkdf`, `sha2` and `aes-gcm` crates as published; none of them was reviewed for this
+  use, and the wallet's code is not constant time.
+- **The PQ seed is separate from the wallet seed** and has to be backed up separately
+  (`pq_seed`). A wallet restored from its 25 words has no PQ notes until the PQ seed is
+  restored as well.
+- **A withdrawal is public**: amount, receiving output, and which payment it was.
+- The encrypted notes in a frame are not checked by consensus. A sender can attach a note
+  the receiver cannot open; the receiver then never sees the payment, and the wallet
+  credits nothing it has not decrypted and recomputed.
 - **The proof system's own status is "fail for release"** in the lab that made it; see
   "For the reviewer" in [pq-testnet.md](pq-testnet.md). Plonky3 is pinned to a release
   candidate.
@@ -410,11 +557,21 @@ node's longer chain, and a mainnet daemon refusing all of it.
 - The daemon cannot build block templates on side branches (as on `main`), so the
   end-to-end check disconnects blocks with `pop_blocks` and tests a real reorganisation
   with a second node.
-- The constant-time check was not run against the built release library
-  (`libfcmp_pp_rust.a` as the node links it): there is no BINSEC on the build machine, and
-  the checker works on small stand-alone drivers, not on a library with a C interface. Only
-  the drivers have results. Checking the library itself needs a harness that calls its
-  entry points with secret inputs marked, and is still to do.
+- **The constant-time check of the release library has a harness and a CI job, and no
+  result yet.** `tools/ct-release` links a C harness against the finished library
+  (`libfcmp_pp_rust.a` as the node links it) with one entry per exported function that
+  takes a secret: reading scalars, reading the four blinds of a rerandomised output, and
+  blinding each of them. `run.sh native` shows the entries reach the library (10 of 10
+  here). `run.sh check` runs BINSEC's constant-time analysis from each entry, and the job
+  "release library through its C interface" in `.github/workflows/constant-time.yml` does
+  that on every change. It could not be run on the build machine, for one precise
+  reason: BINSEC is not installed there and cannot be installed (it comes from the OCaml
+  package repository, which that machine cannot reach; the CI job installs it with the
+  pinned checker's own action). The BINSEC script (`tools/ct-release/entry.binsec`) had
+  therefore never been executed when it was written.
+  Not covered by any entry: proving and signing, which draw randomness from the
+  operating system and are far larger than the checker explores, and every target other
+  than x86_64 Linux.
 - The Rust tests of the vendored FCMP++ workspace under `external/` were run with 1.97.0
   because the pinned 1.97.1 could not be downloaded here.
 - `external/crypto-bigint-veylorah` (0.5.5) is unused but still in the tree.
@@ -422,26 +579,31 @@ node's longer chain, and a mainnet daemon refusing all of it.
   [pq-recovery.md](pq-recovery.md) explains why the simple version is not sound and what a
   sound one needs. Design only.
 
-## Asked for later and not in this branch
+## Phase 2: what was asked and what was done
 
-These were added to the brief after the work above was under way. None of them is done,
-and each is more than can be added safely as an afterthought to a branch that is to be
-reviewed once:
-
-- **Withdrawals** with a public output in the statement (above: what it needs).
-- **A wallet for PQ notes**: keys, proving in the wallet (the lab's prover builds its
-  witness in a Python model, which would have to be rewritten), ML-KEM-768 and X25519
-  notes, scanning with decrypt-then-check, withdraw, balance. `pq_deposit` is the only
-  wallet command.
-- **Quantum-recoverable outputs** as code: [pq-recovery.md](pq-recovery.md) is the design
-  note, and explains why the simple form was not built.
-- **The constant-time check of the release library itself** (under "Known limits").
+| Asked | State |
+|---|---|
+| CI fixed on the platforms the branch broke | The cross builds that failed at the packing step no longer have that step. Per platform: "Known limits". |
+| Windows start-up crash | Fixed by the one Rust library; the configure-time stop is removed. Confirmation that Windows executables start is the CI test step of the MSYS2 job: "Known limits". |
+| Withdrawals | Done, test network and regtest only: consensus, transaction pool, block template, database and tree through the ordinary output path, wallet receive and spend, tests. See "Withdrawals". |
+| PQ wallet | Done as a test-network wallet: CLI and wallet RPC, proving in the wallet, ML-KEM-768 + X25519 notes, decrypt-then-recompute on receive, withdraw, balance. Limits under "Known limits". |
+| Quantum-recoverable outputs | **Not built, on purpose.** [pq-recovery.md](pq-recovery.md) now has a design that is sound on paper, its cost, and why it cannot protect any wallet that exists today. |
+| Constant-time check of the release library | Harness and CI job added; no result on the build machine (no BINSEC there). See "Known limits". |
 
 ## For the reviewer
 
 Open on the crypto-bigint side: the three decisions under "crypto-bigint 0.7" above
 (`red256`, ARMv7, the CI jobs), the constant-time check of the release library itself, and
 a rerun of everything on Rust 1.97.1.
+
+On phase 2, before the list below: the points under "Withdrawals" above; the change of the
+FCMP++ code's panic strategy under "One Rust static library"; and the wallet's half of the
+PQ crate (`src/pq/pq_rust/src/prover/`), which is the lab's Python model rewritten in
+Rust and has only the tests listed above behind it. `prover/joint.rs` is the lab's
+`joint.rs` unchanged below its imports; `trace` in `prover/mod.rs` is the lab's `trace`.
+The verifier's `configured` was split so that the wallet's prover shares everything but
+the random generators with it; the verifier's side of that split is still seeded with a
+constant and the prover's is seeded by the operating system.
 
 On the node wiring, most important first:
 
