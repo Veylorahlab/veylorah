@@ -514,15 +514,17 @@ a deposit and the withdrawal.
 
 - **Platforms.** From CI, as far as its runs had got when this was written. Three
   commits matter: (a) the one Rust library, (b) withdrawals and the wallet, (c) a fix for
-  a line of (b) that clang refused. Runs of (c) had not finished.
+  a line of (b) that clang refused. Not every job of (c) had finished; where one had not,
+  it says so.
   - **Linux x86_64**: works. Here, and the Arch, Debian 12, Ubuntu 22.04 and 24.04 jobs.
     On 24.04, `unit_tests_pq` (withdrawals and proving included) and
     `check_missing_rpc_methods` pass; `functional_tests_rpc` fails as it does on `main`;
     `libwallet_api_tests` see below.
   - **Windows, native (MSYS2)**: works. On (a) and on (b) it builds and 19 of its 20
     tests pass, `unit_tests_pq` among them, which on (b) proves two withdrawals in the
-    process (87 s). The programs start: the access violation is gone. The configure-time
-    stop is removed. The twentieth test is `libwallet_api_tests`, below.
+    process (87 s); on (c) both runs pass all 20. The programs start: the access
+    violation is gone. The configure-time stop is removed. The test that failed on (a)
+    and (b) is `libwallet_api_tests`, below.
   - **Windows, cross (`depends`, x86_64-w64-mingw32)**: builds, (a) and (b).
   - **32-bit x86, RISC-V 64, ARMv8 Linux (`depends`)**: build, (a) and (b). 32-bit x86
     failed at the packing step before (a).
@@ -532,7 +534,7 @@ a deposit and the withdrawal.
     (b) all four got past the Rust library, where they failed before (a), and stopped at
     the line clang refused; fixed in (c), not yet rerun. FreeBSD and Android have
     therefore not completed a build yet.
-  - **x86_64 Linux (`depends`)**: no finished run since (a).
+  - **x86_64 Linux (`depends`)**: builds, (c). It failed at the packing step before (a).
   - **Guix**: fails before building. The archive of vendored Rust dependencies has a
     pinned hash and the lock file changed; `RUST_DEPS_HASH` in `contrib/guix/guix-build`
     has to be set to the hash a Guix run prints for the final lock file, and
@@ -613,7 +615,7 @@ a deposit and the withdrawal.
 | Asked | State |
 |---|---|
 | CI fixed on the platforms the branch broke | The cross builds that failed at the packing step no longer have that step. Per platform: "Known limits". |
-| Windows start-up crash | Fixed by the one Rust library; the configure-time stop is removed. Confirmed in CI: the MSYS2 job builds and 19 of its 20 tests pass, `unit_tests_pq` among them. Not checked under wine: there is none on the build machine, and no Rust target for Windows could be installed there. |
+| Windows start-up crash | Fixed by the one Rust library; the configure-time stop is removed. Confirmed in CI: the MSYS2 job builds and its tests pass, `unit_tests_pq` among them. Not checked under wine: there is none on the build machine, and no Rust target for Windows could be installed there. |
 | Withdrawals | Done, test network and regtest only: consensus, transaction pool, block template, database and tree through the ordinary output path, wallet receive and spend, tests. See "Withdrawals". |
 | PQ wallet | Done as a test-network wallet: CLI and wallet RPC, proving in the wallet, ML-KEM-768 + X25519 notes, decrypt-then-recompute on receive, withdraw, balance. Limits under "Known limits". |
 | Quantum-recoverable outputs | **Not built, on purpose.** [pq-recovery.md](pq-recovery.md) now has a design that is sound on paper, its cost, and why it cannot protect any wallet that exists today. |
