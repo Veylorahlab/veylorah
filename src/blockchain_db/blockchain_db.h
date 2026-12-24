@@ -1748,6 +1748,20 @@ public:
    */
   virtual void drop_alt_blocks() = 0;
 
+  // Post-quantum payments (experimental, testnet only). One opaque record per block from
+  // the block at which PQ payments activate, keyed by block height; see pq::pool_state.
+  // A database of a network that does not permit PQ payments has no such table: there
+  // pq_table_available() is false, nothing is stored and nothing can be read.
+
+  //! \return true if this database can store PQ block records
+  virtual bool pq_table_available() const { return false; }
+  //! store (or replace) the PQ record of the block at `height`
+  virtual void pq_put_block_record(uint64_t height, const cryptonote::blobdata_ref &record) { throw std::runtime_error("PQ block records are not supported by this database"); }
+  //! remove the PQ records of every block at `height` and above
+  virtual void pq_remove_block_records_from(uint64_t height) {}
+  //! run `f` over the PQ records in height order; stops and returns false when `f` does
+  virtual bool pq_for_all_block_records(std::function<bool(uint64_t height, const cryptonote::blobdata_ref &record)> f) const { return true; }
+
   /**
    * @brief runs a function over all txpool transactions
    *

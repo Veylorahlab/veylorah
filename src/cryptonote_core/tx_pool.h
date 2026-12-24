@@ -32,6 +32,7 @@
 #include "include_base_utils.h"
 
 #include <atomic>
+#include <map>
 #include <set>
 #include <tuple>
 #include <unordered_map>
@@ -51,6 +52,7 @@
 #include "cryptonote_protocol/enums.h"
 #include "blockchain_db/blockchain_db.h"
 #include "crypto/hash.h"
+#include "pq/pq_payment.h"
 #include "rpc/core_rpc_server_commands_defs.h"
 #include "rpc/message_data_structs.h"
 
@@ -638,6 +640,12 @@ private:
 
     //! container for spent key images from the transactions in the pool
     key_images_container m_spent_key_images;  
+
+    //! spent tags of the PQ payments (experimental, testnet only) in the pool, and who revealed them
+    std::map<pq::digest, crypto::hash> m_pq_spent_tags;
+
+    //! true if another transaction in the pool already reveals one of this PQ payment's tags
+    bool have_pq_tags_as_spent(const transaction_prefix &tx, const crypto::hash &id, uint8_t version) const;
 
     //TODO: this time should be a named constant somewhere, not hard-coded
     //! interval on which to check for stale/"stuck" transactions

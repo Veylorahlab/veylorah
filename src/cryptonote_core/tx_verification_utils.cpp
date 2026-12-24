@@ -329,6 +329,15 @@ static bool ver_non_input_consensus_templated(TxForwardIt tx_begin,
     for (; tx_begin != tx_end; ++tx_begin)
     {
         const transaction& tx = *tx_begin;
+
+        // A post-quantum payment (experimental, testnet only) has no inputs, outputs, extra
+        // field or RingCT data for the rules below to apply to. Its own rules, the network
+        // and fork checks first among them, are applied by Blockchain::pq_check_tx and
+        // Blockchain::pq_apply_tx. In a process whose parse gate is closed (mainnet,
+        // stagenet) this line is never taken and Rule 2 refuses the version, as before.
+        if (tx.is_pq_payment() && pq::tx_parsing_enabled())
+            continue;
+
         const uint64_t blob_size = get_transaction_blob_size(tx);
 
         // Rule 1

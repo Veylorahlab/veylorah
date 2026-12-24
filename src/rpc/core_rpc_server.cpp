@@ -996,7 +996,9 @@ namespace cryptonote
       if (pruned)
       {
         unprunable_summary_t tx_desc;
-        if (get_transaction_unprunable_summary(std::get<1>(tx), tx_desc) && tx_desc.is_coinbase)
+        // nor do PQ payments (version 3) have anything to prune
+        if (get_transaction_unprunable_summary(std::get<1>(tx), tx_desc)
+            && (tx_desc.is_coinbase || tx_desc.version == pq::PQ_TX_VERSION))
           pruned = false;
       }
 
@@ -3106,6 +3108,28 @@ namespace cryptonote
       for (tx_backlog_entry& entry : res.backlog)
         entry.time_in_pool = 0;
 
+    res.status = CORE_RPC_STATUS_OK;
+    return true;
+  }
+  //------------------------------------------------------------------------------------------------------------------------------
+  bool core_rpc_server::on_get_pq_info(const COMMAND_RPC_GET_PQ_INFO::request& req, COMMAND_RPC_GET_PQ_INFO::response& res, epee::json_rpc::error& error_resp, const connection_context *ctx)
+  {
+    RPC_TRACKER(get_pq_info);
+
+    Blockchain::pq_info info;
+    if (!m_core.get_blockchain_storage().get_pq_info(info))
+    {
+      error_resp.code = CORE_RPC_ERROR_CODE_INTERNAL_ERROR;
+      error_resp.message = "Failed to get PQ pool information";
+      return false;
+    }
+    res.permitted = info.permitted;
+    res.active = info.active;
+    res.activation_height = info.activation_height;
+    res.blocks = info.blocks;
+    res.notes = info.notes;
+    res.balance = info.balance;
+    res.root = info.permitted ? epee::string_tools::pod_to_hex(info.root) : std::string();
     res.status = CORE_RPC_STATUS_OK;
     return true;
   }

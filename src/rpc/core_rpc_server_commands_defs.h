@@ -1748,6 +1748,41 @@ inline const std::string get_rpc_status(const bool trusted_daemon, const std::st
     typedef epee::misc_utils::struct_init<response_t> response;
   };
 
+  // Post-quantum payments (experimental, testnet only): state of the PQ pool.
+  struct COMMAND_RPC_GET_PQ_INFO
+  {
+    struct request_t: public rpc_access_request_base
+    {
+      BEGIN_KV_SERIALIZE_MAP()
+        KV_SERIALIZE_PARENT(rpc_access_request_base)
+      END_KV_SERIALIZE_MAP()
+    };
+    typedef epee::misc_utils::struct_init<request_t> request;
+
+    struct response_t: public rpc_access_response_base
+    {
+      bool permitted;             // false on mainnet and stagenet, always
+      bool active;                // PQ payments are active for the next block
+      uint64_t activation_height; // first block of the PQ fork version
+      uint64_t blocks;            // blocks the pool has processed
+      uint64_t notes;             // leaves in the note tree
+      uint64_t balance;           // public pool balance, atomic units
+      std::string root;           // note-tree root after the last block
+
+      BEGIN_KV_SERIALIZE_MAP()
+        KV_SERIALIZE_PARENT(rpc_access_response_base)
+        KV_SERIALIZE(permitted)
+        KV_SERIALIZE(active)
+        KV_SERIALIZE(activation_height)
+        KV_SERIALIZE(blocks)
+        KV_SERIALIZE(notes)
+        KV_SERIALIZE(balance)
+        KV_SERIALIZE(root)
+      END_KV_SERIALIZE_MAP()
+    };
+    typedef epee::misc_utils::struct_init<response_t> response;
+  };
+
   struct txpool_histo
   {
     uint32_t txs;

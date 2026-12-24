@@ -64,6 +64,8 @@
 #include "checkpoints/checkpoints.h"
 #include "cryptonote_basic/hardfork.h"
 #include "blockchain_db/blockchain_db.h"
+#include "pq/pq_pool.h"
+#include "pq/pq_tx.h"
 
 namespace tools { class Notify; }
 
@@ -764,6 +766,54 @@ namespace cryptonote
      */
     bool check_fee(size_t tx_weight, uint64_t fee) const;
 
+    // --- post-quantum payments (experimental, testnet only) --------------------------
+    // Everything below is inert on mainnet and stagenet: there is no pool object, a PQ
+    // payment is refused with NETWORK_FORBIDDEN and a deposit marker has no meaning.
+    // See src/pq/ and docs/testnet-unified.md.
+
+    struct pq_info
+    {
+      bool permitted;            // this network may ever have PQ payments
+      bool active;               // they are active for the next block
+      uint64_t activation_height; // first block with the PQ fork version, if known
+      uint64_t blocks;           // blocks the pool has processed
+      uint64_t notes;            // leaves in the note tree
+      uint64_t balance;          // public pool balance, atomic units
+      crypto::hash root;         // note-tree root after the last block
+    };
+
+    //! true if this node keeps a PQ pool (test network and regtest only)
+    bool pq_permitted() const { return m_pq_pool != nullptr; }
+    //! true if PQ payments and deposits are consensus-active at this fork version
+    bool pq_active(uint8_t hf_version) const;
+    //! the deposit a transaction carries; says nothing about whether deposits are active
+    static bool get_pq_deposit_marker(const transaction_prefix &tx, pq::deposit &d);
+    //! the public values of a PQ payment transaction, without checking its proof
+    pq::verdict pq_parse_payment(const transaction_prefix &tx, uint8_t hf_version, pq::payment &p, blobdata &blob_storage) const;
+    /**
+     * @brief would this transaction's PQ part be valid in the next block?
+     *
+     * For a PQ payment: every rule including the proof. For a deposit: that the note is
+     * new and fits. For any other transaction: OK.
+     *
+     * @param miner_fee receives the part of the fee a miner may claim
+     */
+    pq::verdict pq_check_tx(const transaction &tx, uint8_t hf_version, uint64_t &miner_fee) const;
+    /**
+     * @brief apply a transaction's PQ part to the PQ block that is being built
+     *
+     * Used between pq_begin_block() and pq_end_block()/pq_abort_block(), in block order.
+     *
+     * @param tx_fee the fee the transaction declares (ignored for a PQ payment)
+     * @param miner_fee receives the part of the fee a miner may claim
+     */
+    pq::verdict pq_apply_tx(const transaction &tx, uint8_t hf_version, uint64_t tx_fee, uint64_t &miner_fee);
+    //! opens a PQ block on the pool; false if PQ payments are not active (nothing to do)
+    bool pq_begin_block(uint8_t hf_version);
+    //! discards an open PQ block
+    void pq_abort_block();
+    bool get_pq_info(pq_info &info) const;
+
     /**
      * @brief check that a transaction's outputs conform to current standards
      *
@@ -1287,6 +1337,18 @@ namespace cryptonote
     HardFork *m_hardfork;
 
     network_type m_nettype;
+
+    // PQ pool. Null on every network but the test network and regtest.
+    std::unique_ptr<pq::pool_state> m_pq_pool;
+    // Height of the first block the pool processed; meaningful while it has blocks.
+    uint64_t m_pq_first_height = 0;
+
+    bool pq_init();
+    bool pq_load();
+    bool pq_replay_block(uint64_t height);
+    bool pq_end_block(uint64_t height);
+    void pq_on_block_popped(uint64_t popped_height);
+
     bool m_offline;
     difficulty_type m_fixed_difficulty;
 

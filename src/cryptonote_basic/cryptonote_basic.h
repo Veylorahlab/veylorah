@@ -51,6 +51,7 @@
 #include "ringct/rctTypes.h"
 #include "device/device.hpp"
 #include "cryptonote_basic/fwd.h"
+#include "pq/pq_tx.h"
 
 namespace cryptonote
 {
@@ -213,6 +214,11 @@ namespace cryptonote
 
     BEGIN_SERIALIZE()
       VARINT_FIELD(version)
+      // Post-quantum payment (experimental, testnet only). The gate is closed in every
+      // process that does not run the test network or regtest, so there this line is never
+      // taken and version 3 is refused by the check below, as it always was.
+      if (version == pq::PQ_TX_VERSION && pq::tx_parsing_enabled())
+        return this->serialize_pq_payment(ar);
       if((version == 0 || CURRENT_TRANSACTION_VERSION < version)) return false;
       VARINT_FIELD(unlock_time)
       if constexpr (W)
@@ -250,7 +256,49 @@ namespace cryptonote
       return true;
     }
     //-----------------------------------------------------------------------
+    //-----------------------------------------------------------------------
+    // A PQ payment has no inputs, outputs or unlock time. After the version byte the
+    // blob is one profile byte and one fixed-length frame; both are kept, verbatim, in
+    // `extra`. See src/pq/pq_tx.h.
+    bool is_pq_payment() const
+    {
+      return version == pq::PQ_TX_VERSION;
+    }
+    //-----------------------------------------------------------------------
   private:
+    template<bool W, template <bool> class Archive>
+    bool serialize_pq_payment(Archive<W> &ar)
+    {
+      ar.tag("pq_payment");
+      if constexpr (W)
+      {
+        if (unlock_time != 0 || !vin.empty() || !vout.empty() || extra.empty())
+          return false;
+        const size_t frame_len = pq::frame_len(extra[0]);
+        if (frame_len == 0 || extra.size() != 1 + frame_len)
+          return false;
+        ar.serialize_blob(extra.data(), extra.size());
+      }
+      else
+      {
+        unlock_time = 0;
+        vin.clear();
+        vout.clear();
+        extra.clear();
+        uint8_t profile = 0;
+        if (ar.remaining_bytes() < 1)
+          return false;
+        ar.serialize_blob(&profile, 1);
+        const size_t frame_len = pq::frame_len(profile);
+        if (!ar.good() || frame_len == 0 || ar.remaining_bytes() < frame_len)
+          return false;
+        extra.resize(1 + frame_len);
+        extra[0] = profile;
+        ar.serialize_blob(extra.data() + 1, frame_len);
+      }
+      return ar.good();
+    }
+
     // Do some validation on vin before doing allocations and reading the archive:
     // 1. Can't exceed MAX_VIN_COUNT.
     // 2. If coinbase, only 1 txin_gen.
@@ -378,6 +426,20 @@ namespace cryptonote
       if (std::is_same<Archive<W>, binary_archive<W>>())
         prefix_size = ar.getpos() - start_pos;
 
+      if (is_pq_payment())
+      {
+        // The whole blob is the prefix: nothing follows and nothing can be pruned.
+        if (std::is_same<Archive<W>, binary_archive<W>>())
+          unprunable_size = ar.getpos() - start_pos;
+        if (!typename Archive<W>::is_saving())
+        {
+          signatures.clear();
+          rct_signatures.type = rct::RCTTypeNull;
+          pruned = false;
+        }
+        return ar.good();
+      }
+
       if (version == 1)
       {
         if (std::is_same<Archive<W>, binary_archive<W>>())
@@ -445,6 +507,18 @@ namespace cryptonote
     bool serialize_base(Archive<W> &ar)
     {
       FIELDS(*static_cast<transaction_prefix *>(this))
+
+      if (is_pq_payment())
+      {
+        // Never pruned: the base of a PQ payment is the whole payment.
+        if (!typename Archive<W>::is_saving())
+        {
+          signatures.clear();
+          rct_signatures.type = rct::RCTTypeNull;
+          pruned = false;
+        }
+        return ar.good();
+      }
 
       if (version == 1)
       {

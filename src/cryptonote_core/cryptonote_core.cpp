@@ -55,6 +55,8 @@ using namespace epee;
 #include "common/notify.h"
 #include "hardforks/hardforks.h"
 #include "tx_verification_utils.h"
+#include "pq/pq_payment.h"
+#include "pq/pq_tx.h"
 #include "version.h"
 
 #include <boost/filesystem.hpp>
@@ -452,6 +454,22 @@ namespace cryptonote
     CHECK_AND_ASSERT_MES(r, false, "Failed to handle command line");
     m_disable_dns_checkpoints |= not allow_dns;
 
+    // Post-quantum payments (experimental, testnet only). On the test network and regtest
+    // the verifier library must show, before anything else is done, that it turns an
+    // internal failure into a rejection instead of stopping the process; otherwise this
+    // node could disagree with the others about a block. Nothing happens here on mainnet
+    // or stagenet: the verifier is not called and the parser keeps refusing PQ payments.
+    {
+      const pq::network pq_network = pq::network_from_node(static_cast<uint8_t>(m_nettype));
+      if (pq::enable_tx_parsing(pq_network))
+      {
+        CHECK_AND_ASSERT_MES(pq::selftest(), false, "The PQ payment verifier failed its start-up self-test");
+        const auto pq_fork = pq::activation(pq_network);
+        MGINFO("Post-quantum payments (experimental, testnet only) are compiled in for this network"
+          << (pq_network == pq::network::TESTNET && pq_fork ? ", fork height " + std::to_string(pq_fork->height) : std::string()));
+      }
+    }
+
     std::string db_sync_mode = command_line::get_arg(vm, cryptonote::arg_db_sync_mode);
     bool db_salvage = command_line::get_arg(vm, cryptonote::arg_db_salvage) != 0;
     bool fast_sync = command_line::get_arg(vm, arg_fast_block_sync) != 0;
@@ -652,7 +670,10 @@ namespace cryptonote
       MERROR("Failed to parse block rate notify spec: " << e.what());
     }
 
-    const std::pair<uint8_t, uint64_t> regtest_hard_forks[3] = {std::make_pair(1, 0), std::make_pair(mainnet_hard_forks[num_mainnet_hard_forks-1].version, 1), std::make_pair(0, 0)};
+    // Regtest reaches the newest mainnet version at height 1 and, one block later, the
+    // post-quantum payment version, which exists on the test network and regtest only.
+    const std::pair<uint8_t, uint64_t> regtest_hard_forks[4] = {std::make_pair(1, 0), std::make_pair(mainnet_hard_forks[num_mainnet_hard_forks-1].version, 1),
+      std::make_pair(pq::regtest_pq_hard_fork.version, pq::regtest_pq_hard_fork.height), std::make_pair(0, 0)};
     const cryptonote::test_options regtest_test_options = {
       regtest_hard_forks,
       0

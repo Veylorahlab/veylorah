@@ -29,6 +29,7 @@
 #include "hardforks.h"
 #include "veylorah_upgrade_heights.h"
 #include "cryptonote_config.h"
+#include "pq/pq_config.h"
 
 // Release gate: a mainnet activation must not ship with beta/stressnet values.
 static_assert(!veylorah_upgrade::mainnet_activation_set || CRYPTONOTE_BLOCK_GRANTED_FULL_REWARD_ZONE_V17 != 10000000,
@@ -64,6 +65,13 @@ const hardfork_t mainnet_hard_forks[] = {
   { 18, veylorah_upgrade::mainnet_v18_height, 0, veylorah_upgrade::mainnet_v18_time },
 };
 const size_t num_mainnet_hard_forks = sizeof(mainnet_hard_forks) / sizeof(mainnet_hard_forks[0]);
+// The mainnet table ends at the FCMP++ versions: it has no entry for the PQ fork version.
+static_assert(sizeof(mainnet_hard_forks) / sizeof(mainnet_hard_forks[0]) == 18,
+  "the mainnet fork table changed: it must not gain a post-quantum (testnet only) entry");
+static_assert(pq::HF_VERSION_PQ_PAYMENT > MAX_HF_VERSION,
+  "the PQ fork version must stay above every version mainnet can reach");
+static_assert(pq::testnet_pq_hard_fork.height > veylorah_upgrade::testnet_v18_height,
+  "the testnet PQ height must follow the testnet v18 height in use");
 const uint64_t mainnet_hard_fork_version_1_till = 1;
 
 const hardfork_t testnet_hard_forks[] = {
@@ -88,6 +96,11 @@ const hardfork_t testnet_hard_forks[] = {
   // FCMP++/Carrot on private test networks.
   { 17, veylorah_upgrade::testnet_v17_height, 0, veylorah_upgrade::testnet_v17_time },
   { 18, veylorah_upgrade::testnet_v18_height, 0, veylorah_upgrade::testnet_v18_time },
+
+  // Post-quantum payments (experimental, testnet only). The entry comes from
+  // src/pq/pq_config.h, which has no mainnet or stagenet counterpart and refuses to
+  // compile if one is added. Height: VEYLORAH_TESTNET_PQ_HEIGHT.
+  { pq::testnet_pq_hard_fork.version, pq::testnet_pq_hard_fork.height, pq::testnet_pq_hard_fork.threshold, static_cast<time_t>(pq::testnet_pq_hard_fork.time) },
 };
 const size_t num_testnet_hard_forks = sizeof(testnet_hard_forks) / sizeof(testnet_hard_forks[0]);
 const uint64_t testnet_hard_fork_version_1_till = 1;
