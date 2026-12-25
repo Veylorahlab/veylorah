@@ -32,6 +32,7 @@
 #include "include_base_utils.h"
 
 #include <atomic>
+#include <limits>
 #include <map>
 #include <set>
 #include <tuple>
@@ -480,7 +481,7 @@ namespace cryptonote
     /**
      * @brief get transactions not in the passed set
      */
-    bool get_complement(std::vector<crypto::hash> hashes, std::vector<crypto::hash> &inv_txes) const;
+    bool get_complement(std::vector<crypto::hash> hashes, std::vector<crypto::hash> &inv_txes, size_t max_count = std::numeric_limits<size_t>::max()) const;
 
     /**
      * @brief get info necessary for update of pool-related info in a wallet, preferably incremental

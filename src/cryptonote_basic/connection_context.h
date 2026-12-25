@@ -215,6 +215,9 @@ namespace cryptonote
     // set once this peer has sent a chain entry anchored to a block we already have; until
     // then its claimed height stays local to this connection and never drives the sync target
     bool m_sync_height_proven{false};
+    // when this peer last had a txpool complement request served
+    bool m_txpool_complement_served{false};
+    std::chrono::steady_clock::time_point m_last_txpool_complement{};
   };
 
   inline std::string get_protocol_state_string(cryptonote_connection_context::state s)

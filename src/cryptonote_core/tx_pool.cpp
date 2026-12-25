@@ -855,22 +855,27 @@ namespace cryptonote
     return true;
   }
   //---------------------------------------------------------------------------------
-  bool tx_memory_pool::get_complement(std::vector<crypto::hash> hashes, std::vector<crypto::hash> &inv_txes) const
+  bool tx_memory_pool::get_complement(std::vector<crypto::hash> hashes, std::vector<crypto::hash> &inv_txes, size_t max_count) const
   {
+    if (max_count == 0)
+      return true;
+
     CRITICAL_REGION_LOCAL(m_transactions_lock);
     CRITICAL_REGION_LOCAL1(m_blockchain);
 
     // Sort so we can do binary search later
     std::sort(hashes.begin(), hashes.end());
 
-    m_blockchain.for_all_txpool_txes([this, &hashes, &inv_txes](const crypto::hash &txid, const txpool_tx_meta_t &meta, const cryptonote::blobdata_ref*) {
+    // the walk stops as soon as the reply is full, so the work done for one request is bounded
+    // by the reply size rather than by the size of the pool
+    m_blockchain.for_all_txpool_txes([this, &hashes, &inv_txes, max_count](const crypto::hash &txid, const txpool_tx_meta_t &meta, const cryptonote::blobdata_ref*) {
       // Do binary search for our pool TXID in given list, skip to next if already present
       const auto hash_it = std::lower_bound(hashes.cbegin(), hashes.cend(), txid);
       if (hash_it != hashes.cend() && *hash_it == txid)
         return true;
 
       inv_txes.push_back(txid);
-      return true;
+      return inv_txes.size() < max_count;
     }, false, cryptonote::relay_category::broadcasted);
     return true;
   }
