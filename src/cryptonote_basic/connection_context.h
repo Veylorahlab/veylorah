@@ -212,6 +212,9 @@ namespace cryptonote
     std::size_t m_tx_pool_response_budget{TX_POOL_RESPONSE_BUDGET_BURST};
     std::chrono::steady_clock::time_point m_tx_pool_response_budget_refilled{};
     std::uint64_t m_last_tx_pool_request_nonce{0};
+    // set once this peer has sent a chain entry anchored to a block we already have; until
+    // then its claimed height stays local to this connection and never drives the sync target
+    bool m_sync_height_proven{false};
   };
 
   inline std::string get_protocol_state_string(cryptonote_connection_context::state s)
