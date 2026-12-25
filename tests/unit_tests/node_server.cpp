@@ -122,7 +122,9 @@ public:
   bool prune_blockchain(uint32_t pruning_seed = 0) { return true; }
   bool is_within_compiled_block_hash_area(uint64_t height) const { return false; }
   bool has_block_weights(uint64_t height, uint64_t nblocks) const { return false; }
-  bool get_txpool_complement(const std::vector<crypto::hash> &hashes, std::vector<crypto::hash> &inv_txes) { return false; }
+  uint64_t txpool_complement_calls = 0;
+  size_t txpool_complement_limit = 0;
+  bool get_txpool_complement(const std::vector<crypto::hash> &hashes, std::vector<crypto::hash> &inv_txes, size_t max_count) { ++txpool_complement_calls; txpool_complement_limit = max_count; return true; }
   bool get_pool_transaction_hashes(std::vector<crypto::hash>& txs, bool include_unrelayed_txes = true) const { return false; }
   crypto::hash get_block_id_by_height(uint64_t height) const { return crypto::null_hash; }
   void stop() {}
@@ -298,6 +300,52 @@ TEST(cryptonote_protocol_handler, unproven_handshake_height_does_not_block_sync)
   EXPECT_TRUE(cprotocol.process_payload_sync_data(proven_data, proven, true));
   EXPECT_EQ(100u, pr_core.target_blockchain_height);
   EXPECT_EQ(1u, pr_core.unsafe_sync_requests);
+}
+
+TEST(cryptonote_protocol_handler, rate_limits_txpool_complement)
+{
+  test_core pr_core;
+  test_p2p_endpoint endpoint;
+  cryptonote::t_cryptonote_protocol_handler<test_core> cprotocol(pr_core, &endpoint, /*offline=*/true);
+  cryptonote::cryptonote_connection_context context;
+  context.m_state = cryptonote::cryptonote_connection_context::state_normal;
+
+  cryptonote::NOTIFY_GET_TXPOOL_COMPLEMENT::request request{};
+  request.hashes.push_back(crypto::hash{{1}});
+  epee::byte_slice request_data;
+  ASSERT_TRUE(epee::serialization::store_t_to_binary(request, request_data));
+
+  const auto send = [&]() {
+    bool handled = false;
+    epee::byte_stream output;
+    EXPECT_EQ(1, cprotocol.handle_invoke_map(true, cryptonote::NOTIFY_GET_TXPOOL_COMPLEMENT::ID, epee::to_span(request_data), output, context, handled));
+    EXPECT_TRUE(handled);
+  };
+
+  send();
+  EXPECT_EQ(1u, pr_core.txpool_complement_calls);
+  // the pool walk is told where the reply is full so it can stop there
+  EXPECT_GT(pr_core.txpool_complement_limit, 0u);
+  EXPECT_LT(pr_core.txpool_complement_limit, std::numeric_limits<size_t>::max());
+
+  // repeated requests on the same connection are not served again straight away
+  for (int i = 0; i < 10; ++i)
+    send();
+  EXPECT_EQ(1u, pr_core.txpool_complement_calls);
+  EXPECT_FALSE(endpoint.dropped);
+
+  // once the interval has passed, the peer may ask again
+  context.m_last_txpool_complement -= std::chrono::hours(1);
+  send();
+  EXPECT_EQ(2u, pr_core.txpool_complement_calls);
+
+  // a different connection is served independently
+  cryptonote::cryptonote_connection_context other;
+  other.m_state = cryptonote::cryptonote_connection_context::state_normal;
+  bool handled = false;
+  epee::byte_stream output;
+  EXPECT_EQ(1, cprotocol.handle_invoke_map(true, cryptonote::NOTIFY_GET_TXPOOL_COMPLEMENT::ID, epee::to_span(request_data), output, other, handled));
+  EXPECT_EQ(3u, pr_core.txpool_complement_calls);
 }
 
 TEST(cryptonote_protocol_handler, rejects_invalid_object_response_height_before_state_changes)
