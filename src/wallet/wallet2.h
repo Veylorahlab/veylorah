@@ -193,6 +193,8 @@ private:
     // that crosses the line), then adds output indices and up to a batch of pool
     // transactions. 256 MiB covers that with room to spare; an oversized reply is refused
     // as soon as its Content-Length is seen.
+    // longest payment URI make_uri produces or parse_uri accepts; a URI has to fit a QR code
+    static constexpr const size_t max_uri_length = 4096;
     static constexpr const uint64_t daemon_max_response_body_size = (uint64_t)256 * 1024 * 1024;
 
     using RefreshType = wallet2_basic::RefreshType;
