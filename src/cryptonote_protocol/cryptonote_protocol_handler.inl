@@ -200,6 +200,8 @@ namespace cryptonote
     return MAX_N_TX_HASHES;
   }
   //-----------------------------------------------------------------------------------------------------------------------
+  static constexpr std::chrono::seconds TXPOOL_COMPLEMENT_MIN_INTERVAL{300};
+  //-----------------------------------------------------------------------------------------------------------------------
   static void shrink_to_fit_hashes_container(std::vector<crypto::hash> &hashes_inout)
   {
     static const std::size_t max_n_hashes = max_n_tx_hashes_per_packet();
@@ -946,13 +948,27 @@ namespace cryptonote
       return 1;
     }
 
+    // A peer only needs the complement once after it synchronizes, so serve it at most once per
+    // interval on each connection; repeated requests would otherwise make us walk the pool again
+    const auto now = std::chrono::steady_clock::now();
+    if (context.m_txpool_complement_served && now - context.m_last_txpool_complement < TXPOOL_COMPLEMENT_MIN_INTERVAL)
+    {
+      LOG_DEBUG_CC(context, "Ignoring txpool complement request, one was served recently");
+      return 1;
+    }
+    context.m_txpool_complement_served = true;
+    context.m_last_txpool_complement = now;
+
     NOTIFY_TX_POOL_HASH::request inv_txes_req;
-    if (!m_core.get_txpool_complement(std::move(arg.hashes), inv_txes_req.t))
+    const std::size_t max_n_hashes = max_n_tx_hashes_per_packet();
+    if (!m_core.get_txpool_complement(std::move(arg.hashes), inv_txes_req.t, max_n_hashes))
     {
       LOG_ERROR_CCONTEXT("failed to get txpool complement");
       return 1;
     }
 
+    if (inv_txes_req.t.size() >= max_n_hashes)
+      MWARNING("Txpool complement reached the " << max_n_hashes << " hash limit, the rest of the pool is not sent");
     shrink_to_fit_hashes_container(inv_txes_req.t);
 
     MLOG_P2P_MESSAGE("-->>NOTIFY_TX_POOL_HASH:" << " txs.size()=" << inv_txes_req.t.size());
