@@ -556,9 +556,6 @@ namespace cryptonote
 
     if (hshd.current_height > target)
     {
-    /* As I don't know if accessing hshd from core could be a good practice,
-    I prefer pushing target height to the core at the same time it is pushed to the user.
-    Nz. */
     int64_t diff = static_cast<int64_t>(hshd.current_height) - static_cast<int64_t>(m_core.get_current_blockchain_height());
     uint64_t abs_diff = std::abs(diff);
     uint64_t max_block_height = std::max(hshd.current_height,m_core.get_current_blockchain_height());
@@ -568,24 +565,13 @@ namespace cryptonote
       << " [Your node is " << abs_diff << " blocks (" << tools::get_human_readable_timespan((abs_diff - diff_v2) * DIFFICULTY_TARGET_V1 + diff_v2 * DIFFICULTY_TARGET_V2) << ") "
       << (0 <= diff ? std::string("behind") : std::string("ahead"))
       << "] " << ENDL << "SYNCHRONIZATION started");
-      if (hshd.current_height >= m_core.get_current_blockchain_height() + 5) // don't switch to unsafe mode just for a few blocks
-      {
-        m_core.safesyncmode(false);
-      }
-      if (m_core.get_target_blockchain_height() == 0) // only when sync starts
-      {
-        m_sync_timer.resume();
-        m_sync_timer.reset();
-        m_add_timer.pause();
-        m_add_timer.reset();
-        m_last_add_end_time = 0;
-        m_sync_spans_downloaded = 0;
-        m_sync_old_spans_downloaded = 0;
-        m_sync_bad_spans_downloaded = 0;
-        m_sync_download_chain_size = 0;
-        m_sync_download_objects_size = 0;
-      }
-    m_core.set_target_blockchain_height((hshd.current_height));
+      // A handshake or timed sync height is only a claim. It is kept on this connection until
+      // the peer backs it with a chain entry anchored to a block we have; only then may it move
+      // the global target or turn off safe sync mode.
+      if (context.m_sync_height_proven)
+        raise_sync_target(hshd.current_height);
+      else
+        MDEBUG(context << " claimed height " << hshd.current_height << " is not yet backed by a chain entry, not using it as sync target");
     }
     MINFO(context << "Remote blockchain height: " << hshd.current_height << ", id: " << hshd.top_id);
 
@@ -603,6 +589,31 @@ namespace cryptonote
     MLOG_PEER_STATE("requesting callback");
     context.m_num_requested = 0;
     return true;
+  }
+  //------------------------------------------------------------------------------------------------------------------------
+  template<class t_core>
+  void t_cryptonote_protocol_handler<t_core>::raise_sync_target(uint64_t height)
+  {
+    if (height <= m_core.get_target_blockchain_height())
+      return;
+    if (height >= m_core.get_current_blockchain_height() + 5) // don't switch to unsafe mode just for a few blocks
+    {
+      m_core.safesyncmode(false);
+    }
+    if (m_core.get_target_blockchain_height() == 0) // only when sync starts
+    {
+      m_sync_timer.resume();
+      m_sync_timer.reset();
+      m_add_timer.pause();
+      m_add_timer.reset();
+      m_last_add_end_time = 0;
+      m_sync_spans_downloaded = 0;
+      m_sync_old_spans_downloaded = 0;
+      m_sync_bad_spans_downloaded = 0;
+      m_sync_download_chain_size = 0;
+      m_sync_download_objects_size = 0;
+    }
+    m_core.set_target_blockchain_height(height);
   }
   //------------------------------------------------------------------------------------------------------------------------
   template<class t_core>
@@ -1411,8 +1422,8 @@ namespace cryptonote
         return LEVIN_ERROR_CONNECTION;
     }
     context.m_remote_blockchain_height = arg.current_blockchain_height;
-    if (context.m_remote_blockchain_height > m_core.get_target_blockchain_height())
-      m_core.set_target_blockchain_height(context.m_remote_blockchain_height);
+    if (context.m_sync_height_proven)
+      raise_sync_target(context.m_remote_blockchain_height);
 
     std::vector<crypto::hash> block_hashes;
     block_hashes.reserve(arg.blocks.size());
@@ -3045,15 +3056,17 @@ skip:
     }
     context.m_last_response_height -= arg.m_block_ids.size() - n_use_blocks;
 
+    // the chain entry starts from a block we have, so this peer's height is now backed by
+    // evidence and may drive the global sync target
+    context.m_sync_height_proven = true;
+    raise_sync_target(arg.total_height);
+
     if (!request_missing_objects(context, false))
     {
       LOG_ERROR_CCONTEXT("Failed to request missing objects, dropping connection");
       drop_connection(context, false, false);
       return 1;
     }
-
-    if (arg.total_height > m_core.get_target_blockchain_height())
-      m_core.set_target_blockchain_height(arg.total_height);
 
     context.m_num_requested = 0;
     return 1;
@@ -3272,7 +3285,12 @@ skip:
     uint64_t target = 0;
     m_p2p->for_each_connection([&](const connection_context& cntxt, nodetool::peerid_type peer_id, uint32_t support_flags) {
       if (cntxt.m_state >= cryptonote_connection_context::state_synchronizing && cntxt.m_connection_id != context.m_connection_id)
-        target = std::max(target, cntxt.m_remote_blockchain_height);
+      {
+        // an unproven claim only shows the peer is still connected, it can't raise the target
+        const uint64_t height = cntxt.m_sync_height_proven ? cntxt.m_remote_blockchain_height
+          : std::min(cntxt.m_remote_blockchain_height, m_core.get_current_blockchain_height());
+        target = std::max(target, height);
+      }
       return true;
     });
     const uint64_t previous_target = m_core.get_target_blockchain_height();
