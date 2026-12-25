@@ -72,16 +72,19 @@ class test_core : public cryptonote::i_core_events
 public:
   uint64_t target_blockchain_height_updates = 0;
   uint64_t get_objects_calls = 0;
+  uint64_t target_blockchain_height = 1;
+  uint64_t unsafe_sync_requests = 0;
+  std::unordered_set<crypto::hash> known_blocks;
 
   virtual bool is_synchronized() const final { return true; }
   void on_synchronized(){}
-  void safesyncmode(const bool){}
+  void safesyncmode(const bool safe){ if (!safe) ++unsafe_sync_requests; }
   virtual uint64_t get_current_blockchain_height() const final {return 1;}
-  void set_target_blockchain_height(uint64_t) { ++target_blockchain_height_updates; }
+  void set_target_blockchain_height(uint64_t height) { ++target_blockchain_height_updates; target_blockchain_height = height; }
   bool init(const boost::program_options::variables_map& vm) {return true ;}
   bool deinit(){return true;}
   bool get_short_chain_history(std::list<crypto::hash>& ids, uint64_t& current_height) const { return true; }
-  bool have_block(const crypto::hash& id, int *where = NULL) const {return false;}
+  bool have_block(const crypto::hash& id, int *where = NULL) const {return known_blocks.count(id) != 0;}
   bool have_block_unlocked(const crypto::hash& id, int *where = NULL) const {return false;}
   void get_blockchain_top(uint64_t& height, crypto::hash& top_id)const{height=0;top_id=crypto::null_hash;}
   bool handle_incoming_tx(const cryptonote::blobdata& tx_blob, cryptonote::transaction& tx, crypto::hash& txid, cryptonote::tx_verification_context& tvc, cryptonote::relay_method tx_relay, bool relayed) { return true; }
@@ -98,7 +101,7 @@ public:
   bool cleanup_handle_incoming_blocks(bool force_sync = false) { return true; }
   bool check_incoming_block_size(const cryptonote::blobdata& block_blob) const { return true; }
   bool update_checkpoints(const bool skip_dns = false) { return true; }
-  uint64_t get_target_blockchain_height() const { return 1; }
+  uint64_t get_target_blockchain_height() const { return target_blockchain_height; }
   size_t get_block_sync_size(uint64_t height, const uint64_t max_average_of_blocksize_in_queue = 0) const { return BLOCKS_SYNCHRONIZING_DEFAULT_COUNT; }
   virtual void on_transactions_relayed(epee::span<const cryptonote::blobdata> tx_blobs, cryptonote::relay_method tx_relay) {}
   cryptonote::network_type get_nettype() const { return cryptonote::MAINNET; }
@@ -243,6 +246,58 @@ TEST(cryptonote_protocol_handler, validates_sync_data_height)
     EXPECT_EQ(CRYPTONOTE_MAX_BLOCK_NUMBER - 1, valid_context.m_remote_blockchain_height);
     EXPECT_EQ(cryptonote::cryptonote_connection_context::state_normal, valid_context.m_state);
   }
+}
+
+TEST(cryptonote_protocol_handler, unproven_handshake_height_does_not_block_sync)
+{
+  test_core pr_core;
+  test_p2p_endpoint endpoint;
+  cryptonote::t_cryptonote_protocol_handler<test_core> cprotocol(pr_core, &endpoint);
+  ASSERT_FALSE(cprotocol.is_synchronized());
+
+  const auto make_context = [](uint8_t last_octet) {
+    const epee::net_utils::connection_context_base base{
+      boost::uuids::random_generator()(), epee::net_utils::network_address{MAKE_IPV4_ADDRESS_PORT(8, 8, 8, last_octet, 18080)}, false, false};
+    cryptonote::cryptonote_connection_context context;
+    static_cast<epee::net_utils::connection_context_base&>(context) = base;
+    return context;
+  };
+
+  // a peer claims a far higher chain but has not shown any of it
+  cryptonote::cryptonote_connection_context inflated = make_context(1);
+  ASSERT_EQ(epee::net_utils::zone::public_, inflated.m_remote_address.get_zone());
+  cryptonote::CORE_SYNC_DATA inflated_data{};
+  inflated_data.current_height = 1000000;
+  inflated_data.top_id = crypto::hash{{1}};
+  EXPECT_TRUE(cprotocol.process_payload_sync_data(inflated_data, inflated, true));
+  EXPECT_EQ(1000000u, inflated.m_remote_blockchain_height);
+  EXPECT_FALSE(inflated.m_sync_height_proven);
+  EXPECT_EQ(cryptonote::cryptonote_connection_context::state_synchronizing, inflated.m_state);
+  EXPECT_EQ(1u, pr_core.target_blockchain_height);
+  EXPECT_EQ(0u, pr_core.target_blockchain_height_updates);
+  EXPECT_EQ(0u, pr_core.unsafe_sync_requests);
+
+  // an honest peer at our own tip completes synchronization
+  const crypto::hash local_top{{2}};
+  pr_core.known_blocks.insert(local_top);
+  cryptonote::cryptonote_connection_context honest = make_context(2);
+  cryptonote::CORE_SYNC_DATA honest_data{};
+  honest_data.current_height = 1;
+  honest_data.top_id = local_top;
+  EXPECT_TRUE(cprotocol.process_payload_sync_data(honest_data, honest, true));
+  EXPECT_EQ(cryptonote::cryptonote_connection_context::state_normal, honest.m_state);
+  EXPECT_TRUE(cprotocol.is_synchronized());
+  EXPECT_EQ(1u, pr_core.target_blockchain_height);
+
+  // once a peer has backed its height with a chain entry, its later claims count
+  cryptonote::cryptonote_connection_context proven = make_context(3);
+  proven.m_sync_height_proven = true;
+  cryptonote::CORE_SYNC_DATA proven_data{};
+  proven_data.current_height = 100;
+  proven_data.top_id = crypto::hash{{3}};
+  EXPECT_TRUE(cprotocol.process_payload_sync_data(proven_data, proven, true));
+  EXPECT_EQ(100u, pr_core.target_blockchain_height);
+  EXPECT_EQ(1u, pr_core.unsafe_sync_requests);
 }
 
 TEST(cryptonote_protocol_handler, rejects_invalid_object_response_height_before_state_changes)
