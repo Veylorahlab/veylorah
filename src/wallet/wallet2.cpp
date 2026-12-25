@@ -156,12 +156,6 @@ using namespace cryptonote;
 #define FEE_ESTIMATE_GRACE_BLOCKS_2021   10 // estimate fee valid for that many blocks
 #define FEE_ESTIMATE_GRACE_BLOCKS_2026 1000 // estimate fee valid for that many blocks
 
-// Largest response body the wallet accepts from its daemon. The daemon is not
-// trusted with the wallet's memory. A block-sync reply is capped by the daemon at
-// about 100 MB of block data (FIND_BLOCKCHAIN_SUPPLEMENT_MAX_SIZE); this leaves
-// roughly ten times that for every other reply.
-#define WALLET_DAEMON_MAX_RESPONSE_BODY_SIZE ((uint64_t)1024 * 1024 * 1024)
-
 #define SECOND_OUTPUT_RELATEDNESS_THRESHOLD 0.0f
 
 #define SUBADDRESS_LOOKAHEAD_MAJOR 50
@@ -1364,6 +1358,7 @@ crypto::chacha_key derive_cache_key(const crypto::chacha_key& keys_data_key, con
 namespace tools
 {
 constexpr const std::chrono::seconds wallet2::rpc_timeout;
+constexpr const uint64_t wallet2::daemon_max_response_body_size;
 const char* wallet2::tr(const char* str) { return i18n_translate(str, "tools::wallet2"); }
 
 gamma_picker::gamma_picker(const std::vector<uint64_t> &rct_offsets, double shape, double scale):
@@ -1601,7 +1596,7 @@ wallet2::wallet2(network_type nettype, uint64_t kdf_rounds, bool unattended, std
   m_curve_trees(fcmp_pp::curve_trees::curve_trees_v1()),
   m_tree_cache(fcmp_pp::curve_trees::TreeCacheV1(m_curve_trees, m_max_reorg_depth))
 {
-  m_http_client->set_max_response_body_size(WALLET_DAEMON_MAX_RESPONSE_BODY_SIZE);
+  m_http_client->set_max_response_body_size(daemon_max_response_body_size);
 }
 
 wallet2::~wallet2()

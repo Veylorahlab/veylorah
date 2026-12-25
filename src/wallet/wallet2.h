@@ -185,6 +185,13 @@ private:
     friend class wallet_device_callback;
   public:
     static constexpr const std::chrono::seconds rpc_timeout = std::chrono::minutes(3) + std::chrono::seconds(30);
+    // Largest response body the wallet accepts from its daemon; the daemon is not trusted
+    // with the wallet's memory. The biggest legitimate reply is getblocks.bin: the daemon
+    // stops adding blocks once about 100 MB of block data is collected (plus the block
+    // that crosses the line), then adds output indices and up to a batch of pool
+    // transactions. 256 MiB covers that with room to spare; an oversized reply is refused
+    // as soon as its Content-Length is seen.
+    static constexpr const uint64_t daemon_max_response_body_size = (uint64_t)256 * 1024 * 1024;
 
     using RefreshType = wallet2_basic::RefreshType;
     static constexpr RefreshType RefreshFull = wallet2_basic::RefreshFull;
