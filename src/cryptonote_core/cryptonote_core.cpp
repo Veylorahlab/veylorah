@@ -1874,9 +1874,9 @@ namespace cryptonote
     m_blockchain_storage.flush_invalid_blocks();
   }
   //-----------------------------------------------------------------------------------------------
-  bool core::get_txpool_complement(std::vector<crypto::hash> hashes, std::vector<crypto::hash> &inv_txes)
+  bool core::get_txpool_complement(std::vector<crypto::hash> hashes, std::vector<crypto::hash> &inv_txes, size_t max_count)
   {
-    return m_mempool.get_complement(std::move(hashes), inv_txes);
+    return m_mempool.get_complement(std::move(hashes), inv_txes, max_count);
   }
   //-----------------------------------------------------------------------------------------------
   bool core::update_blockchain_pruning()

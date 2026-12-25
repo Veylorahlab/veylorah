@@ -296,3 +296,50 @@ TEST(uri, make_uri_encodes_equals)
   EXPECT_EQ(recipient_name, "name=value");
   EXPECT_EQ(description, "key=value");
 }
+
+TEST(uri, too_long)
+{
+  const std::string prefix = "veylorah:" TEST_ADDRESS "?tx_description=";
+  const std::string fits = prefix + std::string(tools::wallet2::max_uri_length - prefix.size(), 'a');
+  {
+    PARSE_URI(fits, true);
+    EXPECT_EQ(description.size(), tools::wallet2::max_uri_length - prefix.size());
+  }
+  {
+    PARSE_URI(fits + "a", false);
+    EXPECT_NE(error.find("too long"), std::string::npos);
+    EXPECT_LT(error.size(), 256u);
+  }
+}
+
+TEST(uri, errors_do_not_reflect_whole_input)
+{
+  const std::string junk(3000, 'x');
+  {
+    PARSE_URI(junk, false);
+    EXPECT_LT(error.size(), 256u);
+  }
+  {
+    PARSE_URI("veylorah:" + junk, false);
+    EXPECT_LT(error.size(), 256u);
+  }
+  {
+    PARSE_URI("veylorah:" TEST_ADDRESS "?tx_amount=" + junk, false);
+    EXPECT_LT(error.size(), 256u);
+  }
+  {
+    PARSE_URI("veylorah:" TEST_ADDRESS "?" + junk, false);
+    EXPECT_LT(error.size(), 256u);
+  }
+}
+
+TEST(uri, make_uri_respects_length_limit)
+{
+  tools::wallet2 w(cryptonote::TESTNET);
+  std::string error;
+  EXPECT_TRUE(w.make_uri(TEST_ADDRESS, "", 0, std::string(tools::wallet2::max_uri_length, 'a'), "", error).empty());
+  EXPECT_FALSE(error.empty());
+  error.clear();
+  EXPECT_TRUE(w.make_uri(std::string(3000, 'x'), "", 0, "", "", error).empty());
+  EXPECT_LT(error.size(), 256u);
+}
