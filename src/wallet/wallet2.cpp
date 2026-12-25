@@ -1359,6 +1359,7 @@ namespace tools
 {
 constexpr const std::chrono::seconds wallet2::rpc_timeout;
 constexpr const uint64_t wallet2::daemon_max_response_body_size;
+constexpr const size_t wallet2::max_uri_length;
 const char* wallet2::tr(const char* str) { return i18n_translate(str, "tools::wallet2"); }
 
 gamma_picker::gamma_picker(const std::vector<uint64_t> &rct_offsets, double shape, double scale):
@@ -15650,12 +15651,24 @@ std::string wallet2::decrypt_with_view_secret_key(const std::string &ciphertext,
   return pt_str;
 }
 //----------------------------------------------------------------------------------------------------
+namespace
+{
+  // keep caller supplied text short when it is echoed back in an error message
+  std::string uri_error_excerpt(const std::string &s)
+  {
+    static constexpr size_t max_excerpt = 128;
+    if (s.size() <= max_excerpt)
+      return s;
+    return s.substr(0, max_excerpt) + "...";
+  }
+}
+//----------------------------------------------------------------------------------------------------
 std::string wallet2::make_uri(const std::string &address, const std::string &payment_id, uint64_t amount, const std::string &tx_description, const std::string &recipient_name, std::string &error) const
 {
   cryptonote::address_parse_info info;
   if(!get_account_address_from_str(info, nettype(), address))
   {
-    error = std::string("wrong address: ") + address;
+    error = std::string("wrong address: ") + uri_error_excerpt(address);
     return std::string();
   }
 
@@ -15696,6 +15709,12 @@ std::string wallet2::make_uri(const std::string &address, const std::string &pay
     uri += (n_fields++ ? "&" : "?") + std::string("tx_description=") + epee::net_utils::conver_to_url_format(tx_description);
   }
 
+  if (uri.size() > max_uri_length)
+  {
+    error = "URI would be longer than " + std::to_string(max_uri_length) + " bytes";
+    return std::string();
+  }
+
   return uri;
 }
 //----------------------------------------------------------------------------------------------------
@@ -15723,6 +15742,11 @@ bool wallet2::parse_uri_impl(const std::string &uri, const cryptonote::network_t
 {
   static const std::string scheme = "veylorah:";
   static const std::string legacy_scheme = "monero:"; // VEYLORAH-COMPAT: URIs from v0.18 wallets/apps, accepted for one release
+  if (uri.size() > max_uri_length)
+  {
+    error = "URI is too long (" + std::to_string(uri.size()) + " bytes, at most " + std::to_string(max_uri_length) + " allowed)";
+    return false;
+  }
   std::string remainder;
   if (uri.compare(0, scheme.size(), scheme) == 0)
     remainder = uri.substr(scheme.size());
@@ -15730,7 +15754,7 @@ bool wallet2::parse_uri_impl(const std::string &uri, const cryptonote::network_t
     remainder = uri.substr(legacy_scheme.size());
   else
   {
-    error = std::string("URI has wrong scheme (expected \"veylorah:\"): ") + uri;
+    error = std::string("URI has wrong scheme (expected \"veylorah:\"): ") + uri_error_excerpt(uri);
     return false;
   }
   const char *ptr = strchr(remainder.c_str(), '?');
@@ -15739,7 +15763,7 @@ bool wallet2::parse_uri_impl(const std::string &uri, const cryptonote::network_t
   cryptonote::address_parse_info info;
   if(!get_account_address_from_str(info, nettype, address))
   {
-    error = std::string("URI has wrong address: ") + address;
+    error = std::string("URI has wrong address: ") + uri_error_excerpt(address);
     return false;
   }
 
@@ -15765,12 +15789,12 @@ bool wallet2::parse_uri_impl(const std::string &uri, const cryptonote::network_t
     boost::split(kv, arg, boost::is_any_of("="));
     if (kv.size() != 2)
     {
-      error = std::string("URI has wrong parameter: ") + arg;
+      error = std::string("URI has wrong parameter: ") + uri_error_excerpt(arg);
       return false;
     }
     if (have_arg.find(kv[0]) != have_arg.end())
     {
-      error = std::string("URI has more than one instance of " + kv[0]);
+      error = std::string("URI has more than one instance of ") + uri_error_excerpt(kv[0]);
       return false;
     }
     have_arg.insert(kv[0]);
@@ -15779,7 +15803,7 @@ bool wallet2::parse_uri_impl(const std::string &uri, const cryptonote::network_t
     {
       if (!cryptonote::parse_amount(amount, kv[1]))
       {
-        error = std::string("URI has invalid amount: ") + kv[1];
+        error = std::string("URI has invalid amount: ") + uri_error_excerpt(kv[1]);
         return false;
       }
     }
@@ -15793,7 +15817,7 @@ bool wallet2::parse_uri_impl(const std::string &uri, const cryptonote::network_t
       crypto::hash hash;
       if (!wallet2::parse_long_payment_id(kv[1], hash))
       {
-        error = "Invalid payment id: " + kv[1];
+        error = "Invalid payment id: " + uri_error_excerpt(kv[1]);
         return false;
       }
       payment_id = kv[1];
