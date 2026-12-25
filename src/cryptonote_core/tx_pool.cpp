@@ -44,6 +44,7 @@
 #include "int-util.h"
 #include "misc_language.h"
 #include "misc_log_ex.h"
+#include "scope_guard.h"
 #include "tx_verification_utils.h"
 #include "warnings.h"
 #include "common/perf_timer.h"
@@ -199,12 +200,61 @@ namespace cryptonote
       return false;
     }
 
-    const uint64_t fee = get_tx_fee(tx);
+    // `fee` is what the transaction declares and what is stored with it. `policy_fee` is
+    // the part a miner may claim, which is what the fee rules and the pool's ordering use.
+    // The two differ only for a post-quantum deposit (experimental, testnet only).
+    uint64_t fee = get_tx_fee(tx);
+    uint64_t policy_fee = fee;
+
+    const bool pq_payment = tx.is_pq_payment();
+    pq::deposit pq_deposit;
+    const bool pq_deposit_marked = !pq_payment && Blockchain::get_pq_deposit_marker(tx, pq_deposit);
+    if (pq_payment || pq_deposit_marked)
+    {
+      pq::verdict pq_verdict = pq::verdict::OK;
+      if (!kept_by_block)
+      {
+        // Admission: the network and the fork version first, then every PQ rule against
+        // the current pool state, the proof included. A mainnet or stagenet node stops at
+        // NETWORK_FORBIDDEN for a payment, and does not take or relay a deposit either.
+        if (!m_blockchain.pq_permitted())
+          pq_verdict = pq::verdict::NETWORK_FORBIDDEN;
+        else if (!m_blockchain.pq_active(version))
+          pq_verdict = pq::verdict::NOT_ACTIVE;
+        else
+          pq_verdict = m_blockchain.pq_check_tx(tx, version, policy_fee);
+        if (pq_verdict == pq::verdict::OK && pq_payment && have_pq_tags_as_spent(tx, id, version))
+          pq_verdict = pq::verdict::DOUBLE_SPEND;
+      }
+      else if (pq_payment)
+      {
+        // From a popped block: valid when it was mined; only its fee is needed here.
+        pq::payment parsed;
+        blobdata parsed_from;
+        pq_verdict = m_blockchain.pq_parse_payment(tx, version, parsed, parsed_from);
+        policy_fee = pq_verdict == pq::verdict::OK ? parsed.miner_fee() : 0;
+      }
+      if (pq_verdict != pq::verdict::OK)
+      {
+        LOG_PRINT_L1("Transaction " << id << " refused by the PQ rules: " << pq::to_string(pq_verdict));
+        tvc.m_verifivation_failed = true;
+        tvc.m_double_spend = pq_verdict == pq::verdict::DOUBLE_SPEND;
+        tvc.m_invalid_input = !tvc.m_double_spend;
+        // Stale roots, spent tags and the like happen in normal operation.
+        tvc.m_no_drop_offense = pq_verdict == pq::verdict::DOUBLE_SPEND || pq_verdict == pq::verdict::UNKNOWN_ANCHOR
+          || pq_verdict == pq::verdict::DUPLICATE_OUTPUT || pq_verdict == pq::verdict::NOT_ACTIVE
+          || pq_verdict == pq::verdict::POOL_UNDERFLOW || pq_verdict == pq::verdict::NETWORK_FORBIDDEN;
+        return false;
+      }
+      if (pq_payment)
+        fee = policy_fee; // a payment declares its fee in the frame; the miner's part is what is not paid out
+    }
+
     bool fee_good = false;
     try
     {
       fee_good = kept_by_block ||
-        (check_pool_capacity(id, tx_weight, fee) && m_blockchain.check_fee(tx_weight, fee));
+        (check_pool_capacity(id, tx_weight, policy_fee) && m_blockchain.check_fee(tx_weight, policy_fee));
     }
     catch(...) {}
     if (!fee_good) // if fee calculation failed or fee in relayed tx is too low...
@@ -215,7 +265,7 @@ namespace cryptonote
       return false;
     }
 
-    size_t tx_extra_size = tx.extra.size();
+    size_t tx_extra_size = pq_payment ? 0 : tx.extra.size(); // a PQ payment keeps its frame there
     if (!kept_by_block && tx_extra_size > MAX_TX_EXTRA_SIZE)
     {
       LOG_PRINT_L1("transaction tx-extra is too big: " << tx_extra_size << " bytes, the limit is: " << MAX_TX_EXTRA_SIZE);
@@ -243,7 +293,7 @@ namespace cryptonote
       return false;
     }
 
-    if (version && version > HF_VERSION_FCMP_PLUS_PLUS)
+    if (!pq_payment && version && version > HF_VERSION_FCMP_PLUS_PLUS)
     {
       // TODO: do more cheap semantics checks earlier. This is here to protect overloading have_tx_keyimges_as_spent with many DB reads.
       if (tx.vin.empty() || tx.vin.size() > FCMP_PLUS_PLUS_MAX_INPUTS)
@@ -287,7 +337,8 @@ namespace cryptonote
     uint64_t max_used_block_height = 0;
     cryptonote::txpool_tx_meta_t meta{};
     meta.valid_input_verification_id = valid_input_verification_id;
-    const bool ch_inp_res = check_tx_inputs([&tx]()->cryptonote::transaction&{ return tx; }, id,
+    // A PQ payment has no inputs to check: its spent tags and proof were checked above.
+    const bool ch_inp_res = pq_payment || check_tx_inputs([&tx]()->cryptonote::transaction&{ return tx; }, id,
       meta.valid_input_verification_id, max_used_block_height, max_used_block_id, tvc, kept_by_block);
     if(!ch_inp_res)
     {
@@ -394,7 +445,7 @@ namespace cryptonote
 
           m_blockchain.remove_txpool_tx(id);
           m_blockchain.add_txpool_tx(id, blob, meta);
-          add_tx_to_transient_lists(id, meta.fee / (double)(tx_weight ? tx_weight : 1), receive_time, !meta.matches(relay_category::broadcasted));
+          add_tx_to_transient_lists(id, policy_fee / (double)(tx_weight ? tx_weight : 1), receive_time, !meta.matches(relay_category::broadcasted));
         }
         else if (meta.nic_verified_hf_version != version)
         {
@@ -561,8 +612,35 @@ namespace cryptonote
       MINFO("Pool weight after pruning is larger than limit: " << m_txpool_weight << "/" << bytes);
   }
   //---------------------------------------------------------------------------------
+  bool tx_memory_pool::have_pq_tags_as_spent(const transaction_prefix &tx, const crypto::hash &id, uint8_t version) const
+  {
+    pq::payment p;
+    blobdata parsed_from;
+    if (m_blockchain.pq_parse_payment(tx, version, p, parsed_from) != pq::verdict::OK)
+      return false;
+    for (const pq::digest &tag : p.tags)
+    {
+      const auto it = m_pq_spent_tags.find(tag);
+      if (it != m_pq_spent_tags.end() && it->second != id)
+        return true;
+    }
+    return false;
+  }
+  //---------------------------------------------------------------------------------
   bool tx_memory_pool::insert_key_images(const transaction_prefix &tx, const crypto::hash &id, relay_method tx_relay)
   {
+    if (tx.is_pq_payment())
+    {
+      // The spent tags of a PQ payment play the part of key images. The first payment in
+      // the pool to reveal a tag keeps it; one from a block may share it.
+      pq::payment p;
+      blobdata parsed_from;
+      if (m_blockchain.pq_parse_payment(tx, m_blockchain.get_current_hard_fork_version(), p, parsed_from) == pq::verdict::OK)
+        for (const pq::digest &tag : p.tags)
+          m_pq_spent_tags.emplace(tag, id);
+      ++m_cookie;
+      return true;
+    }
     for(const auto& in: tx.vin)
     {
       CHECKED_GET_SPECIFIC_VARIANT(in, const txin_to_key, txin, false);
@@ -596,6 +674,13 @@ namespace cryptonote
   {
     CRITICAL_REGION_LOCAL(m_transactions_lock);
     CRITICAL_REGION_LOCAL1(m_blockchain);
+    if (tx.is_pq_payment())
+    {
+      for (auto it = m_pq_spent_tags.begin(); it != m_pq_spent_tags.end(); )
+        it = it->second == actual_hash ? m_pq_spent_tags.erase(it) : std::next(it);
+      ++m_cookie;
+      return true;
+    }
     // ND: Speedup
     for(const txin_v& vi: tx.vin)
     {
@@ -770,22 +855,27 @@ namespace cryptonote
     return true;
   }
   //---------------------------------------------------------------------------------
-  bool tx_memory_pool::get_complement(std::vector<crypto::hash> hashes, std::vector<crypto::hash> &inv_txes) const
+  bool tx_memory_pool::get_complement(std::vector<crypto::hash> hashes, std::vector<crypto::hash> &inv_txes, size_t max_count) const
   {
+    if (max_count == 0)
+      return true;
+
     CRITICAL_REGION_LOCAL(m_transactions_lock);
     CRITICAL_REGION_LOCAL1(m_blockchain);
 
     // Sort so we can do binary search later
     std::sort(hashes.begin(), hashes.end());
 
-    m_blockchain.for_all_txpool_txes([this, &hashes, &inv_txes](const crypto::hash &txid, const txpool_tx_meta_t &meta, const cryptonote::blobdata_ref*) {
+    // the walk stops as soon as the reply is full, so the work done for one request is bounded
+    // by the reply size rather than by the size of the pool
+    m_blockchain.for_all_txpool_txes([this, &hashes, &inv_txes, max_count](const crypto::hash &txid, const txpool_tx_meta_t &meta, const cryptonote::blobdata_ref*) {
       // Do binary search for our pool TXID in given list, skip to next if already present
       const auto hash_it = std::lower_bound(hashes.cbegin(), hashes.cend(), txid);
       if (hash_it != hashes.cend() && *hash_it == txid)
         return true;
 
       inv_txes.push_back(txid);
-      return true;
+      return inv_txes.size() < max_count;
     }, false, cryptonote::relay_category::broadcasted);
     return true;
   }
@@ -1200,6 +1290,11 @@ namespace cryptonote
         cryptonote::transaction tx;
         if (is_transaction_ready_to_go(meta, e.id, txblob, tx))
         {
+          // PQ payments and deposits change what a block may pay its miner in ways an
+          // external template builder does not know about, so they are not offered to one.
+          pq::deposit pq_deposit;
+          if (m_blockchain.pq_permitted() && (tx.is_pq_payment() || Blockchain::get_pq_deposit_marker(tx, pq_deposit)))
+            continue;
           if (have_key_images(k_images, tx))
             continue;
           append_key_images(k_images, tx);
@@ -1559,6 +1654,14 @@ namespace cryptonote
       bool parsed;
     } lazy_tx(txblob, txid, tx);
 
+    // A PQ payment is checked against the pool state where it is used: the block template
+    // applies it to a scratch PQ block, which decides.
+    if (cryptonote::get_tx_version(txblob) == pq::PQ_TX_VERSION && m_blockchain.pq_permitted())
+    {
+      lazy_tx();
+      return tx.is_pq_payment();
+    }
+
     const std::uint64_t top_block_height{m_blockchain.get_current_blockchain_height() - 1};
     const crypto::hash top_block_hash{m_blockchain.get_block_id_by_height(top_block_height)};
 
@@ -1722,6 +1825,12 @@ namespace cryptonote
 
     LockedTXN lock(m_blockchain.get_db());
 
+    // Post-quantum payments and deposits (experimental, testnet only) are tried on a
+    // scratch PQ block, exactly as block validation will apply them, and the scratch block
+    // is thrown away afterwards. Where they are not active this does nothing.
+    const bool pq_template = m_blockchain.pq_begin_block(version);
+    const epee::scope_guard pq_template_guard([this]() { m_blockchain.pq_abort_block(); });
+
     auto sorted_it = m_txs_by_fee_and_receive_time.begin();
     for (; sorted_it != m_txs_by_fee_and_receive_time.end(); ++sorted_it)
     {
@@ -1825,9 +1934,36 @@ namespace cryptonote
         continue;
       }
 
+      // What the miner may claim from this transaction. Less than the declared fee only
+      // for a PQ deposit, whose amount goes to the PQ pool.
+      uint64_t miner_fee = meta.fee;
+      if (pq_template)
+      {
+        // The readiness check above parses the transaction only when it needs to; the PQ
+        // rules always need it.
+        if (tx.vin.empty() && !tx.is_pq_payment() && !parse_and_validate_tx_from_blob(txblob, tx))
+        {
+          LOG_PRINT_L2("  failed to parse");
+          continue;
+        }
+        const pq::verdict pq_verdict = m_blockchain.pq_apply_tx(tx, version, meta.fee, miner_fee);
+        if (pq_verdict != pq::verdict::OK)
+        {
+          LOG_PRINT_L2("  refused by the PQ rules: " << pq::to_string(pq_verdict));
+          continue;
+        }
+      }
+      else if (tx.is_pq_payment())
+      {
+        LOG_PRINT_L2("  PQ payments are not active");
+        continue;
+      }
+      if (version >= 5)
+        coinbase -= meta.fee - miner_fee;
+
       bl.tx_hashes.push_back(sorted_it->get_right());
       total_weight += meta.weight;
-      fee += meta.fee;
+      fee += miner_fee;
       best_coinbase = coinbase;
       append_key_images(k_images, tx);
       LOG_PRINT_L2("  added, new block weight " << total_weight << "/" << max_total_weight << ", coinbase " << print_money(best_coinbase));
@@ -2031,6 +2167,7 @@ namespace cryptonote
     m_removed_txs_by_time.clear();
     m_removed_txs_start_time = (time_t)0;
     m_spent_key_images.clear();
+    m_pq_spent_tags.clear();
     m_txpool_weight = 0;
     std::vector<crypto::hash> remove;
 

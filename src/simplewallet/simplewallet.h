@@ -177,6 +177,13 @@ namespace cryptonote
     bool sweep_below(const std::vector<std::string> &args);
     bool sweep_single(const std::vector<std::string> &args);
     bool sweep_unmixable(const std::vector<std::string> &args);
+    bool pq_deposit(const std::vector<std::string> &args);
+    bool pq_ensure_keys();
+    bool pq_address(const std::vector<std::string> &args);
+    bool pq_seed(const std::vector<std::string> &args);
+    bool pq_balance(const std::vector<std::string> &args);
+    bool pq_send(const std::vector<std::string> &args);
+    bool pq_withdraw(const std::vector<std::string> &args);
     bool donate(const std::vector<std::string> &args);
     bool sign_transfer(const std::vector<std::string> &args);
     bool submit_transfer(const std::vector<std::string> &args);

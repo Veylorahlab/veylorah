@@ -156,12 +156,6 @@ using namespace cryptonote;
 #define FEE_ESTIMATE_GRACE_BLOCKS_2021   10 // estimate fee valid for that many blocks
 #define FEE_ESTIMATE_GRACE_BLOCKS_2026 1000 // estimate fee valid for that many blocks
 
-// Largest response body the wallet accepts from its daemon. The daemon is not
-// trusted with the wallet's memory. A block-sync reply is capped by the daemon at
-// about 100 MB of block data (FIND_BLOCKCHAIN_SUPPLEMENT_MAX_SIZE); this leaves
-// roughly ten times that for every other reply.
-#define WALLET_DAEMON_MAX_RESPONSE_BODY_SIZE ((uint64_t)1024 * 1024 * 1024)
-
 #define SECOND_OUTPUT_RELATEDNESS_THRESHOLD 0.0f
 
 #define SUBADDRESS_LOOKAHEAD_MAJOR 50
@@ -570,6 +564,7 @@ struct options {
   const command_line::arg_descriptor<bool> daemon_ssl_allow_chained = {"daemon-ssl-allow-chained", tools::wallet2::tr("Allow user (via --daemon-ssl-ca-certificates) chain certificates"), false};
   const command_line::arg_descriptor<bool> testnet = {"testnet", tools::wallet2::tr("For testnet. Daemon must also be launched with --testnet flag"), false};
   const command_line::arg_descriptor<bool> stagenet = {"stagenet", tools::wallet2::tr("For stagenet. Daemon must also be launched with --stagenet flag"), false};
+  const command_line::arg_descriptor<bool> regtest = {"regtest", tools::wallet2::tr("For regression testing. Daemon must also be launched with --regtest flag. Addresses look like mainnet addresses; never use with a mainnet daemon"), false};
   const command_line::arg_descriptor<std::string, false, true, 2> shared_ringdb_dir = {
     "shared-ringdb-dir", tools::wallet2::tr("Set shared ring database path"),
     get_default_ringdb_path(),
@@ -639,7 +634,14 @@ std::unique_ptr<tools::wallet2> make_basic(const boost::program_options::variabl
 #ifdef VEYLORAH_PUBLIC_FCMP_TESTNET
   THROW_WALLET_EXCEPTION_IF(!testnet, tools::error::wallet_internal_error, "This is a PUBLIC FCMP++ TESTNET build: use --testnet (mainnet is refused)");
 #endif
-  const network_type nettype = testnet ? TESTNET : stagenet ? STAGENET : MAINNET;
+  // --regtest: the wallet of a --regtest daemon. It uses the regtest network type, so it
+  // follows the same rules as that daemon, the test-only ones included.
+  const bool regtest = command_line::get_arg(vm, opts.regtest);
+  THROW_WALLET_EXCEPTION_IF(regtest && testnet, tools::error::wallet_internal_error, "Can't specify more than one of --testnet and --regtest");
+#ifdef VEYLORAH_PUBLIC_FCMP_TESTNET
+  THROW_WALLET_EXCEPTION_IF(regtest, tools::error::wallet_internal_error, "This is a PUBLIC FCMP++ TESTNET build: use --testnet");
+#endif
+  const network_type nettype = testnet ? TESTNET : stagenet ? STAGENET : regtest ? FAKECHAIN : MAINNET;
   const uint64_t kdf_rounds = command_line::get_arg(vm, opts.kdf_rounds);
   THROW_WALLET_EXCEPTION_IF(kdf_rounds == 0, tools::error::wallet_internal_error, "KDF rounds must not be 0");
 
@@ -859,7 +861,14 @@ std::pair<std::unique_ptr<tools::wallet2>, tools::password_container> generate_f
 #ifdef VEYLORAH_PUBLIC_FCMP_TESTNET
   THROW_WALLET_EXCEPTION_IF(!testnet, tools::error::wallet_internal_error, "This is a PUBLIC FCMP++ TESTNET build: use --testnet (mainnet is refused)");
 #endif
-  const network_type nettype = testnet ? TESTNET : stagenet ? STAGENET : MAINNET;
+  // --regtest: the wallet of a --regtest daemon. It uses the regtest network type, so it
+  // follows the same rules as that daemon, the test-only ones included.
+  const bool regtest = command_line::get_arg(vm, opts.regtest);
+  THROW_WALLET_EXCEPTION_IF(regtest && testnet, tools::error::wallet_internal_error, "Can't specify more than one of --testnet and --regtest");
+#ifdef VEYLORAH_PUBLIC_FCMP_TESTNET
+  THROW_WALLET_EXCEPTION_IF(regtest, tools::error::wallet_internal_error, "This is a PUBLIC FCMP++ TESTNET build: use --testnet");
+#endif
+  const network_type nettype = testnet ? TESTNET : stagenet ? STAGENET : regtest ? FAKECHAIN : MAINNET;
 
   /* GET_FIELD_FROM_JSON_RETURN_ON_ERROR Is a generic macro that can return
   false. Gcc will coerce this into unique_ptr(nullptr), but clang correctly
@@ -1301,6 +1310,7 @@ bool get_pruned_tx(const cryptonote::COMMAND_RPC_GET_TRANSACTIONS::entry &entry,
     // if the hash was given, check it matches
     CHECK_AND_ASSERT_MES(entry.tx_hash.empty() || epee::string_tools::pod_to_hex(tx_hash) == entry.tx_hash, false,
         "Response claims a different hash than the data yields");
+    tools::wallet::pq_withdrawal_to_received_form(tx);
     return true;
   }
   // case of a pruned tx with its prunable data hash
@@ -1364,6 +1374,8 @@ crypto::chacha_key derive_cache_key(const crypto::chacha_key& keys_data_key, con
 namespace tools
 {
 constexpr const std::chrono::seconds wallet2::rpc_timeout;
+constexpr const uint64_t wallet2::daemon_max_response_body_size;
+constexpr const size_t wallet2::max_uri_length;
 const char* wallet2::tr(const char* str) { return i18n_translate(str, "tools::wallet2"); }
 
 gamma_picker::gamma_picker(const std::vector<uint64_t> &rct_offsets, double shape, double scale):
@@ -1593,6 +1605,8 @@ wallet2::wallet2(network_type nettype, uint64_t kdf_rounds, bool unattended, std
   m_offline(false),
   m_rpc_version(0),
   m_export_format(ExportFormat::Binary),
+  m_pq_seed{},
+  m_pq_seed_set(false),
   m_enable_multisig(false),
   m_pool_info_query_time(0),
   m_secondary_pool_info_query_time(0),
@@ -1601,7 +1615,11 @@ wallet2::wallet2(network_type nettype, uint64_t kdf_rounds, bool unattended, std
   m_curve_trees(fcmp_pp::curve_trees::curve_trees_v1()),
   m_tree_cache(fcmp_pp::curve_trees::TreeCacheV1(m_curve_trees, m_max_reorg_depth))
 {
-  m_http_client->set_max_response_body_size(WALLET_DAEMON_MAX_RESPONSE_BODY_SIZE);
+  m_http_client->set_max_response_body_size(daemon_max_response_body_size);
+  // Blocks of the test network and regtest can hold post-quantum payments (experimental,
+  // testnet only), which the wallet has to be able to step over while scanning. This does
+  // nothing for a mainnet or stagenet wallet.
+  pq::enable_tx_parsing(pq::network_from_node(static_cast<uint8_t>(nettype)));
 }
 
 wallet2::~wallet2()
@@ -1617,6 +1635,11 @@ bool wallet2::has_testnet_option(const boost::program_options::variables_map& vm
 bool wallet2::has_stagenet_option(const boost::program_options::variables_map& vm)
 {
   return command_line::get_arg(vm, options().stagenet);
+}
+
+bool wallet2::has_regtest_option(const boost::program_options::variables_map& vm)
+{
+  return command_line::get_arg(vm, options().regtest);
 }
 
 bool wallet2::has_proxy_option() const
@@ -1655,6 +1678,7 @@ void wallet2::init_options(boost::program_options::options_description& desc_par
   command_line::add_arg(desc_params, opts.daemon_ssl_allow_chained);
   command_line::add_arg(desc_params, opts.testnet);
   command_line::add_arg(desc_params, opts.stagenet);
+  command_line::add_arg(desc_params, opts.regtest);
   command_line::add_arg(desc_params, opts.shared_ringdb_dir);
   command_line::add_arg(desc_params, opts.kdf_rounds);
   mms::message_store::init_options(desc_params);
@@ -3398,6 +3422,7 @@ void wallet2::process_pool_info_extent(const cryptonote::COMMAND_RPC_GET_BLOCKS_
     cryptonote::transaction tx;
     THROW_WALLET_EXCEPTION_IF(!cryptonote::parse_and_validate_tx_base_from_blob(pool_tx.tx_blob, tx, true),
         error::wallet_internal_error, "Failed to validate transaction base from daemon");
+    wallet::pq_withdrawal_to_received_form(tx);
     added_pool_txs.emplace_back(std::move(tx), pool_tx.tx_hash, pool_tx.double_spend_seen);
   }
 
@@ -4137,6 +4162,15 @@ void wallet2::refresh(bool trusted_daemon, uint64_t start_height, uint64_t & blo
 //----------------------------------------------------------------------------------------------------
 void check_block_hard_fork_version(cryptonote::network_type nettype, uint8_t hf_version, uint64_t height, bool &wallet_is_outdated, bool &daemon_is_outdated)
 {
+  // A regtest chain has whatever fork heights its daemon was started with: there is no
+  // table to hold it to.
+  if (nettype == FAKECHAIN)
+  {
+    wallet_is_outdated = false;
+    daemon_is_outdated = false;
+    return;
+  }
+
   const size_t wallet_num_hard_forks = nettype == TESTNET ? num_testnet_hard_forks
     : nettype == STAGENET ? num_stagenet_hard_forks : num_mainnet_hard_forks;
   const hardfork_t *wallet_hard_forks = nettype == TESTNET ? testnet_hard_forks
@@ -4327,6 +4361,8 @@ bool wallet2::parse_tx_batches(const std::vector<cryptonote::block_complete_entr
           boost::unique_lock<boost::mutex> lock(error_lock);
           error = true;
         }
+        else
+          wallet::pq_withdrawal_to_received_form(parsed_blocks[p.block_idx].txes[p.tx_idx]);
       }
     }, true);
   }
@@ -5457,6 +5493,15 @@ boost::optional<wallet2::keys_file_data> wallet2::get_keys_file_data(const crypt
   value2.SetInt(m_export_format);
   json.AddMember("export_format", value2, json.GetAllocator());
 
+  // Post-quantum (experimental, testnet only) seed. Never written to a watch-only or
+  // background keys file.
+  if (m_pq_seed_set && !watch_only && !background_keys_file)
+  {
+    const std::string pq_seed_hex = epee::string_tools::buff_to_hex_nodelimer(std::string(reinterpret_cast<const char *>(m_pq_seed.data()), m_pq_seed.size()));
+    value.SetString(pq_seed_hex.c_str(), pq_seed_hex.length(), json.GetAllocator());
+    json.AddMember("pq_seed", value, json.GetAllocator());
+  }
+
   value2.SetInt(false);
   json.AddMember("load_deprecated_formats", value2, json.GetAllocator());
 
@@ -5920,6 +5965,20 @@ bool wallet2::load_keys_buf(const std::string& keys_buf, const epee::wipeable_st
     GET_FIELD_FROM_JSON_RETURN_ON_ERROR(json, device_derivation_path, std::string, String, false, std::string());
     m_device_derivation_path = field_device_derivation_path;
     
+    m_pq_seed_set = false;
+    m_pq_seed.fill(0);
+    if (json.HasMember("pq_seed") && json["pq_seed"].IsString())
+    {
+      std::string pq_seed_bin;
+      if (epee::string_tools::parse_hexstr_to_binbuff(std::string(json["pq_seed"].GetString(), json["pq_seed"].GetStringLength()), pq_seed_bin)
+          && pq_seed_bin.size() == m_pq_seed.size())
+      {
+        memcpy(m_pq_seed.data(), pq_seed_bin.data(), m_pq_seed.size());
+        m_pq_seed_set = true;
+      }
+      memwipe(&pq_seed_bin[0], pq_seed_bin.size());
+    }
+
     if (json.HasMember("original_keys_available"))
     {
       GET_FIELD_FROM_JSON_RETURN_ON_ERROR(json, original_keys_available, int, Int, false, false);
@@ -7089,6 +7148,16 @@ bool wallet2::check_version(uint32_t *version, bool *wallet_is_outdated, bool *d
 //----------------------------------------------------------------------------------------------------
 bool wallet2::check_hard_fork_version(cryptonote::network_type nettype, const std::vector<std::pair<uint8_t, uint64_t>> &daemon_hard_forks, const uint64_t height, const uint64_t target_height, bool *wallet_is_outdated, bool *daemon_is_outdated)
 {
+  // A regtest chain has whatever fork heights its daemon was started with (see above).
+  if (nettype == FAKECHAIN && !daemon_hard_forks.empty() && daemon_hard_forks.back().first >= HF_VERSION_FCMP_PLUS_PLUS)
+  {
+    if (wallet_is_outdated)
+      *wallet_is_outdated = false;
+    if (daemon_is_outdated)
+      *daemon_is_outdated = false;
+    return true;
+  }
+
   const size_t wallet_num_hard_forks = nettype == TESTNET ? num_testnet_hard_forks
     : nettype == STAGENET ? num_stagenet_hard_forks : num_mainnet_hard_forks;
   const hardfork_t *wallet_hard_forks = nettype == TESTNET ? testnet_hard_forks
@@ -9869,7 +9938,7 @@ void wallet2::get_outs(std::vector<std::vector<tools::wallet2::get_outs_entry>> 
 
       {
         const boost::lock_guard<boost::recursive_mutex> lock{m_daemon_rpc_mutex};
-        bool r = net_utils::invoke_http_json_rpc("/json_rpc", "get_output_distribution", req_t, resp_t, *m_http_client, rpc_timeout * 1000);
+        bool r = net_utils::invoke_http_json_rpc("/json_rpc", "get_output_distribution", req_t, resp_t, *m_http_client, rpc_timeout);
         THROW_ON_RPC_RESPONSE_ERROR(r, {}, resp_t, "get_output_distribution", error::get_output_distribution, get_rpc_status(m_trusted_daemon, resp_t.status));
       }
 
@@ -11035,6 +11104,78 @@ static uint32_t get_count_above(const std::vector<wallet2::transfer_details> &tr
 // This system allows for sending (almost) the entire balance, since it does
 // not generate spurious change in all txes, thus decreasing the instantaneous
 // usable balance.
+std::vector<wallet2::pending_tx> wallet2::create_pq_deposit_transaction(
+  uint64_t amount,
+  const std::array<uint8_t, 32> &opening,
+  fee_priority priority,
+  uint32_t subaddr_account)
+{
+  // Network first. On mainnet and stagenet a deposit marker means nothing and the amount
+  // would be an ordinary fee, so no such transaction is ever built there.
+  const pq::network pq_network = pq::network_from_node(static_cast<uint8_t>(m_nettype));
+  THROW_WALLET_EXCEPTION_IF(!pq::network_permitted(pq_network), error::wallet_internal_error,
+    "Post-quantum deposits exist on the test network and regtest only");
+  THROW_WALLET_EXCEPTION_IF(!use_fork_rules(pq::HF_VERSION_PQ_PAYMENT, 0), error::wallet_internal_error,
+    "Post-quantum payments are not active on this chain yet");
+  THROW_WALLET_EXCEPTION_IF(amount == 0, error::wallet_internal_error, "The deposit amount is zero");
+  THROW_WALLET_EXCEPTION_IF(m_multisig || watch_only(), error::wallet_internal_error,
+    "Post-quantum deposits need a full, single-signer wallet");
+
+  boost::lock_guard refresh_lock(m_refresh_mutex);
+
+  hw::device &hwdev = m_account.get_device();
+  boost::unique_lock<hw::device> hwdev_lock (hwdev);
+  hw::reset_mode rst(hwdev);
+
+  // Build an ordinary payment to ourselves of the amount plus the fee for the bytes the
+  // marker adds, then turn that payment into fee. Inputs, change and the real fee are
+  // chosen by the normal transfer code and are not touched.
+  const rct::xmr_amount fee_per_weight = get_fee_per_weight_from_priority(priority, *this);
+  const uint64_t marker_fee = 2 * pq::DEPOSIT_MARKER_LEN * fee_per_weight;
+  THROW_WALLET_EXCEPTION_IF(amount > std::numeric_limits<uint64_t>::max() - marker_fee, error::wallet_internal_error,
+    "The deposit amount is too large");
+  const uint64_t carried = amount + marker_fee;
+
+  cryptonote::tx_destination_entry self;
+  self.addr = get_subaddress({subaddr_account, 0});
+  self.is_subaddress = false;
+  self.amount = carried;
+
+  auto tx_proposals = tools::wallet::make_carrot_transaction_proposals_wallet2_transfer(::get_transfers(*this),
+    carrot::subaddress_map_legacy(m_subaddresses),
+    {self},
+    fee_per_weight,
+    /*extra=*/{},
+    subaddr_account,
+    /*subaddr_indices=*/{},
+    ignore_outputs_above(),
+    ignore_outputs_below(),
+    /*max_n_inputs=*/0,
+    /*subtract_fee_from_outputs=*/{},
+    get_top_block_index(*this),
+    m_nettype);
+  THROW_WALLET_EXCEPTION_IF(tx_proposals.size() != 1, error::wallet_internal_error,
+    "A post-quantum deposit must fit one transaction; consolidate outputs first");
+
+  carrot::CarrotTransactionProposalV1 &tx_proposal = tx_proposals.front();
+  size_t matches = 0;
+  for (auto &payment : tx_proposal.normal_payment_proposals)
+    if (payment.amount == carried && matches++ == 0)
+      payment.amount = 0;
+  if (matches == 0)
+    for (auto &payment : tx_proposal.selfsend_payment_proposals)
+      if (payment.amount == carried && matches++ == 0)
+        payment.amount = 0;
+  THROW_WALLET_EXCEPTION_IF(matches != 1, error::wallet_internal_error,
+    "Could not identify the payment that carries the deposit");
+  THROW_WALLET_EXCEPTION_IF(tx_proposal.fee > std::numeric_limits<uint64_t>::max() - carried, error::wallet_internal_error,
+    "The deposit amount is too large");
+  tx_proposal.fee += carried;
+  pq::append_deposit(tx_proposal.extra, pq::deposit{opening, amount});
+
+  return carrot_tx_proposals_to_pending_txs(tx_proposals, *this);
+}
+
 std::vector<wallet2::pending_tx> wallet2::create_transactions_2(
   std::vector<cryptonote::tx_destination_entry> dsts,
   const size_t fake_outs_count,
@@ -15655,12 +15796,24 @@ std::string wallet2::decrypt_with_view_secret_key(const std::string &ciphertext,
   return pt_str;
 }
 //----------------------------------------------------------------------------------------------------
+namespace
+{
+  // keep caller supplied text short when it is echoed back in an error message
+  std::string uri_error_excerpt(const std::string &s)
+  {
+    static constexpr size_t max_excerpt = 128;
+    if (s.size() <= max_excerpt)
+      return s;
+    return s.substr(0, max_excerpt) + "...";
+  }
+}
+//----------------------------------------------------------------------------------------------------
 std::string wallet2::make_uri(const std::string &address, const std::string &payment_id, uint64_t amount, const std::string &tx_description, const std::string &recipient_name, std::string &error) const
 {
   cryptonote::address_parse_info info;
   if(!get_account_address_from_str(info, nettype(), address))
   {
-    error = std::string("wrong address: ") + address;
+    error = std::string("wrong address: ") + uri_error_excerpt(address);
     return std::string();
   }
 
@@ -15701,6 +15854,12 @@ std::string wallet2::make_uri(const std::string &address, const std::string &pay
     uri += (n_fields++ ? "&" : "?") + std::string("tx_description=") + epee::net_utils::conver_to_url_format(tx_description);
   }
 
+  if (uri.size() > max_uri_length)
+  {
+    error = "URI would be longer than " + std::to_string(max_uri_length) + " bytes";
+    return std::string();
+  }
+
   return uri;
 }
 //----------------------------------------------------------------------------------------------------
@@ -15728,6 +15887,11 @@ bool wallet2::parse_uri_impl(const std::string &uri, const cryptonote::network_t
 {
   static const std::string scheme = "veylorah:";
   static const std::string legacy_scheme = "monero:"; // VEYLORAH-COMPAT: URIs from v0.18 wallets/apps, accepted for one release
+  if (uri.size() > max_uri_length)
+  {
+    error = "URI is too long (" + std::to_string(uri.size()) + " bytes, at most " + std::to_string(max_uri_length) + " allowed)";
+    return false;
+  }
   std::string remainder;
   if (uri.compare(0, scheme.size(), scheme) == 0)
     remainder = uri.substr(scheme.size());
@@ -15735,7 +15899,7 @@ bool wallet2::parse_uri_impl(const std::string &uri, const cryptonote::network_t
     remainder = uri.substr(legacy_scheme.size());
   else
   {
-    error = std::string("URI has wrong scheme (expected \"veylorah:\"): ") + uri;
+    error = std::string("URI has wrong scheme (expected \"veylorah:\"): ") + uri_error_excerpt(uri);
     return false;
   }
   const char *ptr = strchr(remainder.c_str(), '?');
@@ -15744,7 +15908,7 @@ bool wallet2::parse_uri_impl(const std::string &uri, const cryptonote::network_t
   cryptonote::address_parse_info info;
   if(!get_account_address_from_str(info, nettype, address))
   {
-    error = std::string("URI has wrong address: ") + address;
+    error = std::string("URI has wrong address: ") + uri_error_excerpt(address);
     return false;
   }
 
@@ -15770,12 +15934,12 @@ bool wallet2::parse_uri_impl(const std::string &uri, const cryptonote::network_t
     boost::split(kv, arg, boost::is_any_of("="));
     if (kv.size() != 2)
     {
-      error = std::string("URI has wrong parameter: ") + arg;
+      error = std::string("URI has wrong parameter: ") + uri_error_excerpt(arg);
       return false;
     }
     if (have_arg.find(kv[0]) != have_arg.end())
     {
-      error = std::string("URI has more than one instance of " + kv[0]);
+      error = std::string("URI has more than one instance of ") + uri_error_excerpt(kv[0]);
       return false;
     }
     have_arg.insert(kv[0]);
@@ -15784,7 +15948,7 @@ bool wallet2::parse_uri_impl(const std::string &uri, const cryptonote::network_t
     {
       if (!cryptonote::parse_amount(amount, kv[1]))
       {
-        error = std::string("URI has invalid amount: ") + kv[1];
+        error = std::string("URI has invalid amount: ") + uri_error_excerpt(kv[1]);
         return false;
       }
     }
@@ -15798,7 +15962,7 @@ bool wallet2::parse_uri_impl(const std::string &uri, const cryptonote::network_t
       crypto::hash hash;
       if (!wallet2::parse_long_payment_id(kv[1], hash))
       {
-        error = "Invalid payment id: " + kv[1];
+        error = "Invalid payment id: " + uri_error_excerpt(kv[1]);
         return false;
       }
       payment_id = kv[1];

@@ -66,6 +66,8 @@ set(unit_tests_sources
   fake_pruned_blockchain.cpp
   fcmp_pp.cpp
   json_serialization.cpp
+  pq_node.cpp
+  pq_payment.cpp
   get_xtype_from_string.cpp
   hashchain.cpp
   hmac_keccak.cpp
@@ -124,6 +126,7 @@ set(unit_tests_sources
   ringdb.cpp
   wallet_hot_cold.cpp
   wallet_scanning.cpp
+  wallet_daemon_limits.cpp
   wallet_fee_bounds.cpp
   wallet_storage.cpp
   wallet_tx_builder.cpp
@@ -151,6 +154,7 @@ target_link_libraries(unit_tests
     daemon_rpc_server
     blockchain_db
     fcmp_pp
+    pq
     lmdb_lib
     rpc
     net
@@ -219,3 +223,25 @@ target_link_libraries(unit_tests_fcmp
     ${Boost_CHRONO_LIBRARY} ${Boost_THREAD_LIBRARY} ${GTEST_LIBRARIES} ${CMAKE_THREAD_LIBS_INIT} ${EXTRA_LIBRARIES}
     PkgConfig::libzmq)
 set_property(TARGET unit_tests_fcmp APPEND_STRING PROPERTY COMPILE_FLAGS " -Wno-undef -Wno-sign-compare")
+
+# Post-quantum payments (experimental, testnet only): the PQ module's own tests and the
+# node-level tests, as one small binary that builds without the full unit_tests.
+veylorah_add_minimal_executable(unit_tests_pq
+  main.cpp
+  unit_tests_utils.cpp
+  pq_payment.cpp
+  pq_node.cpp
+  pq_withdrawal.cpp
+  unit_tests_utils.h)
+target_link_libraries(unit_tests_pq
+  PRIVATE
+    pq ringct carrot_core carrot_impl cryptonote_protocol cryptonote_core daemon_messages daemon_rpc_server
+    blockchain_db fcmp_pp lmdb_lib rpc net serialization wallet p2p version
+    ${Boost_CHRONO_LIBRARY} ${Boost_THREAD_LIBRARY} ${GTEST_LIBRARIES} ${CMAKE_THREAD_LIBS_INIT} ${EXTRA_LIBRARIES}
+    PkgConfig::libzmq)
+set_property(TARGET unit_tests_pq APPEND_STRING PROPERTY COMPILE_FLAGS " -Wno-undef -Wno-sign-compare")
+target_compile_definitions(unit_tests_pq PRIVATE PQ_TEST_DATA_DIR="${CMAKE_SOURCE_DIR}/tests/data/pq")
+target_compile_definitions(unit_tests PRIVATE PQ_TEST_DATA_DIR="${CMAKE_SOURCE_DIR}/tests/data/pq")
+add_test(
+  NAME    unit_tests_pq
+  COMMAND unit_tests_pq --data-dir "${TEST_DATA_DIR}")

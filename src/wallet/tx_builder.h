@@ -316,6 +316,7 @@ void collect_selected_transfer_subaddress_info(const tx_reconstruct_variant_t &t
  * @param fee -
  * @param tree_cache - FCMP tree cache to draw enote paths from
  * @param curve_trees -
+ * @param extra - the tx proposal's extra payload, which the SA/L proofs were made over
  */
 cryptonote::transaction finalize_fcmps_and_range_proofs(
     const std::vector<crypto::key_image> &sorted_input_key_images,
@@ -326,7 +327,8 @@ cryptonote::transaction finalize_fcmps_and_range_proofs(
     const carrot::encrypted_payment_id_t &encrypted_payment_id,
     const rct::xmr_amount fee,
     const fcmp_pp::curve_trees::TreeCacheV1 &tree_cache,
-    const fcmp_pp::curve_trees::CurveTreesV1 &curve_trees);
+    const fcmp_pp::curve_trees::CurveTreesV1 &curve_trees,
+    const std::vector<std::uint8_t> &extra = {});
 /**
  * @brief Finalize FCMPs, BP+ range proofs for outputs amounts, and SA/L proofs for Carrot/FCMP++ txs
  * @param tx_proposal -

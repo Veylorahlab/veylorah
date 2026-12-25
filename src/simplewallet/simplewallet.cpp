@@ -198,6 +198,12 @@ namespace
   const char* USAGE_SWEEP_ACCOUNT("sweep_account <account> [index=<N1>[,<N2>,...] | index=all] [<priority>] [<ring_size>] [outputs=<N>] <address> [<payment_id (obsolete)>]");
   const char* USAGE_SWEEP_BELOW("sweep_below <amount_threshold> [index=<N1>[,<N2>,...]] [<priority>] [<ring_size>] <address> [<payment_id (obsolete)>]");
   const char* USAGE_SWEEP_SINGLE("sweep_single [<priority>] [<ring_size>] [outputs=<N>] <key_image> <address> [<payment_id (obsolete)>]");
+  const char* USAGE_PQ_DEPOSIT("pq_deposit <amount> [<opening (64 hex characters)>] [<priority>]");
+  const char* USAGE_PQ_ADDRESS("pq_address");
+  const char* USAGE_PQ_SEED("pq_seed [restore <seed (64 hex characters)>]");
+  const char* USAGE_PQ_BALANCE("pq_balance [detail]");
+  const char* USAGE_PQ_SEND("pq_send <PQ address> <amount>");
+  const char* USAGE_PQ_WITHDRAW("pq_withdraw <amount> [<address>]");
   const char* USAGE_DONATE("donate [index=<N1>[,<N2>,...]] [<priority>] [<ring_size>] <amount>");
   const char* USAGE_SIGN_TRANSFER("sign_transfer [export_raw] [<filename>]");
   const char* USAGE_SET_LOG("set_log <level>|{+,-,}<categories>");
@@ -3195,6 +3201,34 @@ simple_wallet::simple_wallet()
                            boost::bind(&simple_wallet::on_command, this, &simple_wallet::sweep_single, _1),
                            tr(USAGE_SWEEP_SINGLE),
                            tr("Send a single output of the given key image to an address without change."));
+  m_cmd_binder.set_handler("pq_deposit",
+                           boost::bind(&simple_wallet::on_command, this, &simple_wallet::pq_deposit, _1),
+                           tr(USAGE_PQ_DEPOSIT),
+                           tr("Post-quantum (experimental, testnet only): move <amount> into the PQ pool as one note. Without an opening the note is this wallet's own; with an opening digest it belongs to whoever holds the note behind it. Not available on mainnet."));
+  m_cmd_binder.set_handler("pq_address",
+                           boost::bind(&simple_wallet::on_command, this, &simple_wallet::pq_address, _1),
+                           tr(USAGE_PQ_ADDRESS),
+                           tr("Post-quantum (experimental, testnet only): show this wallet's PQ address, creating its PQ keys the first time."));
+  m_cmd_binder.set_handler("pq_seed",
+                           boost::bind(&simple_wallet::on_command, this, &simple_wallet::pq_seed, _1),
+                           tr(USAGE_PQ_SEED),
+                           tr("Post-quantum (experimental, testnet only): show the seed of the PQ keys for backup, or restore PQ keys from one. The wallet's mnemonic seed does NOT restore PQ notes."));
+  m_cmd_binder.set_handler("pq_balance",
+                           boost::bind(&simple_wallet::on_command, this, &simple_wallet::pq_balance, _1),
+                           tr(USAGE_PQ_BALANCE),
+                           tr("Post-quantum (experimental, testnet only): scan the PQ pool for this wallet's notes and show the balance."));
+  m_cmd_binder.set_handler("pq_scan",
+                           boost::bind(&simple_wallet::on_command, this, &simple_wallet::pq_balance, _1),
+                           tr(USAGE_PQ_BALANCE),
+                           tr("Same as pq_balance."));
+  m_cmd_binder.set_handler("pq_send",
+                           boost::bind(&simple_wallet::on_command, this, &simple_wallet::pq_send, _1),
+                           tr(USAGE_PQ_SEND),
+                           tr("Post-quantum (experimental, testnet only): pay <amount> from this wallet's PQ notes to a PQ address. Building the proof takes a while and a few gigabytes of memory."));
+  m_cmd_binder.set_handler("pq_withdraw",
+                           boost::bind(&simple_wallet::on_command, this, &simple_wallet::pq_withdraw, _1),
+                           tr(USAGE_PQ_WITHDRAW),
+                           tr("Post-quantum (experimental, testnet only): pay <amount> out of the PQ pool to an ordinary address (this wallet's by default). The amount and the receiving output are public."));
   m_cmd_binder.set_handler("donate",
                            boost::bind(&simple_wallet::on_command, this, &simple_wallet::donate, _1),
                            tr(USAGE_DONATE),
@@ -3978,7 +4012,7 @@ bool simple_wallet::init(const boost::program_options::variables_map& vm)
     fail_msg_writer() << tr("Can't specify more than one of --testnet and --stagenet");
     return false;
   }
-  const network_type nettype = testnet ? TESTNET : stagenet ? STAGENET : MAINNET;
+  const network_type nettype = testnet ? TESTNET : stagenet ? STAGENET : tools::wallet2::has_regtest_option(vm) ? FAKECHAIN : MAINNET;
 
   epee::wipeable_string multisig_keys;
   epee::wipeable_string password;
@@ -7516,6 +7550,300 @@ bool simple_wallet::sweep_below(const std::vector<std::string> &args_)
     return true;
   }
   sweep_main(m_current_subaddress_account, below, std::vector<std::string>(++args_.begin(), args_.end()));
+  return true;
+}
+//----------------------------------------------------------------------------------------------------
+bool simple_wallet::pq_deposit(const std::vector<std::string> &args_)
+{
+  CHECK_IF_BACKGROUND_SYNCING("cannot deposit");
+  if (m_wallet->nettype() != cryptonote::TESTNET && m_wallet->nettype() != cryptonote::FAKECHAIN)
+  {
+    fail_msg_writer() << tr("Post-quantum deposits exist on the test network and regtest only.");
+    return true;
+  }
+  if (args_.empty() || args_.size() > 3)
+  {
+    PRINT_USAGE(USAGE_PQ_DEPOSIT);
+    return true;
+  }
+  if (!try_connect_to_daemon())
+    return true;
+
+  uint64_t amount = 0;
+  if (!cryptonote::parse_amount(amount, args_[0]) || amount == 0)
+  {
+    fail_msg_writer() << tr("amount is wrong: ") << args_[0];
+    return true;
+  }
+  // An opening is 64 hex characters; anything else in that place is a priority, and the
+  // deposit is to this wallet's own PQ address.
+  std::string opening_bytes;
+  std::array<uint8_t, 32> opening;
+  const bool to_self = args_.size() < 2 || args_[1].size() != 64;
+  if (!to_self)
+  {
+    if (!epee::string_tools::parse_hexstr_to_binbuff(args_[1], opening_bytes) || opening_bytes.size() != opening.size())
+    {
+      fail_msg_writer() << tr("the opening must be 64 hexadecimal characters");
+      return true;
+    }
+    memcpy(opening.data(), opening_bytes.data(), opening.size());
+  }
+  const size_t priority_at = to_self ? 1 : 2;
+  if (args_.size() > priority_at + 1)
+  {
+    PRINT_USAGE(USAGE_PQ_DEPOSIT);
+    return true;
+  }
+  fee_priority priority = fee_priority::Default;
+  if (args_.size() == priority_at + 1 && !parse_priority(args_[priority_at], priority))
+  {
+    fail_msg_writer() << tr("priority is wrong: ") << args_[priority_at];
+    return true;
+  }
+  priority = m_wallet->adjust_priority(priority);
+  if (to_self && !pq_ensure_keys())
+    return true;
+
+  SCOPED_WALLET_UNLOCK();
+
+  try
+  {
+    std::vector<tools::wallet2::pending_tx> ptx_vector = to_self
+      ? m_wallet->create_pq_deposit_to_self(amount, priority, m_current_subaddress_account)
+      : m_wallet->create_pq_deposit_transaction(amount, opening, priority, m_current_subaddress_account);
+    if (ptx_vector.empty())
+    {
+      fail_msg_writer() << tr("No outputs found, or daemon is not ready");
+      return true;
+    }
+    uint64_t total_fee = 0;
+    for (const auto &ptx : ptx_vector)
+      total_fee += ptx.fee;
+    message_writer() << boost::format(tr("Post-quantum deposit (experimental, testnet only): %s into the PQ pool, %s network fee."))
+      % print_money(amount) % print_money(total_fee >= amount ? total_fee - amount : 0);
+    if (to_self)
+      message_writer() << tr("The note will be this wallet's own (pq_balance). Back up the PQ seed (pq_seed): the mnemonic seed does not restore it.");
+    else
+      message_writer() << tr("The deposited amount leaves this wallet; it belongs to whoever holds the note behind the opening.");
+    if (m_wallet->always_confirm_transfers() && !command_line::is_yes(input_line(tr("Is this okay?"), true)))
+    {
+      fail_msg_writer() << tr("transaction cancelled.");
+      return true;
+    }
+    commit_or_save(ptx_vector, m_do_not_relay);
+  }
+  catch (const std::exception &e)
+  {
+    handle_transfer_exception(std::current_exception(), m_wallet->is_trusted_daemon());
+  }
+  catch (...)
+  {
+    LOG_ERROR("unknown error");
+    fail_msg_writer() << tr("unknown error");
+  }
+  return true;
+}
+//----------------------------------------------------------------------------------------------------
+// Post-quantum (experimental, testnet only) notes.
+bool simple_wallet::pq_ensure_keys()
+{
+  if (m_wallet->nettype() != cryptonote::TESTNET && m_wallet->nettype() != cryptonote::FAKECHAIN)
+  {
+    fail_msg_writer() << tr("Post-quantum payments exist on the test network and regtest only.");
+    return false;
+  }
+  if (m_wallet->pq_has_keys())
+    return true;
+  message_writer() << tr("This wallet has no post-quantum keys yet. Creating them; they are stored in the keys file.");
+  const auto pwd_container = get_and_verify_password();
+  if (!pwd_container)
+    return false;
+  try
+  {
+    m_wallet->pq_create_keys();
+    m_wallet->rewrite(m_wallet_file, pwd_container->password());
+  }
+  catch (const std::exception &e)
+  {
+    fail_msg_writer() << tr("Could not create post-quantum keys: ") << e.what();
+    return false;
+  }
+  message_writer() << tr("Post-quantum keys created. Back up their seed with pq_seed: the wallet's mnemonic seed does NOT restore them.");
+  return true;
+}
+//----------------------------------------------------------------------------------------------------
+bool simple_wallet::pq_address(const std::vector<std::string> &args_)
+{
+  if (!pq_ensure_keys())
+    return true;
+  try
+  {
+    message_writer() << tr("Post-quantum address (experimental, testnet only):");
+    message_writer() << m_wallet->pq_address();
+  }
+  catch (const std::exception &e)
+  {
+    fail_msg_writer() << e.what();
+  }
+  return true;
+}
+//----------------------------------------------------------------------------------------------------
+bool simple_wallet::pq_seed(const std::vector<std::string> &args_)
+{
+  if (m_wallet->nettype() != cryptonote::TESTNET && m_wallet->nettype() != cryptonote::FAKECHAIN)
+  {
+    fail_msg_writer() << tr("Post-quantum payments exist on the test network and regtest only.");
+    return true;
+  }
+  try
+  {
+    if (args_.size() == 2 && args_[0] == "restore")
+    {
+      if (m_wallet->pq_has_keys())
+      {
+        fail_msg_writer() << tr("This wallet already has post-quantum keys.");
+        return true;
+      }
+      const auto pwd_container = get_and_verify_password();
+      if (!pwd_container)
+        return true;
+      m_wallet->pq_restore_keys(args_[1]);
+      m_wallet->rewrite(m_wallet_file, pwd_container->password());
+      message_writer() << tr("Post-quantum keys restored. pq_balance finds the notes again.");
+      return true;
+    }
+    if (!args_.empty())
+    {
+      PRINT_USAGE(USAGE_PQ_SEED);
+      return true;
+    }
+    if (!m_wallet->pq_has_keys())
+    {
+      fail_msg_writer() << tr("This wallet has no post-quantum keys yet (pq_address creates them).");
+      return true;
+    }
+    const auto pwd_container = get_and_verify_password();
+    if (!pwd_container)
+      return true;
+    message_writer() << tr("Post-quantum seed. Whoever has it can spend this wallet's PQ notes:");
+    message_writer() << m_wallet->pq_seed();
+  }
+  catch (const std::exception &e)
+  {
+    fail_msg_writer() << e.what();
+  }
+  return true;
+}
+//----------------------------------------------------------------------------------------------------
+bool simple_wallet::pq_balance(const std::vector<std::string> &args_)
+{
+  if (!pq_ensure_keys() || !try_connect_to_daemon())
+    return true;
+  try
+  {
+    const tools::wallet2::pq_state state = m_wallet->pq_scan();
+    size_t unspent = 0;
+    for (const auto &note : state.notes)
+      unspent += note.spent ? 0 : 1;
+    message_writer() << boost::format(tr("Post-quantum balance (experimental, testnet only): %s in %u unspent notes, at height %u"))
+      % print_money(state.balance) % unspent % state.height;
+    if (!args_.empty() && args_[0] == "detail")
+    {
+      for (const auto &note : state.notes)
+        message_writer() << boost::format(tr("  note %u  %s  %s  %s  height %u  tx %s"))
+          % note.index % print_money(note.amount) % (note.spent ? tr("spent") : tr("unspent"))
+          % (note.deposit ? tr("deposit") : tr("received")) % note.height % epee::string_tools::pod_to_hex(note.txid);
+      message_writer() << boost::format(tr("  note tree: %u leaves; pool balance %s")) % state.leaves.size() % print_money(state.pool_balance);
+    }
+  }
+  catch (const std::exception &e)
+  {
+    fail_msg_writer() << e.what();
+  }
+  return true;
+}
+//----------------------------------------------------------------------------------------------------
+bool simple_wallet::pq_send(const std::vector<std::string> &args_)
+{
+  CHECK_IF_BACKGROUND_SYNCING("cannot send");
+  if (args_.size() != 2)
+  {
+    PRINT_USAGE(USAGE_PQ_SEND);
+    return true;
+  }
+  if (!pq_ensure_keys() || !try_connect_to_daemon())
+    return true;
+  uint64_t amount = 0;
+  if (!cryptonote::parse_amount(amount, args_[1]) || amount == 0)
+  {
+    fail_msg_writer() << tr("amount is wrong: ") << args_[1];
+    return true;
+  }
+  SCOPED_WALLET_UNLOCK();
+  try
+  {
+    const uint64_t fee = m_wallet->pq_payment_fee(false);
+    message_writer() << boost::format(tr("Post-quantum payment (experimental, testnet only): %s, fee %s. Building the proof; this takes a while."))
+      % print_money(amount) % print_money(fee);
+    tools::wallet2::pq_sent sent{};
+    m_wallet->pq_send(args_[0], amount, fee, &sent);
+    success_msg_writer(true) << boost::format(tr("Payment sent: <%s>, %u notes spent, change %s, proof built in %.1f s"))
+      % epee::string_tools::pod_to_hex(sent.txid) % sent.inputs % print_money(sent.change) % sent.proving_seconds;
+  }
+  catch (const std::exception &e)
+  {
+    fail_msg_writer() << e.what();
+  }
+  return true;
+}
+//----------------------------------------------------------------------------------------------------
+bool simple_wallet::pq_withdraw(const std::vector<std::string> &args_)
+{
+  CHECK_IF_BACKGROUND_SYNCING("cannot withdraw");
+  if (args_.empty() || args_.size() > 2)
+  {
+    PRINT_USAGE(USAGE_PQ_WITHDRAW);
+    return true;
+  }
+  if (!pq_ensure_keys() || !try_connect_to_daemon())
+    return true;
+  uint64_t amount = 0;
+  if (!cryptonote::parse_amount(amount, args_[0]) || amount == 0)
+  {
+    fail_msg_writer() << tr("amount is wrong: ") << args_[0];
+    return true;
+  }
+  cryptonote::address_parse_info info;
+  if (args_.size() == 2)
+  {
+    if (!cryptonote::get_account_address_from_str(info, m_wallet->nettype(), args_[1]) || info.has_payment_id)
+    {
+      fail_msg_writer() << tr("address is wrong (integrated addresses cannot be withdrawn to): ") << args_[1];
+      return true;
+    }
+  }
+  else
+  {
+    info.address = m_wallet->get_subaddress({m_current_subaddress_account, 0});
+    info.is_subaddress = m_current_subaddress_account != 0;
+    info.has_payment_id = false;
+  }
+  SCOPED_WALLET_UNLOCK();
+  try
+  {
+    const uint64_t fee = m_wallet->pq_payment_fee(true);
+    message_writer() << boost::format(tr("Post-quantum withdrawal (experimental, testnet only): %s out of the pool, fee %s. The amount and the output are public. Building the proof; this takes a while."))
+      % print_money(amount) % print_money(fee);
+    tools::wallet2::pq_sent sent{};
+    m_wallet->pq_withdraw(amount, info.address, info.is_subaddress, fee, &sent);
+    success_msg_writer(true) << boost::format(tr("Withdrawal sent: <%s>, %u notes spent, %s stays in the pool, proof built in %.1f s"))
+      % epee::string_tools::pod_to_hex(sent.txid) % sent.inputs % print_money(sent.change + 1) % sent.proving_seconds;
+  }
+  catch (const std::exception &e)
+  {
+    fail_msg_writer() << e.what();
+  }
   return true;
 }
 //----------------------------------------------------------------------------------------------------

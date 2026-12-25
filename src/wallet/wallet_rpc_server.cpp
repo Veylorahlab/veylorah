@@ -152,6 +152,11 @@ namespace
   const command_line::arg_descriptor<std::size_t> arg_rpc_max_connections_per_public_ip = {"rpc-max-connections-per-public-ip", "Max RPC connections permitted per public IPv4 address or shared across a public IPv6 /64 subnet", DEFAULT_RPC_MAX_CONNECTIONS_PER_PUBLIC_IP};
   const command_line::arg_descriptor<std::size_t> arg_rpc_max_connections_per_private_ip = {"rpc-max-connections-per-private-ip", "Max RPC connections per private and localhost IP permitted", DEFAULT_RPC_MAX_CONNECTIONS_PER_PRIVATE_IP};
   const command_line::arg_descriptor<std::size_t> arg_rpc_max_connections = {"rpc-max-connections", "Max RPC connections permitted", DEFAULT_RPC_MAX_CONNECTIONS};
+  // Largest request body the server reads. The biggest legitimate requests carry exported
+  // outputs, key images or unsigned transaction sets as hex; operators of very large wallets
+  // can raise this.
+  constexpr const std::size_t DEFAULT_RPC_MAX_REQUEST_SIZE = 16 * 1024 * 1024;
+  const command_line::arg_descriptor<std::size_t> arg_rpc_max_request_size = {"rpc-max-request-size", "Max RPC request body size in bytes", DEFAULT_RPC_MAX_REQUEST_SIZE};
   const command_line::arg_descriptor<std::size_t> arg_rpc_response_soft_limit = {"rpc-response-soft-limit", "Max response bytes that can be queued, enforced at next response attempt", DEFAULT_RPC_SOFT_LIMIT_SIZE};
 
   constexpr const char default_rpc_username[] = "veylorah";
@@ -436,7 +441,7 @@ namespace tools
     }
 
     m_net_server.set_threads_prefix("RPC");
-    m_net_server.get_config_object().m_max_content_length = MAX_RPC_CONTENT_LENGTH * 100;
+    m_net_server.get_config_object().m_max_content_length = command_line::get_arg(vm, arg_rpc_max_request_size);
     auto rng = [](size_t len, uint8_t *ptr) { return crypto::rand(len, ptr); };
     return epee::http_server_impl_base<wallet_rpc_server, connection_context>::init(
       rng, std::move(bind_port), std::move(rpc_config->bind_ip),
@@ -974,6 +979,161 @@ namespace tools
     catch (const std::exception& e)
     {
       handle_rpc_exception(std::current_exception(), er, WALLET_RPC_ERROR_CODE_UNKNOWN_ERROR);
+      return false;
+    }
+    return true;
+  }
+  //------------------------------------------------------------------------------------------------------------------------------
+  // Post-quantum (experimental, testnet only) notes. wallet2 refuses all of it on mainnet
+  // and stagenet.
+  bool wallet_rpc_server::on_pq_create_keys(const wallet_rpc::COMMAND_RPC_PQ_CREATE_KEYS::request& req, wallet_rpc::COMMAND_RPC_PQ_CREATE_KEYS::response& res, epee::json_rpc::error& er, const connection_context *ctx)
+  {
+    CHECK_IF_RESTRICTED_BACKGROUND_SYNCING();
+    try
+    {
+      if (!m_wallet->verify_password(req.password))
+      {
+        er.code = WALLET_RPC_ERROR_CODE_INVALID_PASSWORD;
+        er.message = "Invalid password";
+        return false;
+      }
+      if (req.seed.empty())
+        m_wallet->pq_create_keys();
+      else
+        m_wallet->pq_restore_keys(req.seed);
+      m_wallet->rewrite(m_wallet->get_wallet_file(), req.password);
+      res.address = m_wallet->pq_address();
+    }
+    catch (const std::exception& e)
+    {
+      handle_rpc_exception(std::current_exception(), er, WALLET_RPC_ERROR_CODE_UNKNOWN_ERROR);
+      return false;
+    }
+    return true;
+  }
+  //------------------------------------------------------------------------------------------------------------------------------
+  bool wallet_rpc_server::on_pq_address(const wallet_rpc::COMMAND_RPC_PQ_ADDRESS::request& req, wallet_rpc::COMMAND_RPC_PQ_ADDRESS::response& res, epee::json_rpc::error& er, const connection_context *ctx)
+  {
+    if (!m_wallet) return not_open(er);
+    try
+    {
+      res.address = m_wallet->pq_address();
+    }
+    catch (const std::exception& e)
+    {
+      handle_rpc_exception(std::current_exception(), er, WALLET_RPC_ERROR_CODE_UNKNOWN_ERROR);
+      return false;
+    }
+    return true;
+  }
+  //------------------------------------------------------------------------------------------------------------------------------
+  bool wallet_rpc_server::on_pq_balance(const wallet_rpc::COMMAND_RPC_PQ_BALANCE::request& req, wallet_rpc::COMMAND_RPC_PQ_BALANCE::response& res, epee::json_rpc::error& er, const connection_context *ctx)
+  {
+    if (!m_wallet) return not_open(er);
+    try
+    {
+      const tools::wallet2::pq_state state = m_wallet->pq_scan();
+      res.balance = state.balance;
+      res.height = state.height;
+      res.tree_size = state.leaves.size();
+      res.pool_balance = state.pool_balance;
+      for (const tools::wallet2::pq_note &n : state.notes)
+      {
+        wallet_rpc::COMMAND_RPC_PQ_BALANCE::note out;
+        out.index = n.index;
+        out.amount = n.amount;
+        out.spent = n.spent;
+        out.deposit = n.deposit;
+        out.tx_hash = epee::string_tools::pod_to_hex(n.txid);
+        out.height = n.height;
+        res.notes.push_back(std::move(out));
+      }
+    }
+    catch (const std::exception& e)
+    {
+      handle_rpc_exception(std::current_exception(), er, WALLET_RPC_ERROR_CODE_UNKNOWN_ERROR);
+      return false;
+    }
+    return true;
+  }
+  //------------------------------------------------------------------------------------------------------------------------------
+  bool wallet_rpc_server::on_pq_deposit(const wallet_rpc::COMMAND_RPC_PQ_DEPOSIT::request& req, wallet_rpc::COMMAND_RPC_PQ_DEPOSIT::response& res, epee::json_rpc::error& er, const connection_context *ctx)
+  {
+    CHECK_IF_RESTRICTED_BACKGROUND_SYNCING();
+    try
+    {
+      const fee_priority priority = m_wallet->adjust_priority(static_cast<fee_priority>(req.priority));
+      std::vector<tools::wallet2::pending_tx> ptx_vector = m_wallet->create_pq_deposit_to_self(req.amount, priority, req.account_index);
+      if (ptx_vector.size() != 1)
+      {
+        er.code = WALLET_RPC_ERROR_CODE_TX_NOT_POSSIBLE;
+        er.message = "A deposit must fit one transaction";
+        return false;
+      }
+      m_wallet->commit_tx(ptx_vector);
+      res.tx_hash = epee::string_tools::pod_to_hex(cryptonote::get_transaction_hash(ptx_vector[0].tx));
+      res.fee = ptx_vector[0].fee >= req.amount ? ptx_vector[0].fee - req.amount : 0;
+    }
+    catch (const std::exception& e)
+    {
+      handle_rpc_exception(std::current_exception(), er, WALLET_RPC_ERROR_CODE_GENERIC_TRANSFER_ERROR);
+      return false;
+    }
+    return true;
+  }
+  //------------------------------------------------------------------------------------------------------------------------------
+  bool wallet_rpc_server::on_pq_send(const wallet_rpc::COMMAND_RPC_PQ_SEND::request& req, wallet_rpc::COMMAND_RPC_PQ_SEND::response& res, epee::json_rpc::error& er, const connection_context *ctx)
+  {
+    CHECK_IF_RESTRICTED_BACKGROUND_SYNCING();
+    try
+    {
+      tools::wallet2::pq_sent sent{};
+      const uint64_t fee = m_wallet->pq_payment_fee(false);
+      m_wallet->pq_send(req.address, req.amount, fee, &sent);
+      res.tx_hash = epee::string_tools::pod_to_hex(sent.txid);
+      res.fee = fee;
+      res.change = sent.change;
+      res.inputs = sent.inputs;
+      res.proving_seconds = sent.proving_seconds;
+    }
+    catch (const std::exception& e)
+    {
+      handle_rpc_exception(std::current_exception(), er, WALLET_RPC_ERROR_CODE_GENERIC_TRANSFER_ERROR);
+      return false;
+    }
+    return true;
+  }
+  //------------------------------------------------------------------------------------------------------------------------------
+  bool wallet_rpc_server::on_pq_withdraw(const wallet_rpc::COMMAND_RPC_PQ_SEND::request& req, wallet_rpc::COMMAND_RPC_PQ_SEND::response& res, epee::json_rpc::error& er, const connection_context *ctx)
+  {
+    CHECK_IF_RESTRICTED_BACKGROUND_SYNCING();
+    try
+    {
+      cryptonote::address_parse_info info;
+      if (req.address.empty())
+      {
+        info.address = m_wallet->get_subaddress({0, 0});
+        info.is_subaddress = false;
+        info.has_payment_id = false;
+      }
+      else if (!cryptonote::get_account_address_from_str(info, m_wallet->nettype(), req.address) || info.has_payment_id)
+      {
+        er.code = WALLET_RPC_ERROR_CODE_WRONG_ADDRESS;
+        er.message = "Invalid address (integrated addresses cannot be withdrawn to)";
+        return false;
+      }
+      tools::wallet2::pq_sent sent{};
+      const uint64_t fee = m_wallet->pq_payment_fee(true);
+      m_wallet->pq_withdraw(req.amount, info.address, info.is_subaddress, fee, &sent);
+      res.tx_hash = epee::string_tools::pod_to_hex(sent.txid);
+      res.fee = fee;
+      res.change = sent.change + 1;
+      res.inputs = sent.inputs;
+      res.proving_seconds = sent.proving_seconds;
+    }
+    catch (const std::exception& e)
+    {
+      handle_rpc_exception(std::current_exception(), er, WALLET_RPC_ERROR_CODE_GENERIC_TRANSFER_ERROR);
       return false;
     }
     return true;
@@ -5333,6 +5493,7 @@ int main(int argc, char** argv) {
   command_line::add_arg(desc_params, arg_rpc_max_connections_per_private_ip);
   command_line::add_arg(desc_params, arg_rpc_max_connections);
   command_line::add_arg(desc_params, arg_rpc_response_soft_limit);
+  command_line::add_arg(desc_params, arg_rpc_max_request_size);
   command_line::add_arg(hidden_options, daemonizer::arg_non_interactive);
 
   daemonizer::init_options(hidden_options, desc_params);

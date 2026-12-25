@@ -1,0 +1,80 @@
+#!/bin/sh
+# Copyright (c) 2026, The Veylorah Project
+#
+# Constant-time check of the release Rust library through its exported C functions.
+#
+# usage: tools/ct-release/run.sh native|check LIBRARY [WORK_DIR]
+#
+#   LIBRARY   the static library a build of the node made, for example
+#             build/src/fcmp_pp/fcmp_pp_rust/libfcmp_pp_rust.a. It must be an x86_64
+#             Linux release build; the checker cannot analyse anything else here.
+#   native    link the harness as an ordinary program and call every entry once. Shows
+#             that the entries reach the library. Needs only a C compiler.
+#   check     link the harness as a static, non-relocatable program and run BINSEC's
+#             constant-time analysis from each entry. Needs `binsec` (0.8 or later) on
+#             PATH. Exit status: 0 if every entry was analysed and found secure, 1 if any
+#             entry leaks, 2 if none leaks but at least one could not be decided.
+#
+# What "secure" covers: no branch, memory address, division operand taken from the bytes
+# of ct_secret on any path from the entry to its end, in the machine code of the library
+# as linked. What it does not cover: functions without an entry in harness.c (proving, in
+# particular, which draws randomness from the operating system and is far beyond what
+# the checker explores), other targets, and anything about the processor itself.
+set -eu
+
+mode=${1:?usage: run.sh native|check LIBRARY [WORK_DIR]}
+lib=$(cd "$(dirname "${2:?library}")" && pwd)/$(basename "$2")
+here=$(cd "$(dirname "$0")" && pwd)
+root=$(cd "$here/../.." && pwd)
+work=${3:-$(mktemp -d)}
+mkdir -p "$work"
+[ -f "$lib" ] || { echo "no such library: $lib" >&2; exit 64; }
+
+include="-I $root/src/fcmp_pp/fcmp_pp_rust"
+# harness.c supplies memcpy and friends itself and they must stay loops.
+cflags="-std=c11 -O1 -Wall -Wextra -fno-builtin -fno-tree-loop-distribute-patterns"
+libs="-lpthread -ldl -lm"
+
+case $mode in
+native)
+  ${CC:-cc} $cflags -DCT_NATIVE $include "$here/harness.c" "$lib" $libs -o "$work/harness-native"
+  "$work/harness-native"
+  ;;
+check)
+  command -v binsec >/dev/null || { echo "binsec is not installed" >&2; exit 64; }
+  # Static and not position independent: the checker needs absolute addresses.
+  ${CC:-cc} $cflags -static -no-pie -fno-pie $include "$here/harness.c" "$lib" $libs -o "$work/harness"
+  # Every allocated data section with an ordinary name, in file order.
+  sections=$(readelf -S -W "$work/harness" | sed -n 's/^ *\[ *[0-9]*\] \(\.[A-Za-z0-9_.]*\) *\(PROGBITS\|NOBITS\|INIT_ARRAY\|FINI_ARRAY\) .* \(A\|WA\|AM\|AMS\) .*$/\1/p' | tr '\n' ' ' | sed 's/ $//; s/ /, /g')
+  [ -n "$sections" ] || { echo "no data sections found in the harness" >&2; exit 64; }
+  echo "sections loaded: $sections"
+  entries=$(sed -n 's/^void \(checkct_[a-z_]*\)(void)$/\1/p; s/^BLIND_GETTER(\([a-z_]*\))$/checkct_\1/p; s/^BLIND_BLINDER(\([a-z_]*\),.*$/checkct_\1/p' "$here/harness.c")
+  leaks=0
+  unknown=0
+  for entry in $entries; do
+    script=$work/$entry.binsec
+    sed "s/@ENTRY@/$entry/; s/@SECTIONS@/$sections/" "$here/entry.binsec" > "$script"
+    log=$work/$entry.log
+    if timeout "${CT_TIMEOUT:-3600}" binsec -sse -checkct -sse-script "$script" -sse-depth "${CT_DEPTH:-100000000}" \
+        "$work/harness" > "$log" 2>&1; then status=0; else status=$?; fi
+    if grep -q "Program status is : secure" "$log"; then
+      echo "secure    $entry"
+    elif grep -q "Program status is : insecure" "$log"; then
+      echo "INSECURE  $entry"
+      grep -i "leak" "$log" | head -5
+      leaks=1
+    else
+      echo "undecided $entry (binsec exit status $status)"
+      grep -A6 "Exploration is incomplete\|rror" "$log" | head -12 | sed 's/^/          /'
+      tail -3 "$log" | sed 's/^/          /'
+      unknown=1
+    fi
+  done
+  [ "$leaks" -eq 0 ] || exit 1
+  [ "$unknown" -eq 0 ] || exit 2
+  ;;
+*)
+  echo "usage: run.sh native|check LIBRARY [WORK_DIR]" >&2
+  exit 64
+  ;;
+esac

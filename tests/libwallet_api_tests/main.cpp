@@ -1218,6 +1218,12 @@ TEST_F(WalletTest2, WalletCallbackReceived)
     ASSERT_TRUE(wallet_dst_listener->receive_triggered);
     ASSERT_TRUE(wallet_dst_listener->update_triggered);
 
+    // The callback is made while the block is still being processed, so the new balance can
+    // become visible a little later. Wait for it, within the same limit.
+    const auto balance_deadline = boost::chrono::steady_clock::now() + wait_for;
+    while (wallet_dst->balance(0) <= balance && boost::chrono::steady_clock::now() < balance_deadline)
+        boost::this_thread::sleep_for(boost::chrono::milliseconds(100));
+
     std::cout << "** Balance src2: " << wallet_dst->displayAmount(wallet_src->balance(0)) <<  std::endl;
     std::cout << "** Balance dst2: " << wallet_dst->displayAmount(wallet_dst->balance(0)) <<  std::endl;
 

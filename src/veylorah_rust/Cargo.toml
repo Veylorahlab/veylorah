@@ -1,0 +1,70 @@
+[package]
+name = "veylorah_rust"
+version = "0.1.0"
+edition = "2021"
+license = "BSD-3-Clause"
+description = "All Rust code of the Veylorah node and wallet as one static library"
+publish = false
+
+# One static library for every program of the tree. A Rust static library carries its own
+# copy of the Rust standard library, and two of them cannot be linked into one program
+# portably, so the FCMP++ code and the post-quantum (experimental, testnet only) payment
+# code are built as ordinary Rust libraries and joined here. The C interfaces are the two
+# crates' own: fcmp++.h, fcmp_pp_msig.h and veylorah_pq.h.
+[lib]
+name = "veylorah_rust"
+crate-type = ["staticlib"]
+
+[dependencies]
+fcmp_pp_rust = { path = "../fcmp_pp/fcmp_pp_rust" }
+# With the wallet's half (keys, encrypted notes, prover). The daemon links the same library
+# and never calls into that half.
+veylorah_pq = { path = "../pq/pq_rust", features = ["prover"] }
+
+# As in src/fcmp_pp/fcmp_pp_rust/Cargo.toml; a patch only takes effect in the manifest the
+# build starts from.
+[patch.crates-io]
+dalek-ff-group = { path = "../../external/dalek-ff-group-veylorah" }
+dalek-ff-group-04 = { package = "dalek-ff-group", path = "../../external/dalek-ff-group-0.4-veylorah" }
+
+# Profiles are taken from this manifest, not from the two crates'. They are the FCMP++
+# crate's, with one difference: panic = "unwind". The payment verifier must turn a panic
+# on a malformed frame into a rejection, which needs unwinding. For the FCMP++ code the
+# result is the same as with panic = "abort": none of its `extern "C"` functions catches a
+# panic, and a panic that reaches the edge of an `extern "C"` function aborts the process.
+[profile.dev]
+lto = "off"
+panic = "unwind"
+overflow-checks = true
+
+[profile.release]
+lto = "thin"
+panic = "unwind"
+overflow-checks = true
+codegen-units = 1
+
+# See src/fcmp_pp/fcmp_pp_rust/Cargo.toml: crypto-bigint 0.7 states that its constant-time
+# behaviour assumes overflow checks are off.
+[profile.release.package.crypto-bigint]
+overflow-checks = false
+[profile.release.package.ctutils]
+overflow-checks = false
+[profile.release.package.cmov]
+overflow-checks = false
+
+[profile.dev.package]
+subtle = { opt-level = 3 }
+curve25519-dalek = { opt-level = 3 }
+ff = { opt-level = 3 }
+group = { opt-level = 3 }
+crypto-bigint = { opt-level = 3 }
+dalek-ff-group = { opt-level = 3 }
+helioselene = { opt-level = 3 }
+multiexp = { opt-level = 3 }
+ec-divisors = { opt-level = 3 }
+generalized-bulletproofs = { opt-level = 3 }
+generalized-bulletproofs-circuit-abstraction = { opt-level = 3 }
+generalized-bulletproofs-ec-gadgets = { opt-level = 3 }
+full-chain-membership-proofs = { opt-level = 3 }
+monero-fcmp-plus-plus = { opt-level = 3 }
+veylorah_pq = { opt-level = 2 }

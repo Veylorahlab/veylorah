@@ -354,6 +354,27 @@ namespace cryptonote
 
     // read and validate tx version
     READ_VARINT(summary_out.version);
+    if (summary_out.version == pq::PQ_TX_VERSION && pq::tx_parsing_enabled())
+    {
+      // PQ payment: version byte, profile byte, frame, and for a withdrawal its
+      // descriptor. All of it is unprunable. The first byte of the frame's context
+      // says which of the two lengths is the right one.
+      summary_out.n_inputs = 0;
+      summary_out.is_coinbase = false;
+      if (end <= p)
+        return false;
+      const std::size_t pq_frame_len = pq::frame_len(*p);
+      if (pq_frame_len == 0 || static_cast<std::size_t>(end - p) < 1 + pq_frame_len)
+        return false;
+      const bool pq_withdrawal = p[1 + pq::CONTEXT_AT] == pq::CONTEXT_WITHDRAWAL;
+      if (static_cast<std::size_t>(end - p) != 1 + pq_frame_len + (pq_withdrawal ? pq::WITHDRAWAL_LEN : 0))
+        return false;
+      summary_out.n_outputs = pq_withdrawal ? 1 : 0;
+      summary_out.extra_len = end - p;
+      summary_out.prefix_size = tx_blob.size();
+      summary_out.unprunable_size = tx_blob.size();
+      return true;
+    }
     if (summary_out.version < 1 || summary_out.version > 2)
       return false;
 
@@ -724,7 +745,7 @@ namespace cryptonote
     CHECK_AND_ASSERT_MES(tx.rct_signatures.type <= rct::RCTTypeFcmpPlusPlus,
       std::numeric_limits<uint64_t>::max(),
       "get_transaction_weight does not support transactions newer than FCMP++ v1");
-    if (tx.version < 2)
+    if (tx.version < 2 || tx.is_pq_payment())
       return blob_size;
     else if (tx.rct_signatures.type == rct::RCTTypeFcmpPlusPlus)
       return get_fcmp_pp_transaction_weight_v1(tx);
@@ -1260,7 +1281,9 @@ namespace cryptonote
   {
     static_assert(CURRENT_TRANSACTION_VERSION == 2, "This section of code was written with 2 tx versions in mind. "
       "Revisit this section and update for the new tx version.");
-    CHECK_AND_ASSERT_THROW_MES(tx.version == 1 || tx.version == 2, "encountered unexpected tx version");
+    // A PQ withdrawal (version 3) keeps the commitment of its one output where a
+    // version 2 transaction does.
+    CHECK_AND_ASSERT_THROW_MES(tx.version == 1 || tx.version == 2 || tx.is_pq_payment(), "encountered unexpected tx version");
 
     if (tx.version >= 2 && !tx.is_coinbase())
     {
@@ -1653,6 +1676,12 @@ namespace cryptonote
     case 2:
       cryptonote::get_blob_hash(prunable_tx_blob, res);
       return true;
+    case pq::PQ_TX_VERSION:
+      // A PQ payment has no prunable part. Only where such a transaction can exist at all.
+      if (!pq::tx_parsing_enabled() || !prunable_tx_blob.empty())
+        return false;
+      res = crypto::null_hash;
+      return true;
     default:
       return false;
     }
@@ -1662,6 +1691,12 @@ namespace cryptonote
   {
     if (t.version == 1)
       return false;
+    if (t.is_pq_payment())
+    {
+      // A PQ payment has no prunable part.
+      res = crypto::null_hash;
+      return true;
+    }
     const unsigned int unprunable_size = t.unprunable_size;
     if (blob && unprunable_size)
     {
@@ -1707,6 +1742,13 @@ namespace cryptonote
     // v1 transactions hash the entire blob
     CHECK_AND_ASSERT_MES(t.version > 1, false, "Hash for pruned v1 tx cannot be calculated");
 
+    // so do PQ payments, which are never pruned
+    if (t.is_pq_payment())
+    {
+      size_t ignored_blob_size;
+      return get_object_hash(t, res, ignored_blob_size);
+    }
+
     // v2 transactions hash different parts together, than hash the set of those hashes
     crypto::hash hashes[3];
 
@@ -1745,8 +1787,8 @@ namespace cryptonote
   {
     CHECK_AND_ASSERT_MES(!t.pruned, false, "Cannot calculate the hash of a pruned transaction");
 
-    // v1 transactions hash the entire blob
-    if (t.version == 1)
+    // v1 transactions hash the entire blob, and so do PQ payments
+    if (t.version == 1 || t.is_pq_payment())
     {
       size_t ignored_blob_size, &blob_size_ref = blob_size ? *blob_size : ignored_blob_size;
       return get_object_hash(t, res, blob_size_ref);

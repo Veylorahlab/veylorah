@@ -2,26 +2,39 @@ name: Constant-time checks
 
 # RUSTSEC-2026-0387: formally checks (cargo-checkct + BINSEC) that the crypto-bigint, dalek-ff-group
 # and helioselene arithmetic reached by FCMP++ wallet proving compiles to code that does not branch,
-# or index memory, on secret values. See external/crypto-bigint-veylorah/VEYLORAH-FORK.md.
+# or index memory, on secret values.
+#
+# The job for the in-tree crypto-bigint 0.5.5 copy is gone with the move to crypto-bigint 0.7.12:
+# that copy is no longer built, and its drivers do not compile against the ported helioselene.
 
 on:
   push:
-    branches: [main]
+    branches: [main, testnet-unified]
     paths:
       - 'external/crypto-bigint-veylorah/**'
+      - 'external/checkct-0.7/**'
+      - 'external/dalek-ff-group-veylorah/**'
+      - 'external/dalek-ff-group-0.4-veylorah/**'
       - 'contrib/ci/checkct/**'
       - 'external/monero-oxide-veylorah/crypto/helioselene/**'
       - 'external/monero-oxide-veylorah/crypto/divisors/**'
       - 'src/fcmp_pp/fcmp_pp_rust/Cargo.*'
+      - 'src/veylorah_rust/Cargo.*'
+      - 'tools/ct-release/**'
       - '.github/workflows/constant-time.yml'
   pull_request:
     branches: [main]
     paths:
       - 'external/crypto-bigint-veylorah/**'
+      - 'external/checkct-0.7/**'
+      - 'external/dalek-ff-group-veylorah/**'
+      - 'external/dalek-ff-group-0.4-veylorah/**'
       - 'contrib/ci/checkct/**'
       - 'external/monero-oxide-veylorah/crypto/helioselene/**'
       - 'external/monero-oxide-veylorah/crypto/divisors/**'
       - 'src/fcmp_pp/fcmp_pp_rust/Cargo.*'
+      - 'src/veylorah_rust/Cargo.*'
+      - 'tools/ct-release/**'
       - '.github/workflows/constant-time.yml'
   workflow_dispatch:
 
@@ -33,10 +46,60 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  checkct:
-    name: cargo-checkct (x86_64)
+  # crypto-bigint 0.7.12, ctutils, cmov, the two dalek-ff-group forks and helioselene: the
+  # arithmetic the FCMP++ library is built on since the crypto-bigint 0.7 port. The drivers are
+  # in external/checkct-0.7 and are built with the compiler pinned there (Rust 1.97.1).
+  #
+  # Two jobs. The first uses the checker as published: every driver it can decide must be
+  # secure, and a driver it cannot decide is reported but does not fail the job. On x86_64 one
+  # driver (ConstMontyForm::invert) contains an SSE instruction the checker cannot decode. The
+  # second job adds a hand-written model of that instruction, checks the model against the
+  # instruction's documented behaviour, and then accepts no undecided driver at all.
+  checkct-0-7:
+    name: cargo-checkct 0.7 drivers (x86_64, checker as published)
     runs-on: ubuntu-24.04
-    timeout-minutes: 180
+    timeout-minutes: 240
+    env:
+      RUSTC_BOOTSTRAP: 1 # the drivers need -Zbuild-std on the pinned stable compiler
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Check out the pinned checker
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: Ledger-Donjon/cargo-checkct
+          ref: 85271e5ce9eab9ba895c62c8b5d4129810a635a0
+          path: .timing-checker
+          persist-credentials: false
+
+      - uses: ./.timing-checker
+        with:
+          setup-only: 'true'
+          directory: external/checkct-0.7
+
+      - name: Check x86_64 only
+        # The drivers are also set up for aarch64, which the pinned checker cannot analyse.
+        run: sed -i 's/^target = .*/target = ["x86_64-unknown-linux-gnu"]/' external/checkct-0.7/checkct/.cargo/config.toml
+
+      - name: Install the pinned driver compiler (Rust 1.97.1)
+        working-directory: external/checkct-0.7/checkct
+        run: |
+          rustup toolchain install
+          rustc --version | grep -F '1.97.1'
+
+      - name: Check all drivers, reporting undecided ones without failing
+        run: |
+          cargo-checkct run --dir external/checkct-0.7 --timeout 3600 \
+            --checks control-flow,memory-access,dividend,divisor --all-leaks --skip-unknown
+
+  checkct-0-7-movmskps:
+    name: cargo-checkct 0.7 drivers (x86_64, with the movmskps model)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
+    env:
+      RUSTC_BOOTSTRAP: 1
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -54,7 +117,7 @@ jobs:
         shell: python
         run: |
           from pathlib import Path
-          model = Path("contrib/ci/checkct/movmskps.binsec").read_text()
+          model = Path("external/checkct-0.7/movmskps.binsec").read_text()
           # The checker renders this template with Rust format!().
           with Path(".timing-checker/template/driver.binsec").open("a") as out:
               out.write("\n" + model.replace("{", "{{").replace("}", "}}"))
@@ -62,16 +125,76 @@ jobs:
       - uses: ./.timing-checker
         with:
           setup-only: 'true'
-          directory: external/crypto-bigint-veylorah
+          directory: external/checkct-0.7
 
       - name: Verify instruction semantics and secret propagation
-        run: python3 contrib/ci/checkct/test-model.py
+        working-directory: external/checkct-0.7
+        run: python3 test-model.py
 
-      - name: Install the pinned driver compiler
-        working-directory: external/crypto-bigint-veylorah/checkct
-        run: rustup toolchain install
+      - name: Check x86_64 only
+        # The drivers are also set up for aarch64, which the pinned checker cannot analyse.
+        run: sed -i 's/^target = .*/target = ["x86_64-unknown-linux-gnu"]/' external/checkct-0.7/checkct/.cargo/config.toml
 
-      - name: Check all drivers, failing on inconclusive results
+      - name: Install the pinned driver compiler (Rust 1.97.1)
+        working-directory: external/checkct-0.7/checkct
         run: |
-          cargo-checkct run --dir external/crypto-bigint-veylorah --timeout 3600 \
+          rustup toolchain install
+          rustc --version | grep -F '1.97.1'
+
+      - name: Check all drivers, failing on undecided results
+        run: |
+          cargo-checkct run --dir external/checkct-0.7 --timeout 3600 \
             --checks control-flow,memory-access,dividend,divisor --all-leaks
+
+  # The release library itself: the static library the node and the wallets link, built as
+  # the node's build builds it, entered through its exported C functions by the harness in
+  # tools/ct-release. The two jobs above check the arithmetic crates compiled on their own;
+  # this one looks at the machine code that ships.
+  #
+  # An entry the checker finds insecure fails the job. An entry it cannot decide (too deep,
+  # an instruction it cannot decode, a script it does not accept) is reported and does not:
+  # the job's log says which entries were actually shown secure, and only those count.
+  release-library:
+    name: release library through its C interface (x86_64)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Check out the pinned checker
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: Ledger-Donjon/cargo-checkct
+          ref: 85271e5ce9eab9ba895c62c8b5d4129810a635a0
+          path: .timing-checker
+          persist-credentials: false
+
+      # Only for the BINSEC it installs.
+      - uses: ./.timing-checker
+        with:
+          setup-only: 'true'
+          directory: external/checkct-0.7
+
+      - name: Build the release library as the node's build does
+        working-directory: src/veylorah_rust
+        run: |
+          rustc --version
+          cargo build --release --locked
+          sha256sum target/release/libveylorah_rust.a
+
+      - name: The harness reaches every entry
+        run: tools/ct-release/run.sh native src/veylorah_rust/target/release/libveylorah_rust.a "$RUNNER_TEMP/ct-native"
+
+      - name: Constant-time analysis of every entry
+        env:
+          CT_TIMEOUT: 1500
+        run: |
+          status=0
+          tools/ct-release/run.sh check src/veylorah_rust/target/release/libveylorah_rust.a "$RUNNER_TEMP/ct" || status=$?
+          if [ "$status" -eq 2 ]; then
+            echo "::warning::some entries of the release library could not be decided; see the log"
+            exit 0
+          fi
+          exit "$status"

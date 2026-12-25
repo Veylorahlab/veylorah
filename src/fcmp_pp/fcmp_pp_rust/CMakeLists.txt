@@ -93,6 +93,8 @@ endif()
 
 set(RUST_TARGET "${RUST_ARCH}-${RUST_PLATFORM}${RUST_TOOLCHAIN}")
 message(STATUS "Using Rust target ${RUST_TARGET}")
+# src/pq/pq_rust reads this to know it is part of the node tree.
+set(VEYLORAH_RUST_TARGET "${RUST_TARGET}" CACHE INTERNAL "Rust target triple of this build")
 
 # RUSTSEC-2026-0620: curve25519-dalek 4.1.3 compiles its AVX-512 backend (wrong scalar
 # multiplication on attacker-chosen points) only with a nightly compiler. Normal builds must
@@ -180,15 +182,34 @@ if(CMAKE_VERSION VERSION_GREATER_EQUAL "3.28")
   set(CARGO_JOB_SERVER_AWARE JOB_SERVER_AWARE TRUE)
 endif()
 
+# What is built is not this crate alone but src/veylorah_rust: this crate and the
+# post-quantum (experimental, testnet only) payment crate (src/pq/pq_rust) as one static
+# library, because a program can hold only one Rust static library on every platform. It
+# is copied to libfcmp_pp_rust.a, the name the rest of the tree and the packaging scripts
+# use, and src/pq links the same file. The build starts from src/veylorah_rust, so that
+# directory's Cargo.lock, profiles and .cargo/config.toml are the ones in force; this
+# crate's build.rs still runs and still refuses a release build without the flag above.
+set(VEYLORAH_RUST_CRATE_DIR "${CMAKE_SOURCE_DIR}/src/veylorah_rust")
+set(VEYLORAH_RUST_LIB "${FCMP_PP_RUST_LIB}" CACHE INTERNAL "The one Rust static library of this build")
+file(GLOB_RECURSE VEYLORAH_RUST_SOURCES CONFIGURE_DEPENDS
+  "${CMAKE_CURRENT_SOURCE_DIR}/src/*.rs"
+  "${CMAKE_SOURCE_DIR}/src/pq/pq_rust/src/*.rs"
+  "${VEYLORAH_RUST_CRATE_DIR}/src/*.rs")
+
 add_custom_command(
-  COMMENT "Building fcmp++ rust lib"
+  COMMENT "Building the Rust library (FCMP++ and PQ payments)"
   OUTPUT ${FCMP_PP_RUST_HEADER}
   OUTPUT ${FCMP_PP_RUST_LIB}
   COMMAND ${CMAKE_COMMAND} -E env ${VEYLORAH_CARGO_ENV} CARGO_TARGET_DIR=${CMAKE_CURRENT_BINARY_DIR} ${CARGO_CMD}
   COMMAND cp ${CMAKE_CURRENT_SOURCE_DIR}/fcmp++.h ${FCMP_PP_RUST_HEADER}
-  COMMAND cp ${CMAKE_CURRENT_BINARY_DIR}/${RUST_TARGET}/${TARGET_DIR}/libfcmp_pp_rust.a ${FCMP_PP_RUST_LIB}
+  COMMAND cp ${CMAKE_CURRENT_BINARY_DIR}/${RUST_TARGET}/${TARGET_DIR}/libveylorah_rust.a ${FCMP_PP_RUST_LIB}
   COMMAND echo "Finished copying fcmp++ rust targets"
-  WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
+  WORKING_DIRECTORY ${VEYLORAH_RUST_CRATE_DIR}
+  DEPENDS ${VEYLORAH_RUST_SOURCES}
+    ${CMAKE_CURRENT_SOURCE_DIR}/Cargo.toml
+    ${CMAKE_SOURCE_DIR}/src/pq/pq_rust/Cargo.toml
+    ${VEYLORAH_RUST_CRATE_DIR}/Cargo.toml
+    ${VEYLORAH_RUST_CRATE_DIR}/Cargo.lock
   ${CARGO_JOB_SERVER_AWARE}
   VERBATIM
 )
