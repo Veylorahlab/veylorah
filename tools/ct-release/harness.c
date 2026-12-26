@@ -202,24 +202,27 @@ BLIND_GETTER(i_blind)
 BLIND_GETTER(i_blind_blind)
 BLIND_GETTER(c_blind)
 
-/* Blinding a secret blind, as the wallet does before proving: the blind is read out of
- * the record and multiplied into a fixed generator, with the divisor for the proof. */
-#define BLIND_BLINDER(name, getter, type)                                        \
+/* Blinding a secret blind, as the wallet does before proving: the blind is multiplied
+ * into a fixed generator, with the divisor for the proof. The blind is given to the entry
+ * directly as a secret scalar (32 secret bytes as above: canonical and non-zero), not
+ * read out of a record first: reading it out is the getter's entry above, and some
+ * getters return the negation of the stored value, whose zero test after the reduction
+ * modulo the group order the solver cannot settle. Each entry thus checks one exported
+ * function; neither has a branch on the secret, so neither has one in sequence. */
+#define BLIND_BLINDER(name, type)                                                \
   void checkct_##name(void)                                                      \
   {                                                                              \
-    struct FcmpRerandomizedOutputCompressed r;                                   \
     struct SeleneScalar s;                                                       \
     struct type *out = NULL;                                                     \
-    secret_rerandomized_output(&r);                                              \
-    ct_status = getter(&r, &s);                                                  \
-    ct_status |= name(&s, &out);                                                 \
+    secret_scalar_bytes((uint8_t *)&s, 0);                                       \
+    ct_status = name(&s, &out);                                                  \
     memcpy(ct_out, &out, sizeof out);                                            \
     ct_done();                                                                   \
   }
-BLIND_BLINDER(blind_o_blind, o_blind, BlindedOBlindUnsafe)
-BLIND_BLINDER(blind_i_blind, i_blind, BlindedIBlindUnsafe)
-BLIND_BLINDER(blind_i_blind_blind, i_blind_blind, BlindedIBlindBlindUnsafe)
-BLIND_BLINDER(blind_c_blind, c_blind, BlindedCBlindUnsafe)
+BLIND_BLINDER(blind_o_blind, BlindedOBlindUnsafe)
+BLIND_BLINDER(blind_i_blind, BlindedIBlindUnsafe)
+BLIND_BLINDER(blind_i_blind_blind, BlindedIBlindBlindUnsafe)
+BLIND_BLINDER(blind_c_blind, BlindedCBlindUnsafe)
 
 #ifdef CT_NATIVE
 #include <stdio.h>

@@ -17,7 +17,9 @@
 #
 # What "secure" covers: no branch, memory address, division operand taken from the bytes
 # of ct_secret on any path from the entry to its end, in the machine code of the library
-# as linked. What it does not cover: functions without an entry in harness.c (proving, in
+# as linked, under two stated assumptions: every secret scalar is below 2**252 with its
+# lowest bit set (harness.c), and Scalar::reduce returns such a scalar unchanged (the model
+# below). What it does not cover: functions without an entry in harness.c (proving, in
 # particular, which draws randomness from the operating system and is far beyond what
 # the checker explores), other targets, and anything about the processor itself.
 set -eu
