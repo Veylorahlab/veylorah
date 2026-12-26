@@ -48,11 +48,17 @@ every proof in the baseline still verifies.
 Decisions applied here, each to be confirmed in review:
 
 - **`red256`.** The note that came with the port said nothing calls it. That is not so:
-  `red512` ends with it. It could therefore not be deleted without rewriting verified
-  arithmetic. What is done instead: `red256` is now private to `red.rs`, so `red512` (and
-  that file's tests) are its only possible callers, and its stand-alone entry in the
-  `checkct` module and its driver are removed. `red512` is compiled from the same text and
-  the vectors are byte-identical.
+  `red512` ends with it. Compiled on its own it turned the mask of its input's top bit
+  into a branch on that bit (x86_64 `test`/`js`, aarch64 `tbnz`). It is now branch-free:
+  the mask is passed through `core::hint::black_box`, so the compiler cannot see that it
+  is 0 or all ones; its value, and so the arithmetic, is unchanged. `red256` is
+  `pub(super)` (visible in `field::verified` only) and has its `checkct` entry point and
+  driver again. Checked here with BINSEC 0.11.3 and Rust 1.97.0: `red256` is reported
+  insecure on x86_64 and aarch64 before the change (one control-flow leak each) and secure
+  on both after it; all 17 helioselene drivers are secure on both targets. Outputs:
+  `tools/fcmp-vectors` byte-identical (4,641 values), `fcmp_pp_rust` 19 of 19, helioselene
+  13 of 13. The change is inside the code Veridise verified (one `black_box` around a
+  value); see item 6 of `VEYLORAH-FORK.md` in the vendored FCMP++ workspace.
 - **32-bit ARM (ARMv7) is not a supported target of this branch.** crypto-bigint 0.7 uses
   64-bit limbs there, which changes the alignment of the types C holds by value; the static
   assertions in `fcmp_pp_rust` stop the build. The `cpubits="32"` override is deliberately
@@ -60,12 +66,13 @@ Decisions applied here, each to be confirmed in review:
 - **Constant-time drivers in CI.** `.github/workflows/constant-time.yml` has two jobs for
   `external/checkct-0.7` on the pinned Rust 1.97.1, x86_64: one with the checker as
   published (an undecided driver is reported, not failed), one with the `movmskps` model
-  that accepts no undecided driver. Results of the runs on this branch: 67 of 68 drivers
-  secure and one undecided (`monty_invert`) with the checker as published; 68 of 68 secure
-  with the model; none insecure. The job for the 0.5.5 copy is removed: its drivers do not
+  that accepts no undecided driver. Results of the runs on this branch before `red256` came
+  back: 67 of 68 drivers secure and one undecided (`monty_invert`) with the checker as
+  published; 68 of 68 secure with the model; none insecure. There are now 69 drivers. The job for the 0.5.5 copy is removed: its drivers do not
   compile against the ported helioselene. aarch64 is not checked in CI, because the pinned
   checker cannot analyse it; the aarch64 results that came with the port are from a
-  modified checker.
+  modified checker, and the `red256` results above are from the checker installed on the
+  build machine (BINSEC 0.11.3 is now available there).
 
 ### Post-quantum payments (experimental, testnet only)
 
@@ -483,6 +490,9 @@ Run on this branch (2 CPU cores, Linux x86_64, Rust 1.97.0):
 | `tests/pq/daemon-has-no-prover.sh` | passes: verifier in the daemon, no wallet code; prover in the wallet |
 | `tools/ct-release/run.sh native` | 10 of 10 entries reach the release library and return |
 | `tests/pq/regtest-e2e.py` | 87 checks passed |
+| `tests/pq/regtest-hash-rooted.py` | 20 checks passed (hash-rooted account created, paid, spends twice, restored from its seed; refusals) |
+| helioselene (`cargo test --release`), after the `red256` change | 13 passed |
+| `tools/ct-release/run.sh check` (BINSEC 0.11.3) | 6 of 10 entries secure, 4 undecided, none insecure |
 
 Run again in phase 2, after the FCMP++ crate became an `rlib` as well: its own tests (19
 passed) and `tools/fcmp-vectors` (2 passed, byte-identical). The full `unit_tests` suite
@@ -574,41 +584,76 @@ a deposit and the withdrawal.
 - The daemon cannot build block templates on side branches (as on `main`), so the
   end-to-end check disconnects blocks with `pop_blocks` and tests a real reorganisation
   with a second node.
-- **The constant-time check of the release library: a harness, a CI job and first
-  results, far from complete.** `tools/ct-release` links a C harness against the
-  finished library (`libfcmp_pp_rust.a` as the node links it, x86_64 Linux) with one entry
-  per exported function that takes a secret: reading scalars, reading the four blinds of
-  a rerandomised output, and blinding each of them. `run.sh native` shows the entries
-  reach the library (10 of 10 here). `run.sh check` runs BINSEC's constant-time analysis
-  from each entry, and the job "release library through its C interface" in
-  `.github/workflows/constant-time.yml` does that on every change. It cannot run on the
-  build machine: BINSEC is not installed there and cannot be (it comes from the OCaml
-  package repository, which that machine cannot reach; the CI job installs BINSEC 0.11.3
-  with the pinned checker's own action). So it was developed against CI:
-  - run 1: every entry stopped early. The library reaches the allocator through `.got`,
-    which the script did not load, and the C library's `memcpy` is chosen at start-up.
-    Fixed in the harness and the script;
-  - run 2: **`selene_scalar_from_bytes` and `selene_scalar_to_bytes` are reported
-    secure**, in the machine code of the release library. The other eight entries passed
-    every check they reached (for the first of them 7,607 control-flow and 8,626
-    memory-access checks) and then stopped at a CPUID instruction, which BINSEC does not
-    interpret: the library asks the processor for its vector extensions. They are
-    undecided, not secure;
-  - a model of CPUID for a processor without extensions was added after run 2. Its
-    result was not in when this was written, and it may well show the next obstacle
-    rather than a verdict.
-  An undecided entry does not fail the job, an insecure one does; the job's log says
-  which entries were shown secure, and only those count.
+- **The constant-time check of the release library: 6 of 10 entries decided (all secure),
+  4 undecided.** `tools/ct-release` links a C harness against the finished library
+  (`libveylorah_rust.a`, x86_64 Linux) with one entry per exported function that takes a
+  secret: reading scalars, reading the four blinds of a rerandomised output, and blinding
+  each of them. `run.sh native` shows the entries reach the library (10 of 10). `run.sh
+  check` runs BINSEC's constant-time analysis from each entry; the job "release library
+  through its C interface" in `.github/workflows/constant-time.yml` does that on every
+  change, and BINSEC 0.11.3 now also runs on the build machine. History:
+  - run 1: every entry stopped early (allocator through `.got`, `memcpy` chosen at
+    start-up). Fixed in the harness and the script;
+  - run 2: `selene_scalar_from_bytes` and `selene_scalar_to_bytes` secure; the other eight
+    stopped at CPUID. A CPUID model (a processor without extensions) was added;
+  - run 3 (CI, 25 December): the same two secure, the eight others timed out (25 minutes
+    each). Reproduced here: each getter got through the four public points of the record
+    (decompression and torsion checks, about 3.3 million instructions) and then waited
+    on the solver for the branch on "is the secret blind canonical". That branch compares
+    the blind with `Scalar::reduce` of itself, a chain of 52-bit multiplications the
+    solver does not get through;
+  - now: the script models `Scalar::reduce` (it runs, and every instruction in it is
+    checked, but its output is then set to its input, which is what it returns for every
+    blind the harness passes: all are below 2^252, under the group order). The harness
+    sets the lowest bit of every secret scalar, so a blind is never zero (the library
+    rejects a zero blind through its return value, a branch on "is zero" that is public by
+    design). The blinding entries get their secret scalar directly instead of through a
+    getter (each getter has its own entry; some getters negate the stored value, and the
+    zero test of a negated, reduced value is again beyond the solver). And the script no
+    longer counts BINSEC's "secure" for a script it could not parse: it reports that
+    after visiting no instruction at all, which a first version of the model hit.
+  Results here (release library built with `cargo build --release --locked`, Rust 1.97.0):
+  **secure**: `selene_scalar_from_bytes`, `selene_scalar_to_bytes`, `o_blind`, `i_blind`,
+  `i_blind_blind`, `c_blind` (each getter: one path, about 3.36 million instructions,
+  468,000 control-flow and 1,060,000 memory-access checks, under 5 seconds). **Undecided**:
+  `blind_o_blind`, `blind_i_blind`, `blind_i_blind_blind`, `blind_c_blind`. None
+  insecure. The CI job for this state had not run when this was written (runners queued).
+  Why the four blinding entries stay undecided, and what would decide them:
+  - each runs about 225 million instructions natively (the divisor for the proof: 25
+    million for a one-time table, most of the rest polynomial arithmetic over the field);
+    BINSEC goes through about 9,000 instructions a second on this code, so one entry
+    would take about seven hours with no solver stalls at all;
+  - with the release profile as shipped (`overflow-checks = true` for every crate but
+    crypto-bigint, ctutils and cmov) it does stall: curve25519-dalek's field arithmetic
+    and ec-divisors' scalar decomposition branch to an overflow panic after additions and
+    multiplications of secret limbs and counters. The branches are never taken while the
+    arithmetic stays in its bounds, but their conditions depend on the secret and the
+    solver has to show they cannot be taken; it does not finish (the first such stall is
+    in `FieldElement51::pow2k`). Built without overflow checks for those two crates (tried
+    here, not shipped) the stalls are gone and only the length remains. Whether to build
+    curve25519-dalek and ec-divisors without overflow checks, as crypto-bigint already is,
+    is for review; it changes no output.
   Not covered, and not coverable by more of the same: the code paths the library takes
-  on a processor with AVX2 or AVX-512; proving and signing, which draw randomness from
-  the operating system and are far larger than the checker explores; every target other
-  than x86_64 Linux.
+  on a processor with AVX2 or AVX-512; proving and signing; every target other than
+  x86_64 Linux.
 - The Rust tests of the vendored FCMP++ workspace under `external/` were run with 1.97.0
   because the pinned 1.97.1 could not be downloaded here.
 - `external/crypto-bigint-veylorah` (0.5.5) is unused but still in the tree.
 - No quantum-recoverable outputs for coins that are not in the pool:
   [pq-recovery.md](pq-recovery.md) explains why the simple version is not sound and what a
-  sound one needs. Design only.
+  sound one needs. The recovery itself is design only. Its prerequisite now exists on the
+  test network and regtest: **hash-rooted accounts** in the wallet
+  (`veylorah-wallet-cli --generate-new-wallet <file> --hash-rooted-account`), whose keys all
+  come from one master secret by hashing (Carrot key derivation, `K_s = k_gi G + k_ps T`).
+  They receive and spend like any account; multisig, spend and reserve proofs and
+  spend-key message signatures are refused for them; the wallet RPC cannot create them
+  yet; subaddresses use the pre-Carrot derivation over `K_s`. Details and what remains
+  are in pq-recovery.md, "What exists now".
+- curve25519-dalek stays at 4.1.3 (RUSTSEC-2026-0620, mitigated by the build rules). An
+  upgrade to 5.1.1 was evaluated and is not possible as a dependency bump: 5.x moves to
+  `ff`/`group` 0.14, `digest` 0.11 and `rand_core` 0.10 while the whole FCMP++ stack is on
+  0.13/0.10/0.6, and dalek-ff-group 0.5 re-exports curve25519-dalek's `Scalar` as its own.
+  Evidence and the two ways forward: [DEPENDENCY-ADVISORIES.md](veylorah/DEPENDENCY-ADVISORIES.md).
 
 ## Phase 2: what was asked and what was done
 
@@ -618,14 +663,30 @@ a deposit and the withdrawal.
 | Windows start-up crash | Fixed by the one Rust library; the configure-time stop is removed. Confirmed in CI: the MSYS2 job builds and its tests pass, `unit_tests_pq` among them. Not checked under wine: there is none on the build machine, and no Rust target for Windows could be installed there. |
 | Withdrawals | Done, test network and regtest only: consensus, transaction pool, block template, database and tree through the ordinary output path, wallet receive and spend, tests. See "Withdrawals". |
 | PQ wallet | Done as a test-network wallet: CLI and wallet RPC, proving in the wallet, ML-KEM-768 + X25519 notes, decrypt-then-recompute on receive, withdraw, balance. Limits under "Known limits". |
-| Quantum-recoverable outputs | **Not built, on purpose.** [pq-recovery.md](pq-recovery.md) now has a design that is sound on paper, its cost, and why it cannot protect any wallet that exists today. |
-| Constant-time check of the release library | Harness and CI job added and run in CI: 2 of 10 entries shown secure, 8 undecided so far. It cannot run on the build machine (no BINSEC there). See "Known limits". |
+| Quantum-recoverable outputs | **Recovery not built, on purpose.** [pq-recovery.md](pq-recovery.md) has a design that is sound on paper and its cost. Its prerequisite, hash-rooted accounts, is now in the wallet (test network and regtest), with `tests/pq/regtest-hash-rooted.py` (20 checks passed). |
+| Constant-time check of the release library | 6 of 10 entries shown secure (the two scalar entries and the four getters), 4 undecided (the blinding entries: too long for the checker, and overflow-check branches on secret data in curve25519-dalek and ec-divisors), none insecure. Run here with BINSEC 0.11.3. See "Known limits". |
+| `red256` timing | Fixed: branch-free, back in the drivers, secure on x86_64 and aarch64 here; outputs byte-identical. |
+| curve25519-dalek 5.x | Evaluated, not done: incompatible with the FCMP++ stack's `ff`/`group` 0.13 (see "Known limits"). |
+| Secret scan | The LLVM key fingerprint on the `ci-verify-bootstrap-downloads` branch is listed; `gitleaks git` over all branches reports no leaks. |
 
 ## For the reviewer
 
 Open on the crypto-bigint side: the three decisions under "crypto-bigint 0.7" above
-(`red256`, ARMv7, the CI jobs), the constant-time check of the release library itself, and
-a rerun of everything on Rust 1.97.1.
+(`red256`, now a `black_box` inside the verified reduction; ARMv7; the CI jobs), and a
+rerun of everything on Rust 1.97.1.
+
+Open from the last round:
+
+- the release-library check's two models (`Scalar::reduce` returns its input for scalars
+  below 2^252; every secret scalar has its lowest bit set) and its four undecided entries,
+  with the question whether curve25519-dalek and ec-divisors should be built without
+  overflow checks ("Known limits");
+- curve25519-dalek 5.x: which of the two ways in DEPENDENCY-ADVISORIES.md, if any;
+- hash-rooted accounts: whether pre-Carrot-derived subaddresses are acceptable for the
+  recovery statement or Carrot-derived ones are needed, and whether mainnet wallets
+  should ever offer the account type (pq-recovery.md);
+- commit a804021 ("docs: record why curve25519-dalek 5.x...") also carries the first
+  version of the `tools/ct-release` models; the commit after it finishes that work.
 
 On phase 2, before the list below: the points under "Withdrawals" above; the change of the
 FCMP++ code's panic strategy under "One Rust static library"; and the wallet's half of the
