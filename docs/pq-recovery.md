@@ -1,7 +1,9 @@
 # Quantum-recoverable outputs for existing coins: design note
 
-Status: **design only. Nothing in this note is implemented**, on any network, in phase 1
-or in phase 2. It was asked for as a test-network feature (a "recovery deposit" that moves
+Status: **design only, apart from its first prerequisite.** The recovery mechanism itself
+(the proof, the verifier, the consensus rule, the cut-off) is not implemented on any
+network. What now exists is the account type it needs: the wallet can create and use
+**hash-rooted accounts** on the test network and regtest (see "What exists now" below). It was asked for as a test-network feature (a "recovery deposit" that moves
 old outputs into the post-quantum pool with a hash-based proof of ownership). Phase 1
 showed that the minimal form of that idea is unsound. Phase 2 was asked for a sound design
 and to build it only if it could be made sound within the phase. This note gives that
@@ -12,8 +14,9 @@ set out below and that no amount of care in this phase would have removed:
    X25519 ladder inside a hash-based proof), which is a lab of its own, as the payment
    proof was;
 2. it can only ever protect outputs of accounts whose keys come from a master secret by
-   hashing, and **no wallet this tree can create today is such an account** (see "Which
-   outputs can be recovered at all");
+   hashing (see "Which outputs can be recovered at all"). When this note was first written
+   the wallet could not create such an account; it now can, on the test network and
+   regtest only, and no other wallet or network has them;
 3. its single-use rule depends on a cut-off that is a governance decision.
 
 A mechanism that skipped any of these would be unsound, and none was shipped.
@@ -88,8 +91,8 @@ not a discrete logarithm of it.
 key `k_s` itself, and the address shows `K_s = k_s G`. Whoever has the address and can
 compute discrete logarithms has `k_s`, and with it the view key `k_v = H(k_s)` and
 everything else: there is nothing the owner knows that the attacker does not. This is the
-only kind of account the wallet in this tree creates. (`wallet2` scans and spends Carrot
-outputs with legacy keys; its view-balance secret device is a stub.) An address that was
+kind of account the wallet creates unless asked for a hash-rooted one. (`wallet2` scans and
+spends Carrot outputs with legacy keys; its view-balance secret device is a stub.) An address that was
 never shown to anyone is safer in practice, but a rule cannot be built on that.
 
 *Accounts with the Carrot key hierarchy can.* There the keys come from a master secret
@@ -208,6 +211,48 @@ Consequences:
   If `K_ps` is published rather than computed in the proof, recoveries of one account are
   also linked to each other.
 
+## What exists now: hash-rooted accounts in the wallet
+
+Test network and regtest only (the same gate as the PQ wallet commands: `wallet2` refuses on
+any other network). `veylorah-wallet-cli --generate-new-wallet <file> --hash-rooted-account`
+creates one; `--restore-deterministic-wallet --hash-rooted-account` restores one from its
+seed.
+
+- **Keys.** A random 32-byte master secret `s_m`; from it, with the Carrot functions in
+  `src/carrot_core/account_secrets.h`: `k_ps = H_n[s_m]()`, `s_vb = H_n[s_m]()`,
+  `k_v = H_n[s_vb]()`, `s_gp = H_32[s_vb]()`, `k_gi = H_n[s_gp](k_ps T)`, and the account
+  spend key `K_s = k_gi G + k_ps T`. The main address is `(K_s, k_v G)`. The account keys
+  hold `k_gi` as the spend secret and `k_v` as the view secret; `s_m` is kept in the keys
+  file (never in a watch-only or background keys file) and `k_ps` is derived from it on
+  load. Opening the wallet checks every key and the address against `s_m`.
+- **Seed.** The 25-word seed encodes `s_m`. Restored without `--hash-rooted-account` it is a
+  different, ordinary wallet; the wallet says so when the account is created.
+- **Receiving.** Outputs are found exactly as for any account: the address is an ordinary
+  two-key address, and scanning uses `k_v` and the subaddress table built over `K_s`.
+- **Subaddresses** use the pre-Carrot derivation over `K_s`:
+  `K^j_s = K_s + k^j_subext G` with `k^j_subext = H_n("SubAddr" || k_v || j)`. They are
+  still hash-rooted (`k_v` comes from `s_vb`). Carrot-derived subaddresses (`s_ga`,
+  `k^j_subscal`) are **not** built, so the statement above has to be written for this
+  derivation: for an output to subaddress `j`, `x = k_gi + k^j_subext + k^o_g` and
+  `y = k_ps + k^o_t`.
+- **Spending.** The FCMP++ spend proof is made with `x` as above and `y = k_ps + k^o_t`
+  (the spend device is given `k_ps` as the account's T secret; for every other account it
+  is zero). Key images are `x Hp(K_o)`, as for every output.
+- **Refused for these accounts**: multisig, spend proofs, reserve proofs, and message
+  signatures with the spend key or with a subaddress (all of them prove knowledge of `k`
+  with `K = k G`, which `K_s` is not). Signing with the main address's view key works.
+- **Not covered**: outputs of the pre-Carrot format sent to such an account (possible only
+  during fork version 17, the transition; from version 18 every output is a Carrot output),
+  hardware devices, creation through the wallet RPC or the wallet API, internal (Carrot
+  view-balance) self-sends, and keeping `s_m`/`k_ps` encrypted in memory between uses the
+  way the spend key is.
+- **Test.** `tests/pq/regtest-hash-rooted.py BUILD_DIR WORK_DIR` creates such a wallet on a
+  regtest chain, receives, spends twice in ordinary transactions, restores from the seed
+  and checks the refusals.
+
+Nothing here is a recovery mechanism. It makes one possible later for coins held by these
+accounts; it does not protect any coin today.
+
 ## What is needed, in order
 
 1. **A decision that this is wanted**, knowing it protects only accounts with the Carrot
@@ -215,7 +260,10 @@ Consequences:
 2. **Wallet support for the Carrot key hierarchy**: creating such accounts, their
    addresses, scanning and spending with them, restoring from `s_m`. This is ordinary
    wallet work with no consensus change, it is useful by itself, and it is the
-   prerequisite for everything else. It is not in this tree.
+   prerequisite for everything else. **Done on the test network and regtest** for the
+   main address and pre-Carrot-derived subaddresses (above). Remaining: Carrot-derived
+   subaddresses if the statement is to use them, the wallet RPC and API, hardware
+   devices, and a decision on whether mainnet wallets should offer the account type.
 3. **The statement written out exactly** against the Carrot specification: every hash
    with its domain separator and input encoding, main addresses, subaddresses, internal
    and special outputs, coinbase outputs (whose commitments have no secret blinding
@@ -247,8 +295,9 @@ address is the simpler form of the same thing.
 - A sound design exists on paper for accounts whose keys are hash-derived. It needs a
   proof about fifty times the size of the payment proof's statement, a new wallet account
   type, and a cut-off rule.
-- For every wallet that exists today there is no sound recovery, by this design or, as far
-  as this analysis goes, by any: the secret an owner would prove knowledge of is the one
-  the attacker computes from the address.
+- For every ordinary wallet there is no sound recovery, by this design or, as far as this
+  analysis goes, by any: the secret an owner would prove knowledge of is the one the
+  attacker computes from the address. Hash-rooted accounts (test network and regtest only,
+  above) are the exception the design needs; they exist now, the proof does not.
 - Until all of the above exists, the only protection for coins is to be in the
   post-quantum pool (experimental, testnet only).
