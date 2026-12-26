@@ -44,17 +44,18 @@ fetched from the upstream git repository any more.
    that setting; the workspace turns overflow checks on for every other crate, as before.
 5. `crypto/helioselene`: a `checkct` feature, off by default and enabled only by the
    constant-time drivers in `external/checkct-0.7`. It adds `src/field/verified/checkct.rs`,
-   five public functions which each call one private function and do nothing else
+   public functions which each call one private function and do nothing else
    (`overflowing_add`, `overflowing_sub`, `add_with_bounded_overflow`,
-   `sub_with_bounded_overflow`, `red512`), re-exported as `helioselene::checkct`.
+   `sub_with_bounded_overflow`, `red256` (see 6), `red512`), re-exported as `helioselene::checkct`.
    `sub_with_bounded_overflow` in `invert.rs` became `pub(super)` so that module can call it.
    Without the feature the crate compiles exactly as before.
-6. `crypto/helioselene/src/field/verified/{mod,red}.rs`: `red256` is private to `red.rs`. It is the
-   last step of `red512` and of that file's tests and has no other caller. Checked as a function
-   of its own on an arbitrary secret input it does not compile to constant-time code (a branch on
-   the top bit, x86_64 and aarch64), while `red512` as a whole does; so the stand-alone function
-   is no longer reachable from anywhere else, and its entry in the `checkct` module and its
-   driver are removed. No arithmetic is changed: `red512` is compiled from the same text.
+6. `crypto/helioselene/src/field/verified/{red,checkct}.rs`: `red256`, the last step of `red512`,
+   builds the mask of its input's highest bit through `core::hint::black_box`. Built from the bit
+   directly, the compiler turned the masked addition into a branch on that bit (x86_64 `test`/`js`,
+   aarch64 `tbnz`) when the function is compiled on its own; `red512` as a whole was already
+   constant time. The mask has the same value, so the arithmetic is unchanged. `red256` is
+   `pub(super)` (visible in `field::verified` only, no other crate or module can call it) and has
+   an entry in the `checkct` module again, with its driver in `external/checkct-0.7`.
 
 Outputs are unchanged by 2, 3, 4, 5 and 6: `tools/fcmp-vectors` at the repository root compares field
 and curve arithmetic, hash to point, tree hashes, FCMP++ proofs and multisig signatures byte for

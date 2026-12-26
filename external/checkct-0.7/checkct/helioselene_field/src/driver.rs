@@ -57,6 +57,11 @@ pub fn helper_sub_with_bounded_overflow() {
 // ---- The reductions, as wholes, on arbitrary secret input ----
 
 #[checkct]
+pub fn red256() {
+    black_box(hs::red256(secret_u256()));
+}
+
+#[checkct]
 pub fn red512() {
     black_box(hs::red512(secret_u256(), secret_u256()));
 }

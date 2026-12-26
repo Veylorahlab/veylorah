@@ -31,6 +31,12 @@ pub fn sub_with_bounded_overflow(a: Limb, b: Limb, c: Limb) -> (Limb, Limb) {
   super::invert::sub_with_bounded_overflow(a, b, c)
 }
 
+/// `red256`: reduce any 256-bit value.
+#[must_use]
+pub fn red256(a: U256) -> HelioseleneField {
+  super::red::red256(a)
+}
+
 /// `red512`: reduce any 512-bit value, given as its low and high halves.
 #[must_use]
 pub fn red512(lo: U256, hi: U256) -> HelioseleneField {

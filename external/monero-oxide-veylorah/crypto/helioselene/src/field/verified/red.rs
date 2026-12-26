@@ -5,13 +5,16 @@ const TWO_MODULUS_255_DISTANCE: U128 = U128::from_be_hex("11956fc5cd2c19d00cf5e9
 
 /// Reduce any 256-bit value
 ///
-/// Veylorah: private to this file. It is the last step of `red512` and has no other caller. As a
-/// function of its own, on an arbitrary secret input, it does not compile to constant-time code
-/// (see `VEYLORAH-FORK.md`), so nothing else may call it.
+/// Veylorah: the last step of `red512`, its only caller outside this file's tests (and the
+/// `checkct` entry point). The mask of the highest bit passes through `black_box`: built from
+/// the bit directly, the compiler turned the masked addition below into a branch on that bit
+/// (x86_64 `test`/`js`, aarch64 `tbnz`) when this function is compiled on its own. The value of
+/// the mask, and so the arithmetic, is unchanged.
 #[inline(always)]
-fn red256(mut a: U256) -> HelioseleneField {
+pub(super) fn red256(mut a: U256) -> HelioseleneField {
   // If the highest bit is set, we clear it and add the distance to the modulus
-  let high_bit = (a.as_limbs()[U256::LIMBS - 1] >> (Limb::BITS - 1)).wrapping_neg();
+  let high_bit =
+    core::hint::black_box((a.as_limbs()[U256::LIMBS - 1] >> (Limb::BITS - 1)).wrapping_neg());
   a.as_mut_limbs()[U256::LIMBS - 1] = a.as_limbs()[U256::LIMBS - 1] & (Limb::MAX >> 1);
   let mut carry = Limb::ZERO;
   for j in 0 .. U128::LIMBS {
