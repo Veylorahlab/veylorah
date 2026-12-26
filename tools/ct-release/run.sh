@@ -48,16 +48,56 @@ check)
   sections=$(readelf -S -W "$work/harness" | sed -n 's/^ *\[ *[0-9]*\] \(\.[A-Za-z0-9_.]*\) *\(PROGBITS\|NOBITS\|INIT_ARRAY\|FINI_ARRAY\) .* \(A\|WA\|AM\|AMS\) .*$/\1/p' | tr '\n' ' ' | sed 's/ $//; s/ /, /g')
   [ -n "$sections" ] || { echo "no data sections found in the harness" >&2; exit 64; }
   echo "sections loaded: $sections"
+  # Scalar::reduce, called by the check that a secret scalar is canonical. Its result is
+  # compared with its input and the outcome is branched on; the solver cannot settle that
+  # comparison through the multiplications inside reduce in any useful time. Every scalar
+  # the harness passes is below 2**252, under the group order, so reduce returns its input
+  # unchanged: the model below lets reduce run (its own instructions are still checked) and
+  # then writes its input to its output, which is the value it returned anyway.
+  nm "$work/harness" > "$work/symbols.raw"
+  nm -C "$work/harness" > "$work/symbols.demangled"
+  reduce_sym=$(paste -d '\t' "$work/symbols.raw" "$work/symbols.demangled" |
+    awk -F '\t' '$2 ~ / [Tt] <curve25519_dalek::scalar::Scalar>::reduce$/ { split($1, f, " "); print f[1], f[3]; exit }')
+  if [ -n "$reduce_sym" ]; then
+    reduce_addr=0x${reduce_sym%% *}
+    reduce_name=${reduce_sym#* }
+    echo "Scalar::reduce at $reduce_addr ($reduce_name): modelled"
+    cat > "$work/reduce.model" <<EOF
+ct_reduce_out<64> := 0
+ct_reduce_in<64> := 0
+hook $reduce_addr with
+  ct_reduce_out := rdi
+  ct_reduce_in := rsi
+end
+hook <$reduce_name> return with
+  @[ct_reduce_out, 32] := @[ct_reduce_in, 32]
+end
+EOF
+  else
+    echo "Scalar::reduce is not a function of its own in this build: not modelled"
+    echo "# Scalar::reduce: inlined in this build, not modelled" > "$work/reduce.model"
+  fi
   entries=$(sed -n 's/^void \(checkct_[a-z_]*\)(void)$/\1/p; s/^BLIND_GETTER(\([a-z_]*\))$/checkct_\1/p; s/^BLIND_BLINDER(\([a-z_]*\),.*$/checkct_\1/p' "$here/harness.c")
   leaks=0
   unknown=0
   for entry in $entries; do
     script=$work/$entry.binsec
-    sed "s/@ENTRY@/$entry/; s/@SECTIONS@/$sections/" "$here/entry.binsec" > "$script"
+    sed "s/@ENTRY@/$entry/; s/@SECTIONS@/$sections/" "$here/entry.binsec" |
+      sed "/^@REDUCE_MODEL@\$/{
+r $work/reduce.model
+d
+}" > "$script"
     log=$work/$entry.log
     if timeout "${CT_TIMEOUT:-3600}" binsec -sse -checkct -sse-script "$script" -sse-depth "${CT_DEPTH:-100000000}" \
         "$work/harness" > "$log" 2>&1; then status=0; else status=$?; fi
-    if grep -q "Program status is : secure" "$log"; then
+    # BINSEC reports "secure" for a script it could not parse, having run nothing. A verdict
+    # only counts if the analysis ran: no fatal error and at least one instruction visited.
+    if grep -q "sse:fatal\|Fatal error" "$log"; then
+      echo "undecided $entry (the analysis did not run; binsec exit status $status)"
+      grep "fatal\|rror" "$log" | head -5 | sed 's/^/          /'
+      unknown=1
+    elif grep -q "Program status is : secure" "$log" &&
+        grep -q "visited instructions (unrolled) *[1-9]" "$log"; then
       echo "secure    $entry"
     elif grep -q "Program status is : insecure" "$log"; then
       echo "INSECURE  $entry"

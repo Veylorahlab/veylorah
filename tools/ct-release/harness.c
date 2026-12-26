@@ -138,11 +138,17 @@ int bcmp(const void *a, const void *b, size_t n) { return memcmp(a, b, n); }
 /* --- entries ----------------------------------------------------------------------- */
 
 /* A scalar that is secret: 32 secret bytes, with the top bits cleared so that it is below
- * the field order for every value of the rest (the parse must not reject on secret data). */
+ * the field order for every value of the rest (the parse must not reject on secret data),
+ * and the lowest bit set so that it is never zero. The library rejects a zero blind
+ * (ScalarDecomposition::new returns None and the C function returns an error), which is a
+ * branch on whether the blind is zero; that outcome is public through the return value by
+ * design, and a wallet's blinds are random and non-zero. With the bit set, every remaining
+ * branch must be independent of the 250 other secret bits. */
 static void secret_scalar_bytes(uint8_t out[32], size_t at)
 {
   memcpy(out, ct_secret + at, 32);
   out[31] &= 0x0f;
+  out[0] |= 0x01;
 }
 
 void checkct_selene_scalar_from_bytes(void)

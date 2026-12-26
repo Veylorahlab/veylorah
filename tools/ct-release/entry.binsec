@@ -21,5 +21,6 @@ replace opcode 0f a2 by
   rdx := rdx - rdx
 end
 
+@REDUCE_MODEL@
 halt at <ct_done>
 explore all
