@@ -178,6 +178,7 @@ namespace
   const command_line::arg_descriptor<bool> arg_restore_from_seed = {"restore-from-seed", sw::tr("alias for --restore-deterministic-wallet"), false};
   const command_line::arg_descriptor<bool> arg_restore_multisig_wallet = {"restore-multisig-wallet", sw::tr("Recover multisig wallet using Electrum-style mnemonic seed"), false};
   const command_line::arg_descriptor<bool> arg_non_deterministic = {"non-deterministic", sw::tr("Generate non-deterministic view and spend keys"), false};
+  const command_line::arg_descriptor<bool> arg_hash_rooted_account = {"hash-rooted-account", sw::tr("Test network and regtest only: with --generate-new-wallet or --restore-deterministic-wallet, a hash-rooted account (all keys derived from one master secret by hashing, as in the Carrot key hierarchy). Its seed restores only with this option"), false};
   const command_line::arg_descriptor<uint64_t> arg_restore_height = {"restore-height", sw::tr("Restore from specific blockchain height"), 0};
   const command_line::arg_descriptor<std::string> arg_restore_date = {"restore-date", sw::tr("Restore from estimated blockchain height on specified date"), ""};
   const command_line::arg_descriptor<bool> arg_do_not_relay = {"do-not-relay", sw::tr("The newly created transaction will not be relayed to the Veylorah network"), false};
@@ -4484,6 +4485,11 @@ bool simple_wallet::init(const boost::program_options::variables_map& vm)
         return false;
       }
       m_wallet_file = resolve_wallet_path(m_generate_new, wallet_dir);
+      if (m_hash_rooted_account && (m_restore_multisig_wallet || m_non_deterministic))
+      {
+        fail_msg_writer() << tr("--hash-rooted-account cannot be combined with --restore-multisig-wallet or --non-deterministic");
+        return false;
+      }
       boost::optional<epee::wipeable_string> r;
       if (m_restore_multisig_wallet)
         r = new_wallet(vm, multisig_keys, seed_pass, old_language);
@@ -4658,6 +4664,7 @@ bool simple_wallet::handle_command_line(const boost::program_options::variables_
   m_restore_deterministic_wallet  = command_line::get_arg(vm, arg_restore_deterministic_wallet) || command_line::get_arg(vm, arg_restore_from_seed);
   m_restore_multisig_wallet       = command_line::get_arg(vm, arg_restore_multisig_wallet);
   m_non_deterministic             = command_line::get_arg(vm, arg_non_deterministic);
+  m_hash_rooted_account           = command_line::get_arg(vm, arg_hash_rooted_account);
   m_restore_height                = command_line::get_arg(vm, arg_restore_height);
   m_restore_date                  = command_line::get_arg(vm, arg_restore_date);
   m_do_not_relay                  = command_line::get_arg(vm, arg_do_not_relay);
@@ -4842,9 +4849,15 @@ boost::optional<epee::wipeable_string> simple_wallet::new_wallet(const boost::pr
   crypto::secret_key recovery_val;
   try
   {
-    recovery_val = m_wallet->generate(m_wallet_file, std::move(rc.second).password(), recovery_key, recover, two_random, create_address_file);
+    if (m_hash_rooted_account)
+      recovery_val = m_wallet->generate_hash_rooted(m_wallet_file, std::move(rc.second).password(), recovery_key, recover, create_address_file);
+    else
+      recovery_val = m_wallet->generate(m_wallet_file, std::move(rc.second).password(), recovery_key, recover, two_random, create_address_file);
     message_writer(console_color_white, true) << tr("Generated new wallet: ")
       << m_wallet->get_account().get_public_address_str(m_wallet->nettype());
+    if (m_hash_rooted_account)
+      message_writer(console_color_white, true) << tr("Account type: hash-rooted (test network and regtest only). "
+        "Its seed restores only with --restore-deterministic-wallet --hash-rooted-account.");
     PAUSE_READLINE();
     std::cout << tr("View key: ");
     print_secret_key(m_wallet->get_account().get_keys().m_view_secret_key);
@@ -10142,6 +10155,8 @@ bool simple_wallet::wallet_info(const std::vector<std::string> &args)
     type = tr("Background wallet");
   else
     type = tr("Normal");
+  if (m_wallet->is_hash_rooted())
+    type += tr(", hash-rooted account");
   message_writer() << tr("Type: ") << type;
   message_writer() << tr("Network type: ") << (
     m_wallet->nettype() == cryptonote::TESTNET ? tr("Testnet") :
@@ -10209,7 +10224,16 @@ bool simple_wallet::sign(const std::vector<std::string> &args)
 
   SCOPED_WALLET_UNLOCK();
 
-  std::string signature = m_wallet->sign(data, message_signature_type, index);
+  std::string signature;
+  try
+  {
+    signature = m_wallet->sign(data, message_signature_type, index);
+  }
+  catch (const std::exception &e)
+  {
+    fail_msg_writer() << e.what();
+    return true;
+  }
   success_msg_writer() << signature;
   return true;
 }
@@ -10733,6 +10757,7 @@ int main(int argc, char* argv[])
   command_line::add_arg(desc_params, arg_restore_from_seed );
   command_line::add_arg(desc_params, arg_restore_multisig_wallet );
   command_line::add_arg(desc_params, arg_non_deterministic );
+  command_line::add_arg(desc_params, arg_hash_rooted_account );
   command_line::add_arg(desc_params, arg_electrum_seed );
   command_line::add_arg(desc_params, arg_restore_height);
   command_line::add_arg(desc_params, arg_restore_date);

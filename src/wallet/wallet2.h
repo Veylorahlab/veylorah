@@ -451,6 +451,42 @@ private:
      */
     void restore(const std::string& wallet_, const epee::wipeable_string& password, const std::string &device_name, bool create_address_file = false);
 
+    /*!
+     * \brief Generates or restores a hash-rooted account (test network and regtest only).
+     *
+     * The account's secrets come from one master secret by hashing, as in the Carrot key
+     * hierarchy (src/carrot_core/account_secrets.h): k_ps and s_vb from s_m, k_v and k_gi
+     * from s_vb, and the account spend key is K_s = k_gi G + k_ps T. Unlike an account whose
+     * root secret is the spend key, the owner then knows something an attacker who can
+     * compute discrete logarithms cannot get from the address: the preimages. That is the
+     * prerequisite for a recovery proof (docs/pq-recovery.md); no such proof exists yet.
+     *
+     * The main address is (K_s, k_v G). Subaddresses use the pre-Carrot derivation on top of
+     * K_s (the wallet's ordinary subaddress code); Carrot-derived subaddresses are not built.
+     * The mnemonic seed of such a wallet encodes s_m and restores only with this function.
+     * \param  wallet_              Name of wallet file
+     * \param  password             Password of wallet file
+     * \param  master_secret        If it is a restore, s_m
+     * \param  recover              Whether it is a restore
+     * \param  create_address_file  Whether to create an address file
+     * \return                      s_m
+     */
+    crypto::secret_key generate_hash_rooted(const std::string& wallet_, const epee::wipeable_string& password,
+      const crypto::secret_key& master_secret = crypto::secret_key(), bool recover = false,
+      bool create_address_file = false);
+    bool is_hash_rooted() const { return m_hash_rooted; }
+    /*!
+     * \brief The keys of a hash-rooted account, all derived from s_m.
+     */
+    struct hash_rooted_keys
+    {
+      crypto::secret_key k_generate_image; // k_gi, the account's G secret
+      crypto::secret_key k_prove_spend;    // k_ps, the account's T secret
+      crypto::secret_key k_view;           // k_v
+      cryptonote::account_public_address address; // (K_s, k_v G)
+    };
+    static hash_rooted_keys derive_hash_rooted_keys(const crypto::secret_key &master_secret);
+
   private:
     /*!
      * \brief Creates an uninitialized multisig account
@@ -1830,6 +1866,13 @@ private:
     // file. Random, never derived from the account keys.
     std::array<uint8_t, 32> m_pq_seed;
     bool m_pq_seed_set;
+
+    // Hash-rooted account (test network and regtest only): s_m and k_ps, kept in the keys
+    // file next to the account keys, which hold k_gi as the spend secret and k_v as the view
+    // secret. Never written to a watch-only or background keys file.
+    bool m_hash_rooted;
+    crypto::secret_key m_carrot_master_secret;
+    crypto::secret_key m_carrot_prove_spend_key;
     pq::network pq_require_network() const;
     crypto::hash pq_build_and_send(const pq_state &state, const std::string &recipient_hex, uint64_t pay, uint64_t out_of_pool,
       const std::function<std::vector<uint8_t>(const std::array<uint8_t, 32> &first_tag)> &make_descriptor, pq_sent *sent);
