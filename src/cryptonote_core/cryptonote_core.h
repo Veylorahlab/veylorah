@@ -31,6 +31,7 @@
 #pragma once
 
 #include <ctime>
+#include <limits>
 
 #include <boost/function.hpp>
 #include <boost/program_options/options_description.hpp>
@@ -867,7 +868,7 @@ namespace cryptonote
       *
       * @return true iff success, false otherwise
       */
-     bool get_txpool_complement(std::vector<crypto::hash> hashes, std::vector<crypto::hash> &inv_txes);
+     bool get_txpool_complement(std::vector<crypto::hash> hashes, std::vector<crypto::hash> &inv_txes, size_t max_count = std::numeric_limits<size_t>::max());
 
      /**
       * @brief validates some simple properties of a transaction

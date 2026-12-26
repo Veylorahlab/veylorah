@@ -63,6 +63,7 @@ class MiningTest():
         self.mine(True)
         self.mine(False)
         self.submitblock()
+        self.restricted_miner_data()
         self.reset()
         self.test_randomx()
 
@@ -248,6 +249,15 @@ class MiningTest():
             res = daemon.get_height()
             assert res.height == height + i + 1
             assert res.hash == block_hash
+
+    def restricted_miner_data(self):
+        print('Checking get_miner_data is not served on restricted RPC')
+        res = Daemon().get_miner_data()
+        assert res.height > 0
+        ok = False
+        try: Daemon(port = 18580).get_miner_data()
+        except: ok = True
+        assert ok
 
     def is_mining_silent(self):
         return 'MINING_SILENT' in os.environ and os.environ['MINING_SILENT'] != "0"

@@ -152,6 +152,11 @@ namespace
   const command_line::arg_descriptor<std::size_t> arg_rpc_max_connections_per_public_ip = {"rpc-max-connections-per-public-ip", "Max RPC connections permitted per public IPv4 address or shared across a public IPv6 /64 subnet", DEFAULT_RPC_MAX_CONNECTIONS_PER_PUBLIC_IP};
   const command_line::arg_descriptor<std::size_t> arg_rpc_max_connections_per_private_ip = {"rpc-max-connections-per-private-ip", "Max RPC connections per private and localhost IP permitted", DEFAULT_RPC_MAX_CONNECTIONS_PER_PRIVATE_IP};
   const command_line::arg_descriptor<std::size_t> arg_rpc_max_connections = {"rpc-max-connections", "Max RPC connections permitted", DEFAULT_RPC_MAX_CONNECTIONS};
+  // Largest request body the server reads. The biggest legitimate requests carry exported
+  // outputs, key images or unsigned transaction sets as hex; operators of very large wallets
+  // can raise this.
+  constexpr const std::size_t DEFAULT_RPC_MAX_REQUEST_SIZE = 16 * 1024 * 1024;
+  const command_line::arg_descriptor<std::size_t> arg_rpc_max_request_size = {"rpc-max-request-size", "Max RPC request body size in bytes", DEFAULT_RPC_MAX_REQUEST_SIZE};
   const command_line::arg_descriptor<std::size_t> arg_rpc_response_soft_limit = {"rpc-response-soft-limit", "Max response bytes that can be queued, enforced at next response attempt", DEFAULT_RPC_SOFT_LIMIT_SIZE};
 
   constexpr const char default_rpc_username[] = "veylorah";
@@ -436,7 +441,7 @@ namespace tools
     }
 
     m_net_server.set_threads_prefix("RPC");
-    m_net_server.get_config_object().m_max_content_length = MAX_RPC_CONTENT_LENGTH * 100;
+    m_net_server.get_config_object().m_max_content_length = command_line::get_arg(vm, arg_rpc_max_request_size);
     auto rng = [](size_t len, uint8_t *ptr) { return crypto::rand(len, ptr); };
     return epee::http_server_impl_base<wallet_rpc_server, connection_context>::init(
       rng, std::move(bind_port), std::move(rpc_config->bind_ip),
@@ -5333,6 +5338,7 @@ int main(int argc, char** argv) {
   command_line::add_arg(desc_params, arg_rpc_max_connections_per_private_ip);
   command_line::add_arg(desc_params, arg_rpc_max_connections);
   command_line::add_arg(desc_params, arg_rpc_response_soft_limit);
+  command_line::add_arg(desc_params, arg_rpc_max_request_size);
   command_line::add_arg(hidden_options, daemonizer::arg_non_interactive);
 
   daemonizer::init_options(hidden_options, desc_params);
