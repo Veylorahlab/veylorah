@@ -1,7 +1,7 @@
 name: release/windows-macos
 
 # Builds the Windows (x86_64) and macOS (arm64, x86_64) packages of the FCMP++ release
-# (tag v0.19.0.0-fcmp24000) from exactly that source commit, tests them on native runners and
+# (tag v0.19.1.0) from exactly that source commit, tests them on native runners and
 # uploads them as workflow artifacts. It never publishes a release and never creates a tag.
 
 on:
@@ -16,9 +16,9 @@ permissions:
   contents: read
 
 env:
-  SOURCE_COMMIT: 481e65997824ec7e0fb57c4827b96cb76b599e35
-  SOURCE_TAG: v0.19.0.0-fcmp24000
-  EXPECTED_VERSION: v0.19.0.0-beta.3.1-481e65997
+  SOURCE_COMMIT: 5882e93df2509d44e45d27256cff80c769a69f0c
+  SOURCE_TAG: v0.19.1.0
+  EXPECTED_VERSION: v0.19.1.0
   APT_SET_CONF: |
     tee -a /etc/apt/apt.conf.d/80-custom << EOF
     Acquire::Retries "3";

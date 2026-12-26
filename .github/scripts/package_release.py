@@ -18,7 +18,7 @@ Contents
   SOURCE-HASH.txt, BUILD-INFO.txt   exact source commit and build record
 
 Everything is statically linked; there is nothing to install.
-Verify:   bin/veylorahd --version      (expect v0.19.0.0-beta.3.1-481e65997)
+Verify:   bin/veylorahd --version      (expect v0.19.1.0)
           python3 tools/release-check.py --bin bin
 Always create a fresh Veylorah wallet; do not reuse a seed from another chain.
 {extra}"""
