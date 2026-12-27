@@ -165,7 +165,7 @@ impl WipStatement {
         to_invert.push(y[i - 1]);
         i *= 2;
       }
-      Scalar::batch_invert(&mut to_invert);
+      Scalar::invert_batch_alloc(&mut to_invert);
       to_invert
     };
 
@@ -363,7 +363,7 @@ impl WipStatement {
     let mut challenges = Vec::with_capacity(L.len());
     let product_cache = {
       let mut inv_e_is = e_is.clone();
-      Scalar::batch_invert(&mut inv_e_is);
+      Scalar::invert_batch_alloc(&mut inv_e_is);
 
       debug_assert_eq!(e_is.len(), inv_e_is.len());
       debug_assert_eq!(e_is.len(), L.len());

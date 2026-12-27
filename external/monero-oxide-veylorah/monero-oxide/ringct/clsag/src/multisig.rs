@@ -250,7 +250,7 @@ impl Algorithm<Ed25519> for ClsagMultisig {
       self.transcript.append_message(b"mask", mask.to_bytes());
 
       // Set the offset applied to the first participant
-      offset = view.offset();
+      offset = view.offset().0;
     }
 
     // Transcript this participant's contribution
@@ -315,7 +315,7 @@ impl Algorithm<Ed25519> for ClsagMultisig {
     });
 
     // r - p x, where p is the challenge for the keys
-    *nonces[0] - sign_core.key_challenge * view.secret_share().deref()
+    *nonces[0] - dfg::Scalar(sign_core.key_challenge) * view.secret_share().deref()
   }
 
   fn verify(
@@ -329,7 +329,7 @@ impl Algorithm<Ed25519> for ClsagMultisig {
     {
       // We produced shares as `r - p x`, yet the signature is actually `r - p x - c x`
       // Substract `c x` (saved as `c`) now
-      let signer_s = monero_ed25519::Scalar::from(sum - interim.c);
+      let signer_s = monero_ed25519::Scalar::from(sum.0 - interim.c);
       for s_index in 0 ..= MAX_RING_SIZE {
         if usize::from(s_index) == clsag.s.len() {
           break;
@@ -394,28 +394,29 @@ impl Algorithm<Ed25519> for ClsagMultisig {
     let mut weight_transcript =
       RecommendedTranscript::new(b"monero-oxide v0.1 ClsagMultisig::verify_share");
     weight_transcript.append_message(b"G", dfg::EdwardsPoint::generator().to_bytes());
-    weight_transcript.append_message(b"H", self.key_image_generator.to_bytes());
+    weight_transcript.append_message(b"H", self.key_image_generator.compress().to_bytes());
     weight_transcript.append_message(b"xG", verification_share.to_bytes());
     weight_transcript.append_message(b"xH", key_image_share.to_bytes());
     weight_transcript.append_message(b"rG", nonces[0][0].to_bytes());
     weight_transcript.append_message(b"rH", nonces[0][1].to_bytes());
-    weight_transcript.append_message(b"c", interim.p.to_repr());
+    weight_transcript.append_message(b"c", interim.p.to_bytes());
     weight_transcript.append_message(b"s", share.to_repr());
     let weight = weight_transcript.challenge(b"weight");
-    let weight = Scalar::from_bytes_mod_order_wide(&weight.into());
+    let weight = dfg::Scalar::from_bytes_mod_order_wide(&weight.into());
+    let p = dfg::Scalar(interim.p);
 
     let part_one = vec![
       (share, dfg::EdwardsPoint::generator()),
       // -(R.0 - pV) == -R.0 + pV
       (-dfg::Scalar::ONE, nonces[0][0]),
-      (interim.p, verification_share),
+      (p, verification_share),
     ];
 
     let mut part_two = vec![
       (weight * share, dfg::EdwardsPoint(self.key_image_generator)),
       // -(R.1 - pK) == -R.1 + pK
       (-weight, nonces[0][1]),
-      (weight * interim.p, key_image_share),
+      (weight * p, key_image_share),
     ];
 
     let mut all = part_one;

@@ -57,7 +57,23 @@ fetched from the upstream git repository any more.
    `pub(super)` (visible in `field::verified` only, no other crate or module can call it) and has
    an entry in the `checkct` module again, with its driver in `external/checkct-0.7`.
 
-Outputs are unchanged by 2, 3, 4, 5 and 6: `tools/fcmp-vectors` at the repository root compares field
+7. curve25519-dalek 4 -> 5.1.1 (RUSTSEC-2026-0620), with the dalek-ff-group forks wrapping its
+   scalar (see their `VEYLORAH-FORK.md`):
+   - every `Cargo.toml` of the workspace that names curve25519-dalek (the top-level library,
+     `ed25519`, `ringct/mlsag`, `ringct/clsag`, `ringct/borromean`, `ringct/bulletproofs` and its
+     generators, `wallet`) asks for `5.1.1`. No feature changes.
+   - `ringct/bulletproofs/src/{original/inner_product,plus/weighted_inner_product}.rs`:
+     `Scalar::batch_invert` is called `Scalar::invert_batch_alloc` in curve25519-dalek 5.
+   - `ringct/clsag/src/multisig.rs` and `wallet/src/send/multisig.rs` (multisig, not used by
+     Veylorah): dalek-ff-group's `Scalar` is no longer curve25519-dalek's, so values crossing
+     between the two are wrapped (`dalek_ff_group::Scalar(x)`) or unwrapped (`.0`), and
+     `to_bytes`/`to_repr` on curve25519-dalek types are spelled `compress().to_bytes()` and
+     `to_bytes()`, the definitions curve25519-dalek 4's `group` traits had. `wallet` gains an
+     optional dalek-ff-group dependency for its `multisig` feature.
+   The crates the node links (`ed25519`, `primitives`, the FCMP++ crates and `crypto/*`) compile
+   unchanged apart from the version in `ed25519/Cargo.toml`.
+
+Outputs are unchanged by 2, 3, 4, 5, 6 and 7: `tools/fcmp-vectors` at the repository root compares field
 and curve arithmetic, hash to point, tree hashes, FCMP++ proofs and multisig signatures byte for
 byte against the build before these changes. FCMP++ multisig uses the upstream
 `sal::legacy_multisig::SalLegacyAlgorithm` unchanged.
