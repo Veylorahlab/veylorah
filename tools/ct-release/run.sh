@@ -80,6 +80,13 @@ EOF
     echo "# Scalar::reduce: inlined in this build, not modelled" > "$work/reduce.model"
   fi
   entries=$(sed -n 's/^void \(checkct_[a-z_]*\)(void)$/\1/p; s/^BLIND_GETTER(\([a-z_]*\))$/checkct_\1/p; s/^BLIND_BLINDER(\([a-z_]*\),.*$/checkct_\1/p' "$here/harness.c")
+  # CT_ONLY: a space-separated list of entries to analyse instead of all of them.
+  if [ -n "${CT_ONLY:-}" ]; then
+    for want in $CT_ONLY; do
+      echo "$entries" | grep -qx "$want" || { echo "no such entry: $want" >&2; exit 64; }
+    done
+    entries=$CT_ONLY
+  fi
   leaks=0
   unknown=0
   for entry in $entries; do
