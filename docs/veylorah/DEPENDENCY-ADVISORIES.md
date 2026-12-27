@@ -103,15 +103,22 @@ GitHub Actions on the branch, compared with `testnet-unified` at a805b5c:
 | Security audit: cargo-audit | fails (advisories still open, as above) | fails |
 
 The release-library result is weaker than before. The four blinding getters (`o_blind`,
-`i_blind`, `i_blind_blind`, `c_blind`) were shown secure on testnet-unified in a few minutes
-each; with curve25519-dalek 5.1.1 BINSEC no longer decides them within the 1500-second limit.
-It finds no leak. The machine code of the getters runs the same number of instructions as
-before (about 1.55 million, measured natively). The most likely cause is curve25519-dalek
-5's scalar subtraction (used by negation, which every getter applies), which now adds the
-group order through `subtle`'s `conditional_select` instead of a plain mask; that is still
-branch-free, but it is a different formula for the solver. Until the getters are shown
-secure again, this is a loss of evidence, not a known leak: see the PR description for the
-state of a longer run.
+`i_blind`, `i_blind_blind`, `c_blind`) were shown secure on testnet-unified (about 6.5
+minutes each locally); with curve25519-dalek 5.1.1 BINSEC no longer decides them within the
+1500-second limit. It finds no leak. What was established:
+
+- The getters run the same machine code length as before (about 1.55 million instructions
+  each, measured natively).
+- On testnet-unified BINSEC settles every check of `o_blind` by simplification alone (zero
+  solver queries, 3.36 million instructions). With curve25519-dalek 5.1.1 the checks start to
+  need the solver while the four public points are decoded, inside the scalar multiplication
+  of the subgroup check, which only handles public data: 1,577 queries in the first 133,000
+  instructions, every one answered "unsat" (no dependence on the secret), at 0.42 seconds
+  each. At that rate the entry needs hours, not minutes.
+- Neither restoring curve25519-dalek 4.1.3's form of scalar subtraction (in a scratch copy)
+  nor building `from_canonical_bytes` without `CtOption::map` changed this.
+
+Until the getters are shown secure again, this is a loss of evidence, not a known leak.
 
 No consensus rule changes. Mainnet behaviour is unchanged: the FCMP++ results are the same
 bytes, and post-quantum payments remain refused outside the test network and regtest.
