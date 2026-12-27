@@ -649,11 +649,10 @@ a deposit and the withdrawal.
   spend-key message signatures are refused for them; the wallet RPC cannot create them
   yet; subaddresses use the pre-Carrot derivation over `K_s`. Details and what remains
   are in pq-recovery.md, "What exists now".
-- curve25519-dalek stays at 4.1.3 (RUSTSEC-2026-0620, mitigated by the build rules). An
-  upgrade to 5.1.1 was evaluated and is not possible as a dependency bump: 5.x moves to
-  `ff`/`group` 0.14, `digest` 0.11 and `rand_core` 0.10 while the whole FCMP++ stack is on
-  0.13/0.10/0.6, and dalek-ff-group 0.5 re-exports curve25519-dalek's `Scalar` as its own.
-  Evidence and the two ways forward: [DEPENDENCY-ADVISORIES.md](veylorah/DEPENDENCY-ADVISORIES.md).
+- curve25519-dalek is 5.1.1 (RUSTSEC-2026-0620 fixed) on branch `deps/curve25519-dalek-5`:
+  the dalek-ff-group forks wrap its scalar and keep `ff`/`group` 0.13 for the FCMP++ stack,
+  and the PQ wallet uses x25519-dalek 3. FCMP++ outputs are byte-identical. Details and
+  checks: [DEPENDENCY-ADVISORIES.md](veylorah/DEPENDENCY-ADVISORIES.md).
 
 ## Phase 2: what was asked and what was done
 

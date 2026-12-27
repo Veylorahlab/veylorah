@@ -8,7 +8,7 @@ Unchanged by this review (sha256 `16e3dc812253b01a05153501bf09e6747a5b8331a87e6c
 
 | Advisory | Crate | Status |
 |---|---|---|
-| RUSTSEC-2026-0620 | curve25519-dalek 4.1.3 (AVX-512 backend) | Open in the lockfile; mitigated by build rules. The affected backend is only compiled by a nightly/dev compiler. CMake refuses such a compiler and pins Cargo to the checked one; `build.rs` enforces the same for a direct `cargo build`; the sanitizer build forces the serial backend. Fix by upgrade needs curve25519-dalek 5.1, a cryptographic major upgrade: separate review. |
+| RUSTSEC-2026-0620 | curve25519-dalek 4.1.3 (AVX-512 backend) | Fixed (December 2026): curve25519-dalek 5.1.1, see the last section. The build rules that kept the affected backend out (stable compiler only; serial backend in the sanitizer build) are kept. |
 | RUSTSEC-2026-0387 | crypto-bigint 0.5.5 (timing variability) | NOT reported by cargo-audit for this lockfile, because the crate is an in-tree copy (external/crypto-bigint-veylorah, from kayabaNerve/crypto-bigint c-repr, based on 0.5.5) and cargo-audit only matches registry crates. Tracked in external/crypto-bigint-veylorah/VEYLORAH-FORK.md, with constant-time checks in its checkct/. Treat as potentially applicable to operations on secret values (proving and signing in the wallet). Verification of public data in the node is not a timing concern. Fix needs crypto-bigint 0.7.6, a cryptographic major upgrade of consensus-critical arithmetic: separate review, with known-answer tests, before any change. |
 
 No rustls, rustls-webpki, webpki-roots or tokio in this lockfile.
@@ -28,55 +28,68 @@ webpki-roots 1.0.9 -> 1.0.12, tokio 1.53.1 -> 1.54.1 (clears RUSTSEC-2026-0285, 
 -0349, -0382, -0381 and the tokio warning RUSTSEC-2026-0386). `AsyncFd` is not used anywhere in
 this repository's Rust sources. `cargo check --locked -p monero-simple-request-rpc -p simple-request` passes.
 
-Remaining: RUSTSEC-2026-0620 (curve25519-dalek) and RUSTSEC-2026-0387 (crypto-bigint), as above.
+Remaining: RUSTSEC-2026-0387 (crypto-bigint), as above. RUSTSEC-2026-0620 is fixed (last section).
 
-## RUSTSEC-2026-0620 (curve25519-dalek): upgrade to 5.x evaluated, not done
+## RUSTSEC-2026-0620 (curve25519-dalek): fixed by curve25519-dalek 5.1.1
 
-Reviewed on branch `testnet-unified`, December 2026, against curve25519-dalek 5.1.1 (the
-latest release; the advisory lists `>= 5.1.0` as patched). Every Rust lock file in the tree
-still has curve25519-dalek 4.1.3: `src/veylorah_rust` (the one static library the programs
-link), `src/fcmp_pp/fcmp_pp_rust`, `src/pq/pq_rust`, `tools/fcmp-vectors`,
-`external/checkct-0.7/checkct`, `external/monero-oxide-veylorah` and the unused
-`external/crypto-bigint-veylorah/checkct`. Nothing in the tree was changed for this.
+Branch `deps/curve25519-dalek-5`, December 2026. Every lock file that builds the node, the
+wallets or their tests now has curve25519-dalek 5.1.1 (the advisory lists `>= 5.1.0` as
+patched) and no 4.x: `src/veylorah_rust`, `src/fcmp_pp/fcmp_pp_rust`, `src/pq/pq_rust`,
+`tools/fcmp-vectors`, `external/monero-oxide-veylorah` and `external/checkct-0.7/checkct`.
+cargo-audit (0.23.0, RustSec database of 23 Dec 2026) no longer reports RUSTSEC-2026-0620 for
+any of the four lock files the security-audit workflow scans.
 
-What the advisory is about: wrong results of scalar multiplication on an attacker-chosen
-point in the AVX-512 backend only. In 4.1.3 that backend is compiled only by a nightly
-compiler and then chosen at run time on a processor with `avx512ifma` and `avx512vl`. The
-serial and AVX2 backends are not affected. The build rules described above (CMake refuses a
-nightly or dev compiler, `build.rs` does the same for a direct `cargo build`, the sanitizer
-build forces the serial backend) keep the affected backend out of every build of the node
-and wallets. cargo-audit still reports the advisory, because it matches the version.
+One lock file still names 4.1.3: `external/crypto-bigint-veylorah/checkct`, the drivers of the
+old crypto-bigint 0.5.5 copy. Nothing builds it any more (its CI job was removed with the move
+to crypto-bigint 0.7), and it uses the published dalek-ff-group 0.5.0, which pins
+curve25519-dalek below 4.2, with crypto-bigint patched to the 0.5.5 copy, so it cannot take the
+forks. It is left as it was.
 
-Why 5.x cannot be dropped in:
+Why it was not a version bump: curve25519-dalek 5 implements `ff`/`group` 0.14 (with
+`digest` 0.11, `rand_core` 0.10, Rust 1.85), while ciphersuite 0.4.2, modular-frost 0.11.1,
+dkg 0.6.1 and every vendored FCMP++ crate use 0.13. dalek-ff-group 0.5 re-exported
+curve25519-dalek's `Scalar` and relied on its 0.13 implementation.
 
-1. curve25519-dalek 5 implements `ff`/`group` **0.14**, uses `digest` **0.11** and
-   `rand_core` **0.10** (and needs Rust 1.85). Everything above it in the FCMP++ stack is on
-   `ff`/`group` 0.13, `digest` 0.10 and `rand_core` 0.6: both dalek-ff-group forks,
-   ciphersuite 0.4.2, modular-frost 0.11.1 and dkg 0.6.1 (from crates.io), and the
-   vendored ec-divisors, helioselene, generalized-bulletproofs, fcmps and FCMP++ crates.
-2. dalek-ff-group 0.5 does not wrap the scalar: it re-exports `curve25519_dalek::Scalar` as
-   its own `Scalar` and relies on curve25519-dalek 4's `ff` 0.13 implementation for it. With
-   5.x that type implements the 0.14 traits instead, so it is no longer a `PrimeField` for
-   any crate above. Building `external/dalek-ff-group-veylorah` against 5.1.1 (in a scratch
-   copy) stops with 14 errors: `Scalar: PrimeField` and `Scalar: PrimeFieldBits` not
-   satisfied, `EdwardsPoint`/`RistrettoPoint` not `group::Group` (0.13), `Sha512` (digest
-   0.10) not accepted where 5.x wants a digest 0.11 hash, and `identity`, `generator` and
-   `to_bytes` not found on the point types.
-3. `x25519-dalek` 2.0.1, used by the post-quantum notes (`src/pq/pq_rust`), requires
-   curve25519-dalek 4; the release for 5.x is x25519-dalek 3.0.0.
+What was done (the second of the two ways described before):
 
-An upgrade therefore means one of:
+- Both dalek-ff-group forks implement the 0.13 traits themselves. In the 0.5 fork `Scalar` and
+  `RistrettoPoint` are now `#[repr(transparent)]` wrappers, like `EdwardsPoint` already was;
+  the 0.4 fork already wrapped and now writes the definitions out instead of delegating.
+  The definitions are curve25519-dalek 4.1.3's, and the 0.5 fork's `Scalar` keeps
+  curve25519-dalek 4.1's inherent API, so the crates above compile unchanged. Details in each
+  fork's `VEYLORAH-FORK.md`.
+- The vendored workspace asks for 5.1.1 everywhere. Of the crates the programs link only the
+  ed25519 crate's manifest changes. Test and tooling crates: one renamed function
+  (`batch_invert` -> `invert_batch_alloc`) and the CLSAG multisig code (not used here),
+  item 7 of its `VEYLORAH-FORK.md`.
+- `src/pq/pq_rust`: x25519-dalek 2.0.1 (which requires curve25519-dalek 4) -> 3.0.0. Same
+  X25519 arithmetic; the ephemeral secret of a sent note is built from 32 bytes of the
+  operating system's generator, which is what `random_from_rng` does, because x25519-dalek 3
+  takes a rand_core 0.10 generator there.
+- AVX-512: curve25519-dalek 5.1.1 compiles its AVX-512 backend on a stable compiler only for a
+  target that enables `avx512ifma` and `avx512vl`; no release target does, and the backend is
+  fixed in 5.1 anyway. The release library contains no curve25519-dalek AVX-512 code; its only
+  AVX-512 code is Plonky3's Keccak (runtime-selected), as before (760 `zmm`/opmask
+  instructions in `libveylorah_rust.a`, before and after).
 
-- moving the whole FCMP++ stack to `ff`/`group` 0.14 and `rand_core` 0.10, which also means
-  forking the crates.io crates named above; or
-- turning dalek-ff-group's `Scalar` (and the point types) into wrappers that keep the 0.13
-  traits on top of curve25519-dalek 5, which changes dalek-ff-group's public API and every
-  crate that uses its `Scalar` as the curve25519-dalek type (the FCMP++ C interface, the
-  vendored monero-oxide crates, ec-divisors' scalar decomposition), plus x25519-dalek 3 in
-  the PQ crate.
+Checks (2 CPU cores, Linux x86_64, Rust 1.97.0), all against `testnet-unified` at a805b5c:
 
-Either is a cryptographic refactor of consensus-critical and wallet proving code, to be
-done and reviewed on its own, with `tools/fcmp-vectors` (byte-identical proofs),
-`fcmp_pp_rust`'s tests, the multisig tests, `tools/c-abi-check` and the constant-time drivers
-as the acceptance checks. Until then the advisory stays open and mitigated by the build
-rules.
+| Check | Result |
+|---|---|
+| `tools/fcmp-vectors` | all 4,641 values byte-identical to `baseline-0.5.5.txt`; every baseline proof verifies (2 passed) |
+| `src/fcmp_pp/fcmp_pp_rust` tests | 19 passed |
+| vendored workspace: helioselene and ec-divisors / FCMP++ crate with `multisig` | 20 passed / 4 passed |
+| vendored workspace: CLSAG (with multisig), bulletproofs, MLSAG, Borromean, ed25519, primitives, top-level library | all passed |
+| both dalek-ff-group forks (`ff-group-tests`, FROST hash vectors) | 7 and 5 passed |
+| `src/pq/pq_rust` | 16 passed, 1 ignored; with `prover`: 5 passed |
+| `tools/c-abi-check` (x86_64) | identical to `expected-64-bit-little-endian.txt` |
+| existing wallets | wallets made by the previous build (ordinary test network and mainnet, hash-rooted created and restored, with PQ keys) open with the new build and print the same seed, keys, addresses, subaddresses, PQ seed and PQ address |
+| `unit_tests` `wallet_key_vectors` (new) | 3 passed: keys and addresses of those seeds fixed to the previous build's output |
+| PQ notes across builds | a note made by the previous build opens with the new one and the other way round; addresses, deposit openings and spent tags identical |
+| `unit_tests` | 1,620 passed, 6 skipped, 6 failed (`AddressFromURL.*`, `DNSResolver.*`: no DNS here); `testnet-unified` gives the same set apart from the 3 new tests. Run with a data directory that is not group-writable (the wallet refuses to store into one) and with `test_notifier` built |
+| `unit_tests_pq` | 44 passed |
+| `tests/pq/regtest-e2e.py` | 87 checks passed |
+| `tests/pq/regtest-hash-rooted.py` (regtest send and receive) | 20 checks passed |
+
+No consensus rule changes. Mainnet behaviour is unchanged: the FCMP++ results are the same
+bytes, and post-quantum payments remain refused outside the test network and regtest.
