@@ -91,5 +91,27 @@ Checks (2 CPU cores, Linux x86_64, Rust 1.97.0), all against `testnet-unified` a
 | `tests/pq/regtest-e2e.py` | 87 checks passed |
 | `tests/pq/regtest-hash-rooted.py` (regtest send and receive) | 20 checks passed |
 
+GitHub Actions on the branch, compared with `testnet-unified` at a805b5c:
+
+| Workflow | Branch | testnet-unified |
+|---|---|---|
+| ci/gh-actions/depends (9 targets) | all pass | all pass |
+| ci/gh-actions/guix (8 hosts), with the new `RUST_DEPS_HASH` | all pass | all pass |
+| ci/gh-actions/cli | all pass except Ubuntu 24.04 (tests): `functional_tests_rpc`, the same 14 of 19 failing; `unit_tests`, `unit_tests_pq`, `libwallet_api_tests` and the rest pass | the same |
+| Constant-time: cargo-checkct drivers (both jobs) | pass | pass |
+| Constant-time: release library | job passes; 2 of 10 entries shown secure, 8 undecided, none insecure | job passes; 6 secure, 4 undecided, none insecure |
+| Security audit: cargo-audit | fails (advisories still open, as above) | fails |
+
+The release-library result is weaker than before. The four blinding getters (`o_blind`,
+`i_blind`, `i_blind_blind`, `c_blind`) were shown secure on testnet-unified in a few minutes
+each; with curve25519-dalek 5.1.1 BINSEC no longer decides them within the 1500-second limit.
+It finds no leak. The machine code of the getters runs the same number of instructions as
+before (about 1.55 million, measured natively). The most likely cause is curve25519-dalek
+5's scalar subtraction (used by negation, which every getter applies), which now adds the
+group order through `subtle`'s `conditional_select` instead of a plain mask; that is still
+branch-free, but it is a different formula for the solver. Until the getters are shown
+secure again, this is a loss of evidence, not a known leak: see the PR description for the
+state of a longer run.
+
 No consensus rule changes. Mainnet behaviour is unchanged: the FCMP++ results are the same
 bytes, and post-quantum payments remain refused outside the test network and regtest.
