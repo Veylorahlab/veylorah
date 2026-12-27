@@ -1,9 +1,11 @@
-// Build guard for RUSTSEC-2026-0620 (curve25519-dalek 4.1.3, AVX-512 backend).
+// Build guard from RUSTSEC-2026-0620 (curve25519-dalek 4.1.3, AVX-512 backend).
 //
-// That backend is only compiled by a nightly/dev compiler. The CMake build already refuses
-// such a compiler; this script enforces the same rule for every route, including a direct
-// `cargo build` in this directory. A nightly/dev compiler is accepted only when the serial
-// backend is forced with `--cfg curve25519_dalek_backend="serial"` (the sanitizer build).
+// In 4.1.3 that backend was only compiled by a nightly/dev compiler. The tree now uses
+// curve25519-dalek 5.1.1, where the advisory is fixed, and keeps the guard: the CMake build
+// refuses a nightly/dev compiler, and this script enforces the same rule for every route,
+// including a direct `cargo build` in this directory. A nightly/dev compiler is accepted only
+// when the serial backend is forced with `--cfg curve25519_dalek_backend="serial"` (the
+// sanitizer build).
 //
 // Second guard: on x86 a release build must keep constant-time selections as conditional
 // moves (see .cargo/config.toml). RUSTFLAGS or CARGO_ENCODED_RUSTFLAGS from the environment
