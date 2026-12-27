@@ -289,7 +289,12 @@ pub fn seal(
     }
     let x_public: [u8; 32] = address[64 + KEM_PUBLIC_LEN..].try_into().unwrap();
     let (ct, mut kem_secret) = ek.encapsulate(&mut OsRng).map_err(|_| WalletError::Address)?;
-    let eph = XSecret::random_from_rng(OsRng);
+    // As x25519-dalek's `random_from_rng` (32 bytes from the RNG, clamped when used), which in
+    // x25519-dalek 3 takes a rand_core 0.10 generator
+    let mut eph_bytes = [0u8; 32];
+    OsRng.fill_bytes(&mut eph_bytes);
+    let eph = XSecret::from(eph_bytes);
+    eph_bytes.zeroize();
     let x_secret = eph.diffie_hellman(&XPublic::from(x_public));
     // An all-zero shared secret means a small-order key was supplied.
     if !x_secret.was_contributory() {
