@@ -1301,6 +1301,10 @@ pub unsafe extern "C" fn fcmp_pp_verify(inputs: Slice<*const FcmpPpVerifyInput>)
 #[no_mangle]
 pub extern "C" fn _Unwind_Resume() {}
 
+// Veylorah: the exports' handling of hostile input (hostile_input_tests.rs).
+#[cfg(test)]
+mod hostile_input_tests;
+
 // The build guard's flag parser, compiled here only so `cargo test` runs its tests.
 #[cfg(test)]
 #[allow(dead_code)]
