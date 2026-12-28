@@ -196,6 +196,35 @@ fn ed25519_scalar_from_bytes(ed25519_scalar: *const u8) -> std::io::Result<Scala
     <Ed25519>::read_F(&mut ed25519_scalar)
 }
 
+// Veylorah: the scalar a blinder is given, as the blinder may use it.
+//
+// The blinders take an Ed25519 scalar by pointer, as C cannot hold one other than as its 32
+// bytes. The wallet only passes them what a getter returned, which is canonical, but nothing
+// stops a caller passing any 32 bytes, and the code behind the blinders asserts on what it
+// is given: a non-canonical scalar that is zero modulo l (l itself) reaches the scalar
+// multiplication as the identity and panics in fcmps (`to_xy` of the result), one at or above
+// 2^255 breaks the decomposition and panics in the divisor's interpolation. A panic cannot
+// leave an `extern "C"` function, so the process aborted.
+//
+// A non-canonical scalar is replaced by zero here, without a branch: `from_repr` checks the
+// encoding in constant time (a CtOption holding the same bytes) and `unwrap_or` is a masked
+// copy. Zero is what
+// `ScalarDecomposition::new` already rejects, so every scalar the blinders cannot use, zero
+// or non-canonical, ends in that one public accept/reject decision and the blinder's existing
+// "scalar rejected" return. A canonical scalar is passed on unchanged.
+//
+// # Safety
+//
+// `scalar` must be null or point at 32 readable bytes.
+unsafe fn blind_input_scalar(scalar: *const Scalar) -> Option<Scalar> {
+    if scalar.is_null() {
+        return None;
+    }
+    let candidate = core::ptr::read_unaligned(scalar);
+    // CtOption::unwrap_or is a constant-time selection (ConditionallySelectable)
+    Some(Scalar::from_repr(candidate.to_repr()).unwrap_or(Scalar::ZERO))
+}
+
 fn hash_array_from_bytes(
     h: *const u8,
 ) -> std::result::Result<[u8; 32], std::array::TryFromSliceError> {
@@ -538,7 +567,12 @@ pub unsafe extern "C" fn blind_o_blind(
         return -1;
     }
 
-    let scalar_decomp = ScalarDecomposition::new(*o_blind);
+    // Veylorah: -2 also for a non-canonical scalar, -1 also for a null one (see
+    // blind_input_scalar).
+    let Some(o_blind) = blind_input_scalar(o_blind) else {
+        return -1;
+    };
+    let scalar_decomp = ScalarDecomposition::new(o_blind);
     let Some(scalar_decomp) = scalar_decomp else {
         return -2;
     };
@@ -585,7 +619,12 @@ pub unsafe extern "C" fn blind_c_blind(
         return -1;
     }
 
-    let scalar_decomp = ScalarDecomposition::new(*c_blind);
+    // Veylorah: -2 also for a non-canonical scalar, -1 also for a null one (see
+    // blind_input_scalar).
+    let Some(c_blind) = blind_input_scalar(c_blind) else {
+        return -1;
+    };
+    let scalar_decomp = ScalarDecomposition::new(c_blind);
     let Some(scalar_decomp) = scalar_decomp else {
         return -2;
     };
@@ -632,7 +671,12 @@ pub unsafe extern "C" fn blind_i_blind(
         return -1;
     }
 
-    let scalar_decomp = ScalarDecomposition::new(*i_blind);
+    // Veylorah: -2 also for a non-canonical scalar, -1 also for a null one (see
+    // blind_input_scalar).
+    let Some(i_blind) = blind_input_scalar(i_blind) else {
+        return -1;
+    };
+    let scalar_decomp = ScalarDecomposition::new(i_blind);
     let Some(scalar_decomp) = scalar_decomp else {
         return -2;
     };
@@ -683,7 +727,12 @@ pub unsafe extern "C" fn blind_i_blind_blind(
         return -1;
     }
 
-    let scalar_decomp = ScalarDecomposition::new(*i_blind_blind);
+    // Veylorah: -2 also for a non-canonical scalar, -1 also for a null one (see
+    // blind_input_scalar).
+    let Some(i_blind_blind) = blind_input_scalar(i_blind_blind) else {
+        return -1;
+    };
+    let scalar_decomp = ScalarDecomposition::new(i_blind_blind);
     let Some(scalar_decomp) = scalar_decomp else {
         return -2;
     };
@@ -978,13 +1027,41 @@ pub unsafe extern "C" fn fcmp_pp_prove_membership(
     }
 }
 
+// Veylorah: the largest number of inputs, and of tree layers, the two proof-size functions
+// compute a size for. The upstream computation is a product of the two with constants up to
+// 128 and overflows (a panic: overflow checks are on in release builds) well before
+// usize::MAX; with both at most 2^16 (2^10 where usize has 32 bits) its largest
+// intermediate value is below 2^41 (2^29), far from overflowing. The protocol allows 128
+// inputs and 12 layers (FCMP_PLUS_PLUS_MAX_INPUTS, FCMP_PLUS_PLUS_MAX_LAYERS).
+pub const PROOF_SIZE_MAX_ARGUMENT: usize = if usize::BITS >= 64 { 1 << 16 } else { 1 << 10 };
+
+// Veylorah: whether the proof-size functions compute a size for these arguments. Upstream,
+// zero layers underflows (`layers - 1`) and panics, zero inputs gives a meaningless size, and
+// large values overflow; a panic cannot leave an `extern "C"` function, so the process
+// aborted. The C++ callers reject all of these before calling (fcmp_pp_types.cpp,
+// membership_proof_len); this makes the C interface itself safe to call with any value.
+fn proof_size_arguments_valid(n_inputs: usize, n_tree_layers: usize) -> bool {
+    (1..=PROOF_SIZE_MAX_ARGUMENT).contains(&n_inputs)
+        && (1..=PROOF_SIZE_MAX_ARGUMENT).contains(&n_tree_layers)
+}
+
+/// The size of a membership proof, or 0 if either argument is 0 or above
+/// `PROOF_SIZE_MAX_ARGUMENT`.
 #[no_mangle]
 pub extern "C" fn membership_proof_size(n_inputs: usize, n_tree_layers: usize) -> usize {
+    if !proof_size_arguments_valid(n_inputs, n_tree_layers) {
+        return 0;
+    }
     Fcmp::<Curves>::proof_size(n_inputs, n_tree_layers)
 }
 
+/// The size of an FCMP++ proof, or 0 if either argument is 0 or above
+/// `PROOF_SIZE_MAX_ARGUMENT`.
 #[no_mangle]
 pub extern "C" fn fcmp_pp_proof_size(n_inputs: usize, n_tree_layers: usize) -> usize {
+    if !proof_size_arguments_valid(n_inputs, n_tree_layers) {
+        return 0;
+    }
     FcmpPlusPlus::proof_size(n_inputs, n_tree_layers)
 }
 

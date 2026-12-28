@@ -261,6 +261,9 @@ int i_blind_blind(const struct FcmpRerandomizedOutputCompressed *rerandomized_ou
 int c_blind(const struct FcmpRerandomizedOutputCompressed *rerandomized_output,
   struct SeleneScalar *c_blind_out);
 
+/* The blinders take the Ed25519 scalar a getter above returned. They return 0 and an object,
+ * -1 if either pointer is null, or -2 if the scalar is zero or not a canonical encoding
+ * (32 bytes at or above the group order l); nothing is written to the output then. */
 int blind_o_blind(const struct SeleneScalar *o_blind, struct BlindedOBlindUnsafe **blinded_o_blind_out);
 int blind_i_blind(const struct SeleneScalar *i_blind, struct BlindedIBlindUnsafe **blinded_i_blind_out);
 int blind_i_blind_blind(const struct SeleneScalar *i_blind_blind, struct BlindedIBlindBlindUnsafe **blinded_i_blind_blind_out);
@@ -327,6 +330,8 @@ int fcmp_pp_prove_membership(const struct FcmpPpProveMembershipInputSliceUnsafe 
                                              uintptr_t proof_len,
                                              uint8_t fcmp_proof_out[]);
 
+/* Proof sizes in bytes; 0 if either argument is 0 or above 2^16 (2^10 where uintptr_t has
+ * 32 bits). */
 uintptr_t membership_proof_size(uintptr_t n_inputs, uintptr_t n_tree_layers);
 
 uintptr_t fcmp_pp_proof_size(uintptr_t n_inputs, uintptr_t n_tree_layers);
