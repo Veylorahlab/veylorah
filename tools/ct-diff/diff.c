@@ -17,16 +17,19 @@
  * untouched is compared too. Opaque objects (the blinded blinds) cannot be read through the
  * C interface: for those only the return code and whether an object came back are written.
  *
- * The blinders take an Ed25519 scalar as raw bytes, unchecked; the wallet only passes them
- * what a getter returned, which is canonical. Given a non-canonical one (l itself: non-zero
- * bytes, zero modulo l; or one with the top bit set) the library panics inside the scalar
- * decomposition or the divisor and, as a panic cannot leave an `extern "C"` function, the
- * process aborts. So the blinders get only scalars below l here: an input at or above l has
- * its top four bits cleared. run.sh checks the abort itself in both builds, with
- * `diff --abort INPUT BLINDER`.
+ * The blinders take an Ed25519 scalar as raw bytes; the wallet only passes them what a
+ * getter returned, which is canonical. Older builds (every curve25519-dalek 4 build among
+ * them) did not check it: given a non-canonical one (l itself: non-zero bytes, zero modulo
+ * l; or one with the top bit set) they panicked inside the scalar multiplication or the
+ * divisor and, as a panic cannot leave an `extern "C"` function, the process aborted. Builds
+ * with the check in fcmp_pp_rust (blind_input_scalar) reject such a scalar (-2). So that any
+ * two builds can be compared, the blinders get only scalars below l here: an input at or
+ * above l has its top four bits cleared. run.sh calls each blinder on l, l with the top bit
+ * set and all-0xff in both builds, with `diff --abort INPUT BLINDER`, and reports a return
+ * or a panic for each. fuzz.c calls every function on unfiltered input.
  *
  * usage: diff OUT_DIR [N] [FUNCTION ...]
- *        diff --abort l|l_top|ff BLINDER   call one blinder with that scalar
+ *        diff --abort l|l_top|ff BLINDER   call one blinder with that scalar, print its return
  *   N         random inputs per function after the edge values (default 1000000)
  *   FUNCTION  run only these (names as printed); default all
  * Prints one line per function: name, number of calls.

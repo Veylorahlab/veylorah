@@ -11,8 +11,10 @@
 #   N_BLINDERS            the same for the four blinders, about 20 ms a call (default 20000)
 #
 # Both programs are built from this tree's diff.c and headers. Every output file is
-# compared with sha256sum and cmp; the abort of the blinders on non-canonical scalars is
-# checked in both. Exit status 0 if every file is identical and the aborts agree.
+# compared with sha256sum and cmp. The blinders are also called on three non-canonical
+# scalars in both builds: a build either rejects them (returns -2) or, before the fix in the
+# FFI layer, aborts with a panic. Exit status 0 if every file is identical and, for each of
+# those calls, both builds do the same or one rejects where the other aborts.
 set -eu
 
 a=$(cd "$(dirname "${1:?library A}")" && pwd)/$(basename "$1")
@@ -56,7 +58,7 @@ while read -r f count; do
   fi
 done < "$work/a.calls"
 
-echo "blinders given a non-canonical scalar:"
+echo "blinders given a non-canonical scalar (-2: rejected):"
 for v in l l_top ff; do
   for f in $blinders; do
     ra=$( ("$work/diff-a" --abort "$v" "$f" 2>&1) 2>/dev/null | grep -o "returned -*[0-9]*\|panicked at [^ ]*" | head -1 || true)
@@ -64,7 +66,16 @@ for v in l l_top ff; do
     # the crate's path differs between the trees: keep the crate's directory onwards
     ra=$(echo "$ra" | sed 's|panicked at .*/crypto/|panic in crypto/|; s|:$||')
     rb=$(echo "$rb" | sed 's|panicked at .*/crypto/|panic in crypto/|; s|:$||')
-    [ "$ra" = "$rb" ] && same=same || { same=DIFFERENT; failed=1; }
+    if [ "$ra" = "$rb" ]; then
+      same=same
+    elif [ "$ra" = "returned -2" ] && [ "${rb#panic}" != "$rb" ]; then
+      same="rejected in A, abort in B"
+    elif [ "$rb" = "returned -2" ] && [ "${ra#panic}" != "$ra" ]; then
+      same="rejected in B, abort in A"
+    else
+      same=DIFFERENT
+      failed=1
+    fi
     printf '  %-6s %-20s A: %-40s B: %-40s %s\n' "$v" "$f" "${ra:-none}" "${rb:-none}" "$same"
   done
 done

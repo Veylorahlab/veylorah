@@ -1,7 +1,8 @@
 /* Copyright (c) 2026, The Veylorah Project
  *
  * Timing-leakage test (dudect) of the four FCMP++ blinding getters in the release Rust
- * library: o_blind, i_blind, i_blind_blind, c_blind.
+ * library: o_blind, i_blind, i_blind_blind, c_blind; and of the four blinders, which take
+ * what a getter returned: blind_o_blind, blind_i_blind, blind_i_blind_blind, blind_c_blind.
  *
  * dudect.h is the single-header dudect of Reparaz, Balasch and Verbauwhede ("dude, is my
  * code constant time?", DATE 2017), vendored unchanged from github.com/oreparaz/dudect at
@@ -17,9 +18,13 @@
  * The record passed to a getter is built as tools/ct-release/harness.c builds it: four
  * public points (the Ed25519 base point) and four secret blinds under the harness's
  * assumption (below 2**252, lowest bit set). The secret under test is written into all four
- * blind slots, so every getter reads it whichever slot it uses.
+ * blind slots, so every getter reads it whichever slot it uses. A blinder is passed the
+ * secret itself, under the same assumption. A blinder call takes about 20 ms, so its
+ * measurements are taken in batches of 2,000 instead of 100,000 and a run of a few tens of
+ * thousands of measurements is the practical length (dudect draws no conclusion before
+ * 10,000 of each class).
  *
- * usage: dudect_test o_blind|i_blind|i_blind_blind|c_blind|control|control_small [MEASUREMENTS] [FIXED]
+ * usage: dudect_test GETTER|BLINDER|control|control_small [MEASUREMENTS] [FIXED]
  *   MEASUREMENTS  total number of measurements (default 10000000)
  *   FIXED         the fixed secret of class 0: "one" (default, the scalar 1) or "max"
  *                 (2**252 - 1)
@@ -40,11 +45,14 @@
 
 #define CHUNK 32
 #define BATCH 100000
+#define BATCH_BLINDER 2000
 #define T_LIMIT 4.5
 
 typedef int (*getter_fn)(const struct FcmpRerandomizedOutputCompressed *, struct SeleneScalar *);
+typedef int (*blinder_fn)(const struct SeleneScalar *);
 
 static getter_fn getter;
+static blinder_fn blinder;
 static int is_control; /* 1: early-exit compare, 2: o_blind plus a small secret branch */
 static volatile unsigned control_sink;
 static uint8_t fixed_secret[CHUNK];
@@ -67,10 +75,31 @@ __attribute__((noinline)) static uint8_t leaky_compare(const uint8_t *s)
   return 1;
 }
 
+/* The blinders, each with its object freed again: the call under test is the blinder. */
+#define BLINDER(name, type, destroy)                                             \
+  static int call_##name(const struct SeleneScalar *s)                           \
+  {                                                                              \
+    struct type *o = NULL;                                                       \
+    int status = name(s, &o);                                                    \
+    if (o)                                                                       \
+      destroy(o);                                                                \
+    return status;                                                               \
+  }
+BLINDER(blind_o_blind, BlindedOBlindUnsafe, destroy_blinded_o_blind)
+BLINDER(blind_i_blind, BlindedIBlindUnsafe, destroy_blinded_i_blind)
+BLINDER(blind_i_blind_blind, BlindedIBlindBlindUnsafe, destroy_blinded_i_blind_blind)
+BLINDER(blind_c_blind, BlindedCBlindUnsafe, destroy_blinded_c_blind)
+
 uint8_t do_one_computation(uint8_t *data)
 {
   if (is_control == 1)
     return leaky_compare(data);
+  if (blinder)
+  {
+    struct SeleneScalar s;
+    memcpy(&s, data, CHUNK);
+    return (uint8_t)blinder(&s);
+  }
   /* Second control: the getter's own work, then a handful of extra stores when one secret
    * bit is set (never for the fixed secret, half the time for random ones). Shows that a
    * leak of a few dozen cycles stands out from the getter's own spread. */
@@ -113,6 +142,14 @@ int main(int argc, char **argv)
     getter = i_blind_blind;
   else if (strcmp(which, "c_blind") == 0)
     getter = c_blind;
+  else if (strcmp(which, "blind_o_blind") == 0)
+    blinder = call_blind_o_blind;
+  else if (strcmp(which, "blind_i_blind") == 0)
+    blinder = call_blind_i_blind;
+  else if (strcmp(which, "blind_i_blind_blind") == 0)
+    blinder = call_blind_i_blind_blind;
+  else if (strcmp(which, "blind_c_blind") == 0)
+    blinder = call_blind_c_blind;
   else if (strcmp(which, "control") == 0)
     is_control = 1;
   else if (strcmp(which, "control_small") == 0)
@@ -122,7 +159,8 @@ int main(int argc, char **argv)
   }
   else
   {
-    fprintf(stderr, "usage: dudect_test o_blind|i_blind|i_blind_blind|c_blind|control|control_small [MEASUREMENTS] [one|max]\n");
+    fprintf(stderr, "usage: dudect_test o_blind|i_blind|i_blind_blind|c_blind|blind_o_blind|blind_i_blind|"
+                    "blind_i_blind_blind|blind_c_blind|control|control_small [MEASUREMENTS] [one|max]\n");
     return 64;
   }
 
@@ -144,7 +182,17 @@ int main(int argc, char **argv)
   }
 
   /* The record is valid: a call with the fixed secret must succeed. */
-  if (is_control != 1)
+  if (blinder)
+  {
+    struct SeleneScalar s;
+    memcpy(&s, fixed_secret, CHUNK);
+    if (blinder(&s) != 0)
+    {
+      fprintf(stderr, "%s rejected the fixed secret\n", which);
+      return 2;
+    }
+  }
+  else if (is_control != 1)
   {
     struct SeleneScalar out;
     for (size_t i = 4; i < 8; ++i)
@@ -156,11 +204,12 @@ int main(int argc, char **argv)
     }
   }
 
-  dudect_config_t config = {.chunk_size = CHUNK, .number_measurements = BATCH};
+  dudect_config_t config = {.chunk_size = CHUNK, .number_measurements = blinder ? BATCH_BLINDER : BATCH};
   dudect_ctx_t ctx;
   dudect_init(&ctx, &config);
 
-  printf("%s: fixed secret %s, %.0f measurements, batches of %d\n", which, fixed, total, BATCH);
+  printf("%s: fixed secret %s, %.0f measurements, batches of %zu\n", which, fixed, total,
+         config.number_measurements);
   fflush(stdout);
   double max_t = 0, n = 0;
   for (;;)

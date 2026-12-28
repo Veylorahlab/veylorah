@@ -1,14 +1,17 @@
 #!/bin/sh
 # Copyright (c) 2026, The Veylorah Project
 #
-# Timing-leakage test (dudect) of the four FCMP++ blinding getters; see dudect_test.c.
+# Timing-leakage test (dudect) of the four FCMP++ blinding getters, and on request the four
+# blinders; see dudect_test.c.
 #
 # usage: tools/ct-dudect/run.sh LIBRARY [MEASUREMENTS] [WORK_DIR]
 #
 #   LIBRARY       the static library, for example src/veylorah_rust/target/release/libveylorah_rust.a
 #   MEASUREMENTS  per getter (default 10000000)
 #
-#   CT_GETTERS    getters to run (default: all four)
+#   CT_GETTERS    getters to run (default: all four); blinders (blind_o_blind,
+#                 blind_i_blind, blind_i_blind_blind, blind_c_blind) may be named too, at
+#                 about 20 ms a measurement (for example MEASUREMENTS 30000)
 #   CT_FIXED      the fixed secret of class 0: one (default) or max
 #
 # The two positive controls run first and must show leakage, or the script fails. Then each
