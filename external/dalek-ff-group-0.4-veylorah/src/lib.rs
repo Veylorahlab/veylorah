@@ -22,7 +22,8 @@ use subtle::{Choice, CtOption};
 pub use curve25519_dalek as dalek;
 
 use dalek::{
-  constants::{self, BASEPOINT_ORDER},
+  constants,
+  traits::Identity,
   scalar::Scalar as DScalar,
   edwards::{EdwardsPoint as DEdwardsPoint, EdwardsBasepointTable, CompressedEdwardsY},
   ristretto::{RistrettoPoint as DRistrettoPoint, RistrettoBasepointTable, CompressedRistretto},
@@ -34,6 +35,8 @@ use group::{
   Group, GroupEncoding,
   prime::PrimeGroup,
 };
+// curve25519-dalek 5 implements the 0.14 traits. They are only used to read its field constants.
+use group_014::ff::PrimeField as DalekPrimeField;
 
 mod field;
 pub use field::FieldElement;
@@ -247,68 +250,79 @@ impl Scalar {
   }
 }
 
+// curve25519-dalek 5 implements `ff` 0.14 for its `Scalar`, so the `ff` 0.13 traits are implemented
+// here with the definitions curve25519-dalek 4.1 used, and the same results.
 impl Field for Scalar {
   const ZERO: Scalar = Scalar(DScalar::ZERO);
   const ONE: Scalar = Scalar(DScalar::ONE);
 
-  fn random(rng: impl RngCore) -> Self {
-    Self(<DScalar as Field>::random(rng))
+  fn random(mut rng: impl RngCore) -> Self {
+    let mut scalar_bytes = [0u8; 64];
+    rng.fill_bytes(&mut scalar_bytes);
+    let res = Self::from_bytes_mod_order_wide(&scalar_bytes);
+    scalar_bytes.zeroize();
+    res
   }
 
   fn square(&self) -> Self {
-    Self(self.0.square())
+    *self * self
   }
   fn double(&self) -> Self {
-    Self(self.0.double())
+    *self + self
   }
   fn invert(&self) -> CtOption<Self> {
-    <DScalar as Field>::invert(&self.0).map(Self)
+    CtOption::new(Self(self.0.invert()), !self.is_zero())
   }
 
   fn sqrt(&self) -> CtOption<Self> {
-    self.0.sqrt().map(Self)
+    group::ff::helpers::sqrt_tonelli_shanks(
+      self,
+      [0xcb02_4c63_4b9e_ba7d, 0x029b_df3b_d45e_f39a, 0x0000_0000_0000_0000, 0x0200_0000_0000_0000],
+    )
   }
 
   fn sqrt_ratio(num: &Self, div: &Self) -> (Choice, Self) {
-    let (choice, res) = DScalar::sqrt_ratio(num, div);
-    (choice, Self(res))
+    group::ff::helpers::sqrt_ratio_generic(num, div)
   }
 }
 
 impl PrimeField for Scalar {
   type Repr = [u8; 32];
 
-  const MODULUS: &'static str = <DScalar as PrimeField>::MODULUS;
+  const MODULUS: &'static str =
+    "0x1000000000000000000000000000000014def9dea2f79cd65812631a5cf5d3ed";
 
-  const NUM_BITS: u32 = <DScalar as PrimeField>::NUM_BITS;
-  const CAPACITY: u32 = <DScalar as PrimeField>::CAPACITY;
+  const NUM_BITS: u32 = 253;
+  const CAPACITY: u32 = 252;
 
-  const TWO_INV: Scalar = Scalar(<DScalar as PrimeField>::TWO_INV);
+  const TWO_INV: Scalar = Scalar(<DScalar as DalekPrimeField>::TWO_INV);
 
   const MULTIPLICATIVE_GENERATOR: Scalar =
-    Scalar(<DScalar as PrimeField>::MULTIPLICATIVE_GENERATOR);
-  const S: u32 = <DScalar as PrimeField>::S;
+    Scalar(<DScalar as DalekPrimeField>::MULTIPLICATIVE_GENERATOR);
+  const S: u32 = 2;
 
-  const ROOT_OF_UNITY: Scalar = Scalar(<DScalar as PrimeField>::ROOT_OF_UNITY);
-  const ROOT_OF_UNITY_INV: Scalar = Scalar(<DScalar as PrimeField>::ROOT_OF_UNITY_INV);
+  const ROOT_OF_UNITY: Scalar = Scalar(<DScalar as DalekPrimeField>::ROOT_OF_UNITY);
+  const ROOT_OF_UNITY_INV: Scalar = Scalar(<DScalar as DalekPrimeField>::ROOT_OF_UNITY_INV);
 
-  const DELTA: Scalar = Scalar(<DScalar as PrimeField>::DELTA);
+  const DELTA: Scalar = Scalar(<DScalar as DalekPrimeField>::DELTA);
 
   fn from_repr(bytes: [u8; 32]) -> CtOption<Self> {
-    <DScalar as PrimeField>::from_repr(bytes).map(Scalar)
+    DScalar::from_canonical_bytes(bytes).map(Scalar)
   }
   fn to_repr(&self) -> [u8; 32] {
-    self.0.to_repr()
+    self.0.to_bytes()
   }
 
   fn is_odd(&self) -> Choice {
-    self.0.is_odd()
-  }
-
-  fn from_u128(num: u128) -> Self {
-    Scalar(DScalar::from_u128(num))
+    Choice::from(self.0.as_bytes()[0] & 1)
   }
 }
+
+/// The order of the prime-order subgroup, little-endian.
+const BASEPOINT_ORDER: [u8; 32] = [
+  0xed, 0xd3, 0xf5, 0x5c, 0x1a, 0x63, 0x12, 0x58, 0xd6, 0x9c, 0xf7, 0xa2, 0xde, 0xf9, 0xde, 0x14,
+  0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x10,
+];
 
 impl PrimeFieldBits for Scalar {
   type ReprBits = [u8; 32];
@@ -318,7 +332,7 @@ impl PrimeFieldBits for Scalar {
   }
 
   fn char_le_bits() -> FieldBits<Self::ReprBits> {
-    BASEPOINT_ORDER.to_bytes().into()
+    BASEPOINT_ORDER.into()
   }
 }
 
@@ -416,7 +430,8 @@ macro_rules! dalek_group {
         self.0.ct_eq(&$DPoint::identity())
       }
       fn double(&self) -> Self {
-        Self(self.0.double())
+        // curve25519-dalek's doubling, which it only exposes through its `group` 0.14 implementation
+        Self(group_014::Group::double(&self.0))
       }
     }
 
@@ -438,7 +453,7 @@ macro_rules! dalek_group {
       }
 
       fn to_bytes(&self) -> Self::Repr {
-        self.0.to_bytes()
+        self.0.compress().to_bytes()
       }
     }
 

@@ -96,9 +96,11 @@ message(STATUS "Using Rust target ${RUST_TARGET}")
 # src/pq/pq_rust reads this to know it is part of the node tree.
 set(VEYLORAH_RUST_TARGET "${RUST_TARGET}" CACHE INTERNAL "Rust target triple of this build")
 
-# RUSTSEC-2026-0620: curve25519-dalek 4.1.3 compiles its AVX-512 backend (wrong scalar
-# multiplication on attacker-chosen points) only with a nightly compiler. Normal builds must
-# use a stable rustc. The check resolves the compiler exactly as Cargo would (RUSTC from the
+# RUSTSEC-2026-0620: curve25519-dalek 4.1.3 compiled its AVX-512 backend (wrong scalar
+# multiplication on attacker-chosen points) only with a nightly compiler. The tree now uses
+# curve25519-dalek 5.1.1, where it is fixed; the rule that normal builds use a stable rustc
+# is kept. (5.1.1 compiles that backend only for a target that enables avx512ifma and
+# avx512vl, which no release target does.) The check resolves the compiler exactly as Cargo would (RUSTC from the
 # environment, else rustc via rustup in the crate directory, which honours rust-toolchain
 # files and RUSTUP_TOOLCHAIN), then pins Cargo to that compiler's absolute path and disables
 # compiler wrappers, so the checked compiler is the one that builds.

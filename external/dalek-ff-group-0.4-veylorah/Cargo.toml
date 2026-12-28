@@ -7,7 +7,7 @@ repository = "https://github.com/serai-dex/serai/tree/develop/crypto/dalek-ff-gr
 authors = ["Luke Parker <lukeparker5132@gmail.com>"]
 keywords = ["curve25519", "ed25519", "ristretto", "dalek", "group"]
 edition = "2021"
-rust-version = "1.66"
+rust-version = "1.85"
 
 [package.metadata.docs.rs]
 all-features = true
@@ -29,7 +29,9 @@ group = { version = "0.13", default-features = false }
 
 crypto-bigint = { version = "0.7.12", default-features = false, features = ["zeroize", "subtle"] }
 
-curve25519-dalek = { version = ">= 4.0, < 4.2", default-features = false, features = ["zeroize", "digest", "group", "precomputed-tables"] }
+curve25519-dalek = { version = "5.1.1", default-features = false, features = ["zeroize", "group", "precomputed-tables"] }
+# Only for the constants of curve25519-dalek's own `ff` 0.14 implementation (see `Scalar`)
+group_014 = { package = "group", version = "0.14", default-features = false }
 
 [dev-dependencies]
 hex = "0.4"

@@ -125,6 +125,7 @@ set(unit_tests_sources
   vercmp.cpp
   ringdb.cpp
   wallet_hot_cold.cpp
+  wallet_key_vectors.cpp
   wallet_scanning.cpp
   wallet_daemon_limits.cpp
   wallet_fee_bounds.cpp

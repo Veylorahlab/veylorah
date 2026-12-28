@@ -1,0 +1,99 @@
+name: Constant-time checks (Valgrind, dudect)
+
+# Two tests of the release Rust library beside the BINSEC analysis in constant-time.yml:
+#
+# - tools/ct-valgrind: memcheck with the secret bytes marked undefined (ctgrind style), on
+#   the ten entries of tools/ct-release/harness.c, many concrete secrets each. Reports are
+#   sorted from the machine code into overflow/panic guards, listed rejection decisions and
+#   leaks; a leak fails the job. A positive control must be caught.
+# - tools/ct-dudect: dudect timing test of the four blinding getters, fixed against random
+#   secret; max |t| >= 4.5 fails the job. Two positive controls must be caught.
+
+on:
+  push:
+    branches: [deps/curve25519-dalek-5, testnet-unified]
+    paths:
+      - 'tools/ct-valgrind/**'
+      - 'tools/ct-dudect/**'
+      - '.github/workflows/constant-time-extra.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: constant-time-extra-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  valgrind:
+    name: valgrind ${{ matrix.set.name }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 340
+    strategy:
+      fail-fast: false
+      matrix:
+        set:
+          - name: getters and scalar parsing
+            entries: o_blind i_blind i_blind_blind c_blind selene_scalar_from_bytes selene_scalar_to_bytes
+            n: 1000
+          - name: blinders
+            entries: blind_o_blind blind_i_blind blind_i_blind_blind blind_c_blind
+            n: 250
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install Valgrind
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends valgrind
+          valgrind --version
+
+      - name: Build the release library as the node's build does
+        working-directory: src/veylorah_rust
+        run: |
+          rustc --version
+          cargo build --release --locked
+          sha256sum target/release/libveylorah_rust.a
+
+      - name: Memcheck taint test
+        env:
+          CT_ENTRIES: ${{ matrix.set.entries }}
+          CT_JOBS: 2
+        run: tools/ct-valgrind/run.sh src/veylorah_rust/target/release/libveylorah_rust.a ${{ matrix.set.n }} "$RUNNER_TEMP/vg"
+
+      - name: Keep memcheck's logs
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: valgrind-${{ strategy.job-index }}
+          path: ${{ runner.temp }}/vg/*.cls
+          if-no-files-found: ignore
+
+  dudect:
+    name: dudect ${{ matrix.getter }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
+    strategy:
+      fail-fast: false
+      matrix:
+        getter: [o_blind, i_blind, i_blind_blind, c_blind]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Build the release library as the node's build does
+        working-directory: src/veylorah_rust
+        run: |
+          rustc --version
+          cargo build --release --locked
+          sha256sum target/release/libveylorah_rust.a
+
+      - name: dudect, 10^7 measurements
+        env:
+          CT_GETTERS: ${{ matrix.getter }}
+          CT_CPU: 1
+        run: tools/ct-dudect/run.sh src/veylorah_rust/target/release/libveylorah_rust.a 10000000 "$RUNNER_TEMP/dudect"
