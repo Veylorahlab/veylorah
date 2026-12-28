@@ -51,6 +51,7 @@
 #include "ringct/rctTypes.h"
 #include "device/device.hpp"
 #include "cryptonote_basic/fwd.h"
+#include "pq/pq_tx.h"
 
 namespace cryptonote
 {
@@ -213,6 +214,11 @@ namespace cryptonote
 
     BEGIN_SERIALIZE()
       VARINT_FIELD(version)
+      // Post-quantum payment (experimental, testnet only). The gate is closed in every
+      // process that does not run the test network or regtest, so there this line is never
+      // taken and version 3 is refused by the check below, as it always was.
+      if (version == pq::PQ_TX_VERSION && pq::tx_parsing_enabled())
+        return this->serialize_pq_payment(ar);
       if((version == 0 || CURRENT_TRANSACTION_VERSION < version)) return false;
       VARINT_FIELD(unlock_time)
       if constexpr (W)
@@ -250,7 +256,109 @@ namespace cryptonote
       return true;
     }
     //-----------------------------------------------------------------------
+    //-----------------------------------------------------------------------
+    // A PQ payment has no inputs and no unlock time. After the version byte the blob is
+    // one profile byte, one fixed-length frame and, for a withdrawal, one fixed-length
+    // descriptor; all of it is kept, verbatim, in `extra`, and `extra` is all that is
+    // written back. A withdrawal has exactly one output, which is described by the
+    // descriptor: `vout` is a copy of it made when the blob is read, so that the code
+    // that stores and scans outputs finds it where it expects one. See src/pq/pq_tx.h.
+    bool is_pq_payment() const
+    {
+      return version == pq::PQ_TX_VERSION;
+    }
+    // The descriptor of a PQ withdrawal, or null.
+    const uint8_t *pq_withdrawal() const
+    {
+      if (!is_pq_payment() || extra.empty())
+        return nullptr;
+      const size_t frame_len = pq::frame_len(extra[0]);
+      if (frame_len == 0 || extra.size() != 1 + frame_len + pq::WITHDRAWAL_LEN)
+        return nullptr;
+      return extra.data() + 1 + frame_len;
+    }
+    //-----------------------------------------------------------------------
   private:
+    // vout as the descriptor of a PQ withdrawal gives it; empty for a plain payment.
+    std::vector<tx_out> pq_withdrawal_vout() const
+    {
+      std::vector<tx_out> out;
+      const uint8_t *w = pq_withdrawal();
+      if (w == nullptr)
+        return out;
+      txout_to_carrot_v1 target;
+      static_assert(sizeof(target.key) == 32 && sizeof(target.view_tag) == 3 && sizeof(target.encrypted_janus_anchor) == 16,
+        "withdrawal descriptor layout");
+      memcpy(target.key.data, w + pq::WITHDRAWAL_ADDRESS_AT, 32);
+      memcpy(target.view_tag.bytes, w + pq::WITHDRAWAL_VIEW_TAG_AT, 3);
+      memcpy(target.encrypted_janus_anchor.bytes, w + pq::WITHDRAWAL_ANCHOR_AT, 16);
+      tx_out o;
+      o.amount = 0;
+      o.target = target;
+      out.push_back(o);
+      return out;
+    }
+
+    template<bool W, template <bool> class Archive>
+    bool serialize_pq_payment(Archive<W> &ar)
+    {
+      ar.tag("pq_payment");
+      if constexpr (W)
+      {
+        if (unlock_time != 0 || !vin.empty() || extra.empty())
+          return false;
+        if (!pq::is_tx_body_len(extra[0], extra.size() - 1))
+          return false;
+        // vout is derived from extra and never written; refuse an object where the two
+        // have come apart.
+        const std::vector<tx_out> derived = pq_withdrawal_vout();
+        if (vout.size() != derived.size())
+          return false;
+        for (size_t i = 0; i < vout.size(); ++i)
+        {
+          if (vout[i].amount != 0 || vout[i].target.type() != typeid(txout_to_carrot_v1))
+            return false;
+          const txout_to_carrot_v1 &a = boost::get<txout_to_carrot_v1>(vout[i].target);
+          const txout_to_carrot_v1 &b = boost::get<txout_to_carrot_v1>(derived[i].target);
+          if (memcmp(a.key.data, b.key.data, 32) != 0 || memcmp(a.view_tag.bytes, b.view_tag.bytes, 3) != 0
+              || memcmp(a.encrypted_janus_anchor.bytes, b.encrypted_janus_anchor.bytes, 16) != 0)
+            return false;
+        }
+        ar.serialize_blob(extra.data(), extra.size());
+      }
+      else
+      {
+        unlock_time = 0;
+        vin.clear();
+        vout.clear();
+        extra.clear();
+        uint8_t profile = 0;
+        if (ar.remaining_bytes() < 1)
+          return false;
+        ar.serialize_blob(&profile, 1);
+        const size_t frame_len = pq::frame_len(profile);
+        if (!ar.good() || frame_len == 0 || ar.remaining_bytes() < frame_len)
+          return false;
+        // A withdrawal is told from a plain payment by the first byte of the frame's
+        // context, never by how many bytes happen to follow: a blob must not parse both
+        // as a short transaction with trailing bytes and as a long one.
+        extra.resize(1 + frame_len);
+        extra[0] = profile;
+        ar.serialize_blob(extra.data() + 1, frame_len);
+        if (!ar.good())
+          return false;
+        if (extra[1 + pq::CONTEXT_AT] == pq::CONTEXT_WITHDRAWAL)
+        {
+          if (ar.remaining_bytes() < pq::WITHDRAWAL_LEN)
+            return false;
+          extra.resize(1 + frame_len + pq::WITHDRAWAL_LEN);
+          ar.serialize_blob(extra.data() + 1 + frame_len, pq::WITHDRAWAL_LEN);
+          vout = pq_withdrawal_vout();
+        }
+      }
+      return ar.good();
+    }
+
     // Do some validation on vin before doing allocations and reading the archive:
     // 1. Can't exceed MAX_VIN_COUNT.
     // 2. If coinbase, only 1 txin_gen.
@@ -363,6 +471,29 @@ namespace cryptonote
     void set_prunable_hash(const crypto::hash &h) const { prunable_hash = h; set_prunable_hash_valid(true); }
     void set_blob_size(size_t sz) const { blob_size = sz; set_blob_size_valid(true); }
 
+    // A PQ payment carries no signatures of the kinds stored here. For a withdrawal the
+    // amount commitment and the encrypted amount of its one output are copied from the
+    // descriptor to where every other transaction keeps them, so the code that stores
+    // and scans outputs needs no second path. The type stays RCTTypeNull: nothing here
+    // is a proof, and nothing here is written back.
+    void pq_reset_signatures()
+    {
+      signatures.clear();
+      rct_signatures = rct::rctSig{};
+      rct_signatures.type = rct::RCTTypeNull;
+      pruned = false;
+      if (const uint8_t *w = pq_withdrawal())
+      {
+        rct_signatures.outPk.resize(1);
+        rct_signatures.outPk[0].dest = rct::pk2rct(boost::get<txout_to_carrot_v1>(vout.at(0).target).key);
+        memcpy(rct_signatures.outPk[0].mask.bytes, w + pq::WITHDRAWAL_COMMITMENT_AT, 32);
+        rct_signatures.ecdhInfo.resize(1);
+        memset(rct_signatures.ecdhInfo[0].mask.bytes, 0, 32);
+        memset(rct_signatures.ecdhInfo[0].amount.bytes, 0, 32);
+        memcpy(rct_signatures.ecdhInfo[0].amount.bytes, w + pq::WITHDRAWAL_ENC_AMOUNT_AT, 8);
+      }
+    }
+
     BEGIN_SERIALIZE_OBJECT()
       if (!typename Archive<W>::is_saving())
       {
@@ -377,6 +508,16 @@ namespace cryptonote
 
       if (std::is_same<Archive<W>, binary_archive<W>>())
         prefix_size = ar.getpos() - start_pos;
+
+      if (is_pq_payment())
+      {
+        // The whole blob is the prefix: nothing follows and nothing can be pruned.
+        if (std::is_same<Archive<W>, binary_archive<W>>())
+          unprunable_size = ar.getpos() - start_pos;
+        if (!typename Archive<W>::is_saving())
+          pq_reset_signatures();
+        return ar.good();
+      }
 
       if (version == 1)
       {
@@ -445,6 +586,14 @@ namespace cryptonote
     bool serialize_base(Archive<W> &ar)
     {
       FIELDS(*static_cast<transaction_prefix *>(this))
+
+      if (is_pq_payment())
+      {
+        // Never pruned: the base of a PQ payment is the whole payment.
+        if (!typename Archive<W>::is_saving())
+          pq_reset_signatures();
+        return ar.good();
+      }
 
       if (version == 1)
       {

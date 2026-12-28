@@ -8,9 +8,10 @@ export TAR_OPTIONS="--owner=0 --group=0 --numeric-owner --mtime='@${SOURCE_DATE_
 export TZ="UTC"
 umask 0022
 
-# Vendor fcmp_pp_rust deps
+# Vendor the dependencies of the Rust library the build links (src/veylorah_rust: the
+# FCMP++ crate and the PQ payment crate as one static library)
 echo "Fetching rust dependencies.."
-cd /veylorah/src/fcmp_pp/fcmp_pp_rust
+cd /veylorah/src/veylorah_rust
 cargo vendor --locked /rust/vendor > /tmp/config.toml
 
 if ! diff --unified /veylorah/contrib/guix/rust/config.toml /tmp/config.toml; then

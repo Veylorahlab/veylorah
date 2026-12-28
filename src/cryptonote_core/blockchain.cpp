@@ -368,6 +368,9 @@ bool Blockchain::init(BlockchainDB* db, const network_type nettype, bool offline
   }
 
   m_nettype = test_options != NULL ? FAKECHAIN : nettype;
+  // Post-quantum payments (experimental, testnet only): lets the transaction parser read
+  // them. Does nothing on mainnet and stagenet.
+  pq::enable_tx_parsing(pq::network_from_node(static_cast<uint8_t>(m_nettype)));
   m_offline = offline;
   m_fixed_difficulty = fixed_difficulty;
   if (m_hardfork == nullptr)
@@ -545,6 +548,14 @@ bool Blockchain::init(BlockchainDB* db, const network_type nettype, bool offline
       rx_set_main_seedhash(seedhash.data, tools::get_max_concurrency());
   }
 
+  // Post-quantum payments (experimental, testnet only): rebuild the pool from the
+  // database. Does nothing on mainnet and stagenet.
+  if (!pq_init())
+  {
+    MERROR("Failed to load the PQ pool");
+    return false;
+  }
+
   return true;
 }
 //------------------------------------------------------------------
@@ -694,6 +705,9 @@ block Blockchain::pop_block_from_blockchain(bool keep_txs)
   // make sure the hard fork object updates its current version
   m_hardfork->on_block_popped(1);
 
+  // take the block's PQ payments and deposits back out of the PQ pool
+  pq_on_block_popped(m_db->height());
+
   // return transactions from popped block to the tx_pool
   size_t pruned = 0;
   if (keep_txs) for (transaction& tx : popped_txs)
@@ -831,6 +845,11 @@ bool Blockchain::reset_and_set_genesis_block(const block& b)
   m_db->reset();
   m_db->drop_alt_blocks();
   m_hardfork->init();
+  if (m_pq_pool)
+  {
+    m_pq_pool = std::make_unique<pq::pool_state>(m_pq_pool->net());
+    m_pq_first_height = 0;
+  }
 
   db_wtxn_guard wtxn_guard(m_db);
   block_verification_context bvc = {};
@@ -4749,6 +4768,14 @@ leave:
   size_t coinbase_weight = get_transaction_weight(bl.miner_tx);
   size_t cumulative_block_weight = coinbase_weight;
 
+  // Post-quantum payments (experimental, testnet only). When they are active the block's
+  // payments and deposits are applied to the PQ pool in block order, inside a PQ block
+  // that is thrown away again on every failure below. On mainnet and stagenet pq_block is
+  // always false and a PQ payment in a block makes the block invalid.
+  const bool pq_block = pq_begin_block(hf_version);
+  bool pq_block_ended = false;
+  const epee::scope_guard pq_block_guard([this]() { pq_abort_block(); });
+
   std::vector<std::pair<transaction, blobdata>> txs;
   //                          txid     weight mempool?  input verID   NIC hard fork
   std::vector<std::tuple<crypto::hash, size_t, bool, crypto::hash, uint8_t>> txs_meta;
@@ -4930,6 +4957,12 @@ leave:
       // Pool-resident transactions may have entered through a historical alternative block.
       // Reapply the candidate block's non-input rules before trusting their pool provenance.
       tx_verification_context tvc{};
+      if (tx.is_pq_payment())
+      {
+        // A PQ payment has no inputs, outputs or ring: all of its rules are PQ rules,
+        // applied below, whether or not this block is in the checkpoint zone.
+      }
+      else
       if (found_tx_in_pool && !ver_non_input_consensus(tx, tvc, hf_version))
       {
         MERROR_VER("Block with id: " << id << " has at least one transaction (id: " << tx_id << ") with invalid non-input consensus rules.");
@@ -4941,7 +4974,7 @@ leave:
         std::get<4>(txs_meta.back()) = hf_version;
 
       // validate that transaction inputs and the keys spending them are correct.
-      if(!check_tx_inputs(tx, tvc, valid_input_verification_id))
+      if(!tx.is_pq_payment() && !check_tx_inputs(tx, tvc, valid_input_verification_id))
       {
         MERROR_VER("Block with id: " << id  << " has at least one transaction (id: " << tx_id << ") with wrong inputs.");
 
@@ -4952,6 +4985,21 @@ leave:
         return_txs_to_pool();
         return false;
       }
+    }
+
+    // The PQ part of the transaction: a payment is checked in full and applied, a deposit
+    // is credited to the pool and its amount taken out of what the miner may claim.
+    {
+      uint64_t miner_fee = fee;
+      const pq::verdict pq_verdict = pq_apply_tx(tx, hf_version, fee, miner_fee);
+      if (pq_verdict != pq::verdict::OK)
+      {
+        MERROR_VER("Block with id: " << id << " has at least one transaction (id: " << tx_id << ") refused by the PQ rules: " << pq::to_string(pq_verdict));
+        bvc.m_verifivation_failed = true;
+        return_txs_to_pool();
+        return false;
+      }
+      fee = miner_fee;
     }
 
     TIME_MEASURE_FINISH(cc);
@@ -5020,11 +5068,22 @@ leave:
     {
       uint64_t long_term_block_weight = get_next_long_term_block_weight(block_weight);
       cryptonote::blobdata bd = cryptonote::block_to_blob(bl);
+      // The PQ block is closed first, so that its record is written with the block.
+      if (pq_block)
+      {
+        if (!pq_end_block(blockchain_height))
+          throw std::runtime_error("failed to close the PQ block");
+        pq_block_ended = true;
+      }
       new_height = m_db->add_block(std::make_pair(bl, std::move(bd)), block_weight, long_term_block_weight, cumulative_difficulty, already_generated_coins, txs, transparent_amount_commitments);
+      if (pq_block)
+        m_db->pq_put_block_record(blockchain_height, m_pq_pool->last_block_record());
     }
     catch (const KEY_IMAGE_EXISTS& e)
     {
       LOG_ERROR("Error adding block with hash: " << id << " to blockchain, what = " << e.what());
+      if (pq_block_ended)
+        m_pq_pool->pop_block();
       m_batch_success = false;
       bvc.m_verifivation_failed = true;
       return_txs_to_pool();
@@ -5034,6 +5093,8 @@ leave:
     {
       //TODO: figure out the best way to deal with this failure
       LOG_ERROR("Error adding block with hash: " << id << " to blockchain, what = " << e.what());
+      if (pq_block_ended)
+        m_pq_pool->pop_block();
       m_batch_success = false;
       bvc.m_verifivation_failed = true;
       return_txs_to_pool();

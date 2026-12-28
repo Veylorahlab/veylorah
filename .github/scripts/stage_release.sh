@@ -47,7 +47,7 @@ COMMIT=$(git -C "$SRC" rev-parse HEAD)
   echo "git tree:      $(git -C "$SRC" rev-parse 'HEAD^{tree}')"
   echo "src/ tree:     $(git -C "$SRC" rev-parse HEAD:src)"
   echo "launch manifest sha256: $(sha256sum "$SRC/mainnet/launch-manifest.json" | cut -c1-64)"
-  echo "fcmp_pp Cargo.lock sha256: $(sha256sum "$SRC/src/fcmp_pp/fcmp_pp_rust/Cargo.lock" | cut -c1-64)"
+  echo "Rust library Cargo.lock sha256: $(sha256sum "$SRC/src/veylorah_rust/Cargo.lock" | cut -c1-64)"
   echo "submodules: $(git -C "$SRC" submodule status | awk '{gsub("^[-+ ]","",$1); printf "%s %s; ", $2, $1}')"
 } > "$D/SOURCE-HASH.txt"
 
@@ -62,7 +62,7 @@ COMMIT=$(git -C "$SRC" rev-parse HEAD)
   echo "linking: all third-party libraries are static (depends); no -march flag (ARCH=default)"
   lib=$(find "$B" -name libfcmp_pp_rust.a | head -1)
   [[ -n $lib ]] && echo "libfcmp_pp_rust.a sha256 $(sha256sum "$lib" | cut -c1-64) (linked into every shipped program)"
-  echo "Rust flags in the library build: -C llvm-args=-x86-cmov-converter=false (src/fcmp_pp/fcmp_pp_rust/.cargo/config.toml)"
+  echo "Rust flags in the library build: -C llvm-args=-x86-cmov-converter=false (src/veylorah_rust/.cargo/config.toml)"
   echo "AVX-512 scan (objdump -d: %zmm registers or AVX-512 opmask use; n/a on arm64):"
   for e in "$D"/bin/*"$EXT"; do [[ $e == *.dll ]] && continue; echo "  $(basename "$e"): $(avx512 "$e")"; done
   if [[ $HOST == *mingw32 ]]; then

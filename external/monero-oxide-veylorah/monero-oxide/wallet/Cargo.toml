@@ -33,11 +33,13 @@ rand_chacha = { version = "0.3", default-features = false }
 # Used to select decoys
 rand_distr = { version = "0.4", default-features = false }
 
-curve25519-dalek = { version = "4", default-features = false, features = ["alloc", "zeroize"] }
+curve25519-dalek = { version = "5.1.1", default-features = false, features = ["alloc", "zeroize"] }
 
 # Multisig dependencies
 transcript = { package = "flexible-transcript", version = "0.3", default-features = false, features = ["recommended"], optional = true }
 frost = { package = "modular-frost", version = "0.11", default-features = false, features = ["ed25519"], optional = true }
+# Veylorah: the scalar type of FROST's Ed25519 ciphersuite, which is no longer curve25519-dalek's
+dalek-ff-group = { version = "0.5", default-features = false, optional = true }
 
 hex = { version = "0.4", default-features = false, features = ["alloc"] }
 
@@ -75,5 +77,5 @@ std = [
   "monero-address/std",
 ]
 compile-time-generators = ["curve25519-dalek/precomputed-tables", "monero-oxide/compile-time-generators"]
-multisig = ["std", "transcript", "frost", "monero-clsag/multisig"]
+multisig = ["std", "transcript", "frost", "dalek-ff-group", "monero-clsag/multisig"]
 default = ["std", "compile-time-generators"]

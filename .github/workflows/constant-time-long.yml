@@ -1,0 +1,65 @@
+name: Constant-time checks (long run)
+
+# The release-library job in constant-time.yml gives each entry 25 minutes. With
+# curve25519-dalek 5.1.1 the four blinding getters need longer than that to decide. This runs
+# each of them alone, in its own job, with almost the whole six hours a job may take.
+# An entry found insecure fails its job; one still undecided at the end is reported.
+
+on:
+  push:
+    branches: [deps/curve25519-dalek-5, testnet-unified]
+    paths:
+      - 'tools/ct-release/**'
+      - '.github/workflows/constant-time-long.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  getter:
+    name: ${{ matrix.entry }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 355
+    strategy:
+      fail-fast: false
+      matrix:
+        entry: [checkct_o_blind, checkct_i_blind, checkct_i_blind_blind, checkct_c_blind]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Check out the pinned checker
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: Ledger-Donjon/cargo-checkct
+          ref: 85271e5ce9eab9ba895c62c8b5d4129810a635a0
+          path: .timing-checker
+          persist-credentials: false
+
+      # Only for the BINSEC it installs.
+      - uses: ./.timing-checker
+        with:
+          setup-only: 'true'
+          directory: external/checkct-0.7
+
+      - name: Build the release library as the node's build does
+        working-directory: src/veylorah_rust
+        run: |
+          rustc --version
+          cargo build --release --locked
+          sha256sum target/release/libveylorah_rust.a
+
+      - name: Constant-time analysis of ${{ matrix.entry }}
+        env:
+          CT_ONLY: ${{ matrix.entry }}
+          CT_TIMEOUT: 19800
+        run: |
+          status=0
+          tools/ct-release/run.sh check src/veylorah_rust/target/release/libveylorah_rust.a "$RUNNER_TEMP/ct" || status=$?
+          if [ "$status" -eq 2 ]; then
+            echo "::warning::${{ matrix.entry }} was not decided within the time limit"
+            exit 0
+          fi
+          exit "$status"

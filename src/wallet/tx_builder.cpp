@@ -1259,7 +1259,8 @@ cryptonote::transaction finalize_fcmps_and_range_proofs(
     const carrot::encrypted_payment_id_t &encrypted_payment_id,
     const rct::xmr_amount fee,
     const fcmp_pp::curve_trees::TreeCacheV1 &tree_cache,
-    const fcmp_pp::curve_trees::CurveTreesV1 &curve_trees)
+    const fcmp_pp::curve_trees::CurveTreesV1 &curve_trees,
+    const std::vector<std::uint8_t> &extra)
 {
     const size_t n_inputs = sorted_input_key_images.size();
     const size_t n_outputs = output_enote_proposals.size();
@@ -1435,6 +1436,17 @@ cryptonote::transaction finalize_fcmps_and_range_proofs(
         sorted_input_key_images,
         fee,
         encrypted_payment_id);
+
+    // add the proposal's extra payload and sort, exactly as make_pruned_transaction_from_proposal_v1()
+    // does for the transaction the SA/L proofs were made over
+    if (!extra.empty())
+    {
+        std::vector<std::uint8_t> sorted_extra;
+        tx.extra.insert(tx.extra.end(), extra.cbegin(), extra.cend());
+        CHECK_AND_ASSERT_THROW_MES(cryptonote::sort_tx_extra(tx.extra, sorted_extra),
+            "finalize_fcmps_and_range_proofs: failed to sort tx extra");
+        tx.extra = std::move(sorted_extra);
+    }
 
     // wait for pre-membership jobs to complete
     LOG_PRINT_L3("Waiting on jobs...");
@@ -1629,7 +1641,8 @@ cryptonote::transaction finalize_all_fcmp_pp_proofs(
         encrypted_payment_id,
         tx_proposal.fee,
         tree_cache,
-        curve_trees);
+        curve_trees,
+        tx_proposal.extra);
 }
 //-------------------------------------------------------------------------------------------------------------------
 pending_tx make_pending_carrot_tx(const carrot::CarrotTransactionProposalV1 &tx_proposal,

@@ -28,6 +28,7 @@
 
 set(cryptonote_core_sources
   blockchain.cpp
+  blockchain_pq.cpp
   cryptonote_core.cpp
   tx_pool.cpp
   tx_sanity_check.cpp
@@ -57,6 +58,7 @@ target_link_libraries(cryptonote_core
     device
     hardforks
     fcmp_pp
+    pq
     wire
     ${Boost_DATE_TIME_LIBRARY}
     ${Boost_PROGRAM_OPTIONS_LIBRARY}

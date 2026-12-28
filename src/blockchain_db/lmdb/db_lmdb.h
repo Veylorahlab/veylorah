@@ -340,6 +340,11 @@ public:
   bool for_all_transactions(std::function<bool(const crypto::hash&, const cryptonote::transaction&)>, bool pruned) const override;
   bool for_all_outputs(std::function<bool(uint64_t amount, const crypto::hash &tx_hash, uint64_t height, size_t tx_idx)> f) const override;
   bool for_all_outputs(uint64_t amount, const std::function<bool(uint64_t height)> &f) const override;
+  bool pq_table_available() const override { return m_pq_blocks_open; }
+  void pq_put_block_record(uint64_t height, const cryptonote::blobdata_ref &record) override;
+  void pq_remove_block_records_from(uint64_t height) override;
+  bool pq_for_all_block_records(std::function<bool(uint64_t height, const cryptonote::blobdata_ref &record)> f) const override;
+
   bool for_all_alt_blocks(std::function<bool(const crypto::hash &blkid, const alt_block_data_t &data, const cryptonote::blobdata_ref *blob)> f, bool include_blob = false) const override;
 
   uint64_t add_block( const std::pair<block, blobdata>& blk
@@ -562,6 +567,10 @@ private:
   MDB_dbi m_txpool_blob;
 
   MDB_dbi m_alt_blocks;
+
+  // PQ block records; opened only on a network that permits PQ payments
+  MDB_dbi m_pq_blocks;
+  bool m_pq_blocks_open = false;
 
   MDB_dbi m_hf_starting_heights;
   MDB_dbi m_hf_versions;

@@ -1145,6 +1145,85 @@ class Wallet(object):
         }
         return self.rpc.send_json_rpc_request(freeze)
 
+    def pq_create_keys(self, password = '', seed = ''):
+        pq_create_keys = {
+            'method': 'pq_create_keys',
+            'jsonrpc': '2.0',
+            'params' : {
+                'password': password,
+                'seed': seed,
+            },
+            'id': '0'
+        }
+        return self.rpc.send_json_rpc_request(pq_create_keys)
+
+    def pq_address(self):
+        pq_address = {
+            'method': 'pq_address',
+            'jsonrpc': '2.0',
+            'params' : {
+            },
+            'id': '0'
+        }
+        return self.rpc.send_json_rpc_request(pq_address)
+
+    def pq_balance(self):
+        pq_balance = {
+            'method': 'pq_balance',
+            'jsonrpc': '2.0',
+            'params' : {
+            },
+            'id': '0'
+        }
+        return self.rpc.send_json_rpc_request(pq_balance)
+
+    def pq_scan(self):
+        pq_scan = {
+            'method': 'pq_scan',
+            'jsonrpc': '2.0',
+            'params' : {
+            },
+            'id': '0'
+        }
+        return self.rpc.send_json_rpc_request(pq_scan)
+
+    def pq_deposit(self, amount = 0, account_index = 0, priority = 0):
+        pq_deposit = {
+            'method': 'pq_deposit',
+            'jsonrpc': '2.0',
+            'params' : {
+                'amount': amount,
+                'account_index': account_index,
+                'priority': priority,
+            },
+            'id': '0'
+        }
+        return self.rpc.send_json_rpc_request(pq_deposit)
+
+    def pq_send(self, address = '', amount = 0):
+        pq_send = {
+            'method': 'pq_send',
+            'jsonrpc': '2.0',
+            'params' : {
+                'address': address,
+                'amount': amount,
+            },
+            'id': '0'
+        }
+        return self.rpc.send_json_rpc_request(pq_send)
+
+    def pq_withdraw(self, amount = 0, address = ''):
+        pq_withdraw = {
+            'method': 'pq_withdraw',
+            'jsonrpc': '2.0',
+            'params' : {
+                'amount': amount,
+                'address': address,
+            },
+            'id': '0'
+        }
+        return self.rpc.send_json_rpc_request(pq_withdraw)
+
     def thaw(self, key_image):
         thaw = {
             'method': 'thaw',

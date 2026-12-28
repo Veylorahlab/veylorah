@@ -68,10 +68,9 @@ jobs:
             host: "x86_64-unknown-freebsd"
             rust_host: "x86_64-unknown-freebsd"
             packages: "clang"
-          - name: "ARMv7 Android"
-            host: "arm-linux-android"
-            rust_host: "armv7-linux-androideabi"
-            packages: "unzip"
+          # 32-bit ARM is not built on this branch: crypto-bigint 0.7 uses 64-bit limbs there,
+          # which changes the layout of the types the FCMP++ C interface passes by value, and
+          # the static assertions in fcmp_pp_rust stop the build. See docs/testnet-unified.md.
           - name: "ARMv8 Android"
             host: "aarch64-linux-android"
             rust_host: "aarch64-linux-android"

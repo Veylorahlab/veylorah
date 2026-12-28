@@ -47,6 +47,7 @@
 #include "misc_language.h"
 #include "profile_tools.h"
 #include "ringct/rctOps.h"
+#include "pq/pq_config.h"
 
 #undef VEYLORAH_DEFAULT_LOG_CATEGORY
 #define VEYLORAH_DEFAULT_LOG_CATEGORY "blockchain.db.lmdb"
@@ -224,6 +225,7 @@ const char* const LMDB_TXPOOL_META = "txpool_meta";
 const char* const LMDB_TXPOOL_BLOB = "txpool_blob";
 
 const char* const LMDB_ALT_BLOCKS = "alt_blocks";
+const char* const LMDB_PQ_BLOCKS = "pq_blocks";
 
 const char* const LMDB_HF_STARTING_HEIGHTS = "hf_starting_heights";
 const char* const LMDB_HF_VERSIONS = "hf_versions";
@@ -2793,6 +2795,16 @@ void BlockchainLMDB::open(const std::string& filename, const int db_flags)
   mdb_set_compare(txn, m_alt_blocks, compare_hash32);
   mdb_set_compare(txn, m_properties, compare_string);
 
+  // PQ block records (experimental, testnet only). The table is created for the test
+  // network and regtest and for no other network, so a mainnet database never holds it.
+  m_pq_blocks_open = false;
+  if (!(mdb_flags & MDB_RDONLY) && pq::network_permitted(pq::network_from_node(static_cast<uint8_t>(m_nettype))))
+  {
+    lmdb_db_open(txn, LMDB_PQ_BLOCKS, MDB_INTEGERKEY | MDB_CREATE, m_pq_blocks, "Failed to open db handle for m_pq_blocks");
+    mdb_set_compare(txn, m_pq_blocks, compare_uint64);
+    m_pq_blocks_open = true;
+  }
+
   if (!(mdb_flags & MDB_RDONLY))
   {
     result = mdb_drop(txn, m_hf_starting_heights, 1);
@@ -2978,6 +2990,9 @@ void BlockchainLMDB::reset()
     throw0(DB_ERROR(lmdb_error("Failed to drop m_hf_versions: ", result).c_str()));
   if (auto result = mdb_drop(txn, m_properties, 0))
     throw0(DB_ERROR(lmdb_error("Failed to drop m_properties: ", result).c_str()));
+  if (m_pq_blocks_open)
+    if (auto result = mdb_drop(txn, m_pq_blocks, 0))
+      throw0(DB_ERROR(lmdb_error("Failed to drop m_pq_blocks: ", result).c_str()));
 
   // init with current version
   MDB_val_str(k, "version");
@@ -6002,6 +6017,112 @@ void BlockchainLMDB::drop_alt_blocks()
     throw1(DB_ERROR(lmdb_error("Error dropping alternative blocks: ", result).c_str()));
 
   TXN_POSTFIX_SUCCESS();
+}
+
+// The PQ record of a block is written with the block: inside the caller's write transaction
+// when this thread has one open (batch or not), in a transaction of its own otherwise.
+#define PQ_WTXN_PREFIX() \
+  mdb_txn_safe auto_txn; \
+  mdb_txn_safe* txn_ptr = &auto_txn; \
+  const bool pq_own_txn = !(m_write_txn && m_writer == boost::this_thread::get_id()); \
+  if (!pq_own_txn) \
+    txn_ptr = m_write_txn; \
+  else if (auto mdb_res = lmdb_txn_begin(m_env, NULL, 0, auto_txn)) \
+    throw0(DB_ERROR(lmdb_error(std::string("Failed to create a transaction for the db in ")+__FUNCTION__+": ", mdb_res).c_str()))
+#define PQ_WTXN_POSTFIX() \
+  do { \
+    if (pq_own_txn) \
+      auto_txn.commit(); \
+  } while(0)
+
+void BlockchainLMDB::pq_put_block_record(uint64_t height, const cryptonote::blobdata_ref &record)
+{
+  LOG_PRINT_L3("BlockchainLMDB::" << __func__);
+  check_open();
+  if (!m_pq_blocks_open)
+    throw0(DB_ERROR("PQ block records are not available on this network"));
+
+  PQ_WTXN_PREFIX();
+
+  MDB_val_set(k, height);
+  MDB_val v = {record.size(), (void *)record.data()};
+  if (auto result = mdb_put(*txn_ptr, m_pq_blocks, &k, &v, 0))
+    throw1(DB_ERROR(lmdb_error("Error adding PQ block record to db transaction: ", result).c_str()));
+
+  PQ_WTXN_POSTFIX();
+}
+
+void BlockchainLMDB::pq_remove_block_records_from(uint64_t height)
+{
+  LOG_PRINT_L3("BlockchainLMDB::" << __func__);
+  check_open();
+  if (!m_pq_blocks_open)
+    return;
+
+  PQ_WTXN_PREFIX();
+
+  MDB_cursor *cur = nullptr;
+  if (auto result = mdb_cursor_open(*txn_ptr, m_pq_blocks, &cur))
+    throw1(DB_ERROR(lmdb_error("Failed to open a cursor on PQ block records: ", result).c_str()));
+  MDB_val_set(k, height);
+  MDB_val v;
+  int result = mdb_cursor_get(cur, &k, &v, MDB_SET_RANGE);
+  while (result == 0)
+  {
+    result = mdb_cursor_del(cur, 0);
+    if (result)
+      break;
+    result = mdb_cursor_get(cur, &k, &v, MDB_GET_CURRENT);
+    if (result == EINVAL) // the cursor was left past the last record
+      result = MDB_NOTFOUND;
+  }
+  mdb_cursor_close(cur);
+  if (result != MDB_NOTFOUND)
+    throw1(DB_ERROR(lmdb_error("Error removing PQ block records: ", result).c_str()));
+
+  PQ_WTXN_POSTFIX();
+}
+
+bool BlockchainLMDB::pq_for_all_block_records(std::function<bool(uint64_t height, const cryptonote::blobdata_ref &record)> f) const
+{
+  LOG_PRINT_L3("BlockchainLMDB::" << __func__);
+  check_open();
+  if (!m_pq_blocks_open)
+    return true;
+
+  TXN_PREFIX_RDONLY();
+
+  MDB_cursor *cur = nullptr;
+  if (auto result = mdb_cursor_open(m_txn, m_pq_blocks, &cur))
+    throw0(DB_ERROR(lmdb_error("Failed to open a cursor on PQ block records: ", result).c_str()));
+  bool ret = true;
+  MDB_val k;
+  MDB_val v;
+  MDB_cursor_op op = MDB_FIRST;
+  while (1)
+  {
+    int result = mdb_cursor_get(cur, &k, &v, op);
+    op = MDB_NEXT;
+    if (result == MDB_NOTFOUND)
+      break;
+    if (result || k.mv_size != sizeof(uint64_t))
+    {
+      mdb_cursor_close(cur);
+      throw0(DB_ERROR(lmdb_error("Failed to enumerate PQ block records: ", result).c_str()));
+    }
+    uint64_t height;
+    memcpy(&height, k.mv_data, sizeof(height));
+    if (!f(height, cryptonote::blobdata_ref{reinterpret_cast<const char*>(v.mv_data), v.mv_size}))
+    {
+      ret = false;
+      break;
+    }
+  }
+  mdb_cursor_close(cur);
+
+  TXN_POSTFIX_RDONLY();
+
+  return ret;
 }
 
 bool BlockchainLMDB::is_read_only() const

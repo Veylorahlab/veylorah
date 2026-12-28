@@ -177,6 +177,13 @@ namespace cryptonote
     bool sweep_below(const std::vector<std::string> &args);
     bool sweep_single(const std::vector<std::string> &args);
     bool sweep_unmixable(const std::vector<std::string> &args);
+    bool pq_deposit(const std::vector<std::string> &args);
+    bool pq_ensure_keys();
+    bool pq_address(const std::vector<std::string> &args);
+    bool pq_seed(const std::vector<std::string> &args);
+    bool pq_balance(const std::vector<std::string> &args);
+    bool pq_send(const std::vector<std::string> &args);
+    bool pq_withdraw(const std::vector<std::string> &args);
     bool donate(const std::vector<std::string> &args);
     bool sign_transfer(const std::vector<std::string> &args);
     bool submit_transfer(const std::vector<std::string> &args);
@@ -422,6 +429,7 @@ namespace cryptonote
     bool m_restore_deterministic_wallet;  // recover flag
     bool m_restore_multisig_wallet;  // recover flag
     bool m_non_deterministic;  // old 2-random generation
+    bool m_hash_rooted_account;  // hash-rooted account (test network and regtest only)
     bool m_restoring;           // are we restoring, by whatever method?
     uint64_t m_restore_height;  // optional
     bool m_do_not_relay;

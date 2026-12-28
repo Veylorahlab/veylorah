@@ -163,7 +163,9 @@ jobs:
               # Run the trusted binary outside the checkout. Do not invoke Cargo on project code.
               status=0
               for relative in \
+                src/veylorah_rust/Cargo.lock \
                 src/fcmp_pp/fcmp_pp_rust/Cargo.lock \
+                src/pq/pq_rust/Cargo.lock \
                 external/monero-oxide-veylorah/Cargo.lock; do
                 name=${relative//\//-}
                 file_status=0
