@@ -187,12 +187,24 @@ the exported FCMP++ and post-quantum C functions on 23 edge values (0, 1, 2, l-1
 the sign bit) and inputs from fixed per-function seeds, and writes every return code and output
 byte (outputs pre-filled with 0xa5) to one file per function:
 
-(results to follow)
+| Function | Calls | Result |
+|---|---|---|
+| `selene_scalar_from_bytes` + `_to_bytes` | 1,000,023 | identical |
+| `helios_point_from_bytes` / `selene_point_from_bytes` + `_to_bytes` | 1,000,023 each | identical |
+| `helios_point_to_selene_scalar`, `selene_point_to_helios_scalar` | 1,000,023 each | identical |
+| `o_blind`, `i_blind`, `i_blind_blind`, `c_blind` (about a quarter of records valid) | 1,000,023 each | identical |
+| `hash_grow_selene`, `hash_grow_helios` | 1,000,023 each | identical |
+| `membership_proof_size`, `fcmp_pp_proof_size` (1..1000 inputs x 1..1000 layers) | 1,000,000 | identical |
+| PQ: `vey_pq_tree_parent`, `_note_leaf`, `_withdrawal_context`, `_wallet_address`, `_wallet_deposit`, `_wallet_tag`, `_wallet_receive` (random packets: X25519 and ML-KEM run, then refused), `_wallet_root` | 1,000,023 each | identical |
+| `blind_o_blind`, `blind_i_blind`, `blind_i_blind_blind`, `blind_c_blind` (about 20 ms a call) | 20,023 each | identical |
+
+20,080,529 calls per build; 2.46 GB of output per build, every file equal under `cmp` and
+sha256 (hashes in the run's log).
 
 The blinders return opaque objects, so only their return codes are compared. Given a
 non-canonical scalar (l, l with the top bit set, all-0xff) every blinder aborts the process in
 both builds, at the same place (`.expect`/`.unwrap` in the fcmps and divisors crates); the
-wallet only passes them canonical blinds from the getters. `tools/fcmp-vectors`: results to follow.
+wallet only passes them canonical blinds from the getters. `tools/fcmp-vectors` re-run on both trees: 4,641 values each, identical to each other and to `baseline-0.5.5.txt` (sha256 `49dfa889...004879`); its baseline test passes (2 passed).
 
 CI: `.github/workflows/constant-time-extra.yml`, run
 [52221784284](https://github.com/Veylorahlab/veylorah/actions/runs/52221784284) on 4affe3f:
