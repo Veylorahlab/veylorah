@@ -122,3 +122,78 @@ Until the getters are shown secure again, this is a loss of evidence, not a know
 
 No consensus rule changes. Mainnet behaviour is unchanged: the FCMP++ results are the same
 bytes, and post-quantum payments remain refused outside the test network and regtest.
+
+## Further tests of the release library: Valgrind, dudect, machine code, differential
+
+Four tests added beside BINSEC, run on the branch and on `testnet-unified` (curve25519-dalek
+4.1.3) with the release `libveylorah_rust.a` of each (`cargo build --release --locked`,
+Rust 1.97.0, 2 CPU cores). None changes library code.
+
+**Valgrind taint test** (`tools/ct-valgrind`, ctgrind style). The ten entries of
+`tools/ct-release/harness.c` run under memcheck with the secret bytes marked undefined, on 12
+edge values and 1,000 random secrets each (blinders: 100 here, 250 in CI), under the harness's
+assumption (below 2^252, lowest bit set). Memcheck reports every conditional jump on a
+secret-derived value, even one whose direction is fixed, so `classify.py` sorts the reports
+from the machine code: *guard* (one side calls a Rust panic function: an overflow check of the
+release profile's `overflow-checks = true`; never taken, and if taken the process aborts),
+*decision* (the library rejecting a non-canonical scalar, a zero scalar or the identity point:
+the outcome is the public return status and the assumption fixes it) and *leak* (anything
+else, or any memory address computed from a secret). A leak fails. The positive control (one
+branch and one table index on a secret) is caught on both trees.
+
+| Entry | dalek 5.1.1 | dalek 4.1.3 |
+|---|---|---|
+| `o_blind`, `i_blind`, `i_blind_blind`, `c_blind` | no leak; 1 decision (canonical check in `read_F`), 5 guards (4 in `Scalar52::sub`, 1 in `Scalar::conditional_select`) | no leak; the same decision, 4 guards (`Scalar52::sub`) |
+| `selene_scalar_from_bytes`, `_to_bytes` | no leak; 1 decision | the same |
+| the four blinders | no leak; 2 decisions (zero scalar, identity point), 99 guards | no leak; 2 decisions, 78 guards |
+
+No secret-dependent memory address anywhere.
+
+**dudect timing test** (`tools/ct-dudect`, dudect.h vendored unchanged, MIT). Fixed secret
+(the scalar 1) against a fresh random secret, interleaved at random; Welch's t-test over
+dudect's raw, cropped and second-order tests; fails at max |t| >= 4.5. 10,098,889
+measurements per getter. Positive controls: an early-exit comparison (|t| about 1,300 to
+1,800 after 1.1 million) and `o_blind` plus eight extra stores on one secret bit (|t| 17 to
+20 after 4.1 million) are caught.
+
+| Getter | dalek 5.1.1, here | dalek 4.1.3, here | dalek 5.1.1, CI |
+|---|---|---|---|
+| `o_blind` | 2.21 | 1.14 | 1.73 |
+| `i_blind` | 1.52 | 1.61 | 1.19 |
+| `i_blind_blind` | 1.97 | 1.58 | 1.77 |
+| `c_blind` | 1.71 | 1.60 | 2.45 |
+
+**Machine-code review** (`docs/veylorah/ct-review/`, listings by `tools/ct-review/annotate.py`).
+Every function a getter runs on its secret (export, `RerandomizedOutput::read`, `read_F`,
+`Scalar::reduce`, `Scalar52::sub`, `[u8]::ct_eq`, `Scalar` negation, `conditional_select`),
+both builds: 24 (dalek 5) / 23 (dalek 4) conditional jumps, of which only the guards and the
+one decision above depend on the secret; 8 indirect branches, all with fixed targets
+(`memcpy`, `subtle::black_box`) except one through the error object's vtable on the
+rejection path; no indexed memory operand at all; 77 to 121 carry/mask instructions (`adc`, `sbb`,
+`setcc`). The subtraction differs only in how the add-back mask is made: dalek 4 by `sar` of
+the borrow through a volatile stack copy, dalek 5 by `neg` of a `Choice` that passed through
+`subtle::black_box` (`scalar-sub-dalek4-vs-5.txt`). Verdict: no secret-dependent branch,
+indirect branch or address in the getters on either build, apart from overflow-check guards
+that are never taken (five on dalek 5, four on dalek 4).
+
+What this adds to the BINSEC result above: the undecided getters run code with no leak found
+by any of three independent methods; the extra guard in `conditional_select` and the guards in
+`Scalar52::sub` are the kind of condition the solver has to prove constant, which fits the
+slower BINSEC runs. It is not a proof for all secrets.
+
+**Differential test** (`tools/ct-diff`). The same program, built against each library, calls
+the exported FCMP++ and post-quantum C functions on 23 edge values (0, 1, 2, l-1, l, l+1,
+2^252 and neighbours, p-1, p, p+1, 2^255, all-0xff, non-canonical encodings, the identity with
+the sign bit) and inputs from fixed per-function seeds, and writes every return code and output
+byte (outputs pre-filled with 0xa5) to one file per function:
+
+(results to follow)
+
+The blinders return opaque objects, so only their return codes are compared. Given a
+non-canonical scalar (l, l with the top bit set, all-0xff) every blinder aborts the process in
+both builds, at the same place (`.expect`/`.unwrap` in the fcmps and divisors crates); the
+wallet only passes them canonical blinds from the getters. `tools/fcmp-vectors`: results to follow.
+
+CI: `.github/workflows/constant-time-extra.yml`, run
+[52221784284](https://github.com/Veylorahlab/veylorah/actions/runs/52221784284) on 4affe3f:
+all six jobs pass.
