@@ -202,10 +202,64 @@ byte (outputs pre-filled with 0xa5) to one file per function:
 sha256 (hashes in the run's log).
 
 The blinders return opaque objects, so only their return codes are compared. Given a
-non-canonical scalar (l, l with the top bit set, all-0xff) every blinder aborts the process in
+non-canonical scalar (l, l with the top bit set, all-0xff) every blinder aborted the process in
 both builds, at the same place (`.expect`/`.unwrap` in the fcmps and divisors crates); the
-wallet only passes them canonical blinds from the getters. `tools/fcmp-vectors` re-run on both trees: 4,641 values each, identical to each other and to `baseline-0.5.5.txt` (sha256 `49dfa889...004879`); its baseline test passes (2 passed).
+wallet only passes them canonical blinds from the getters. Fixed in the FFI layer since: see
+the next section. `tools/fcmp-vectors` re-run on both trees: 4,641 values each, identical to each other and to `baseline-0.5.5.txt` (sha256 `49dfa889...004879`); its baseline test passes (2 passed).
 
 CI: `.github/workflows/constant-time-extra.yml`, run
 [52221784284](https://github.com/Veylorahlab/veylorah/actions/runs/52221784284) on 4affe3f:
 all six jobs pass.
+
+## Hostile input at the C interface: fixed
+
+Found by the differential test above and by a new abort test (`tools/ct-diff/fuzz.sh`), which
+calls every function of the differential set on unfiltered edge values and random bytes in a
+child process and reports each input that ends the process. Before the fix, on the dalek 5
+release library (the dalek 4 one behaves the same), two groups of exports aborted the whole
+process on input a well-behaved caller never passes; every other export of the set returned
+normally on every input tried.
+
+- The four blinders (`blind_o_blind`, `blind_i_blind`, `blind_i_blind_blind`, `blind_c_blind`)
+  read the Ed25519 scalar they are given without checking it. Any 32 bytes at or above l
+  aborted: l itself is zero modulo l, so the scalar multiplication gives the identity and
+  fcmps panics (`blinds.rs:30`, `to_xy(..).expect`); larger values (p - 1, l with the top bit
+  set, all-0xff) break the scalar decomposition and the divisor's interpolation panics
+  (divisors `lib.rs:555`, `.unwrap()`). A panic cannot leave an `extern "C"` function.
+- `membership_proof_size` and `fcmp_pp_proof_size` aborted for zero layers (`layers - 1`
+  underflows under the release profile's overflow checks) and for large arguments (the
+  products overflow). The C++ callers already reject anything outside 1..=128 inputs and
+  1..=12 layers before calling (`membership_proof_len` in `fcmp_pp_types.cpp`, the
+  serialisation in `rctTypes.h`), so no transaction could reach it.
+
+The fix is in `src/fcmp_pp/fcmp_pp_rust/src/lib.rs` only; no vendored crate changes.
+
+- Blinders: new `blind_input_scalar` checks the scalar with `Scalar::from_repr` (curve25519-dalek's
+  `from_canonical_bytes`: top bit and `reduce` comparison, a `CtOption`) and replaces a
+  non-canonical one by zero with `CtOption::unwrap_or`, a constant-time selection. Zero is
+  already rejected by `ScalarDecomposition::new`, so every unusable scalar ends in that one
+  existing public decision and the blinder's existing return -2 ("scalar rejected"); nothing
+  is written to the output. A null scalar pointer now returns -1, as a null output pointer
+  already did (it used to be dereferenced). A canonical scalar is passed on unchanged, so a
+  valid call does exactly what it did before; no new branch on the secret.
+- Proof sizes: return 0 if either argument is 0 or above `PROOF_SIZE_MAX_ARGUMENT` (2^16 on
+  64-bit targets, 2^10 on 32-bit; the largest intermediate value is then below 2^41 or
+  2^29). Every size the protocol uses is unchanged.
+- `fcmp++.h`: comments on the blinders' return values and the proof sizes' range. No
+  declaration changes; `tools/c-abi-check` output is identical to
+  `expected-64-bit-little-endian.txt`, which is unchanged.
+
+Checks after the fix (release library, Rust 1.97.0, 2 CPU cores):
+
+| Check | Result |
+|---|---|
+| `src/fcmp_pp/fcmp_pp_rust` tests | 26 passed: the 19 before and 7 new (`hostile_input_tests.rs`: each blinder returns -2 for 74 non-canonical values and for zero, -1 for null pointers, 0 for canonical ones; the check keeps canonical scalars bit for bit and zeroes the rest; proof sizes 0 out of range; every in-range pair from 1..=64 and the powers of two to 2^16 and their neighbours computes without overflow and equals the upstream value) |
+| `tools/ct-diff` against dalek 4 (`testnet-unified` at a805b5c) | every output identical (24 files, 20,080,529 calls); each output's sha256 is also the same as the dalek 5 library's before the fix; the three non-canonical scalars now return -2 in every blinder, where the dalek 4 library and the dalek 5 library before the fix abort |
+| `tools/ct-diff/fuzz.sh` (100,000 inputs a function; blinders 2,000; two wallet functions 10,000) | no input ends the process (29 functions). The library before the fix: every blinder and both proof-size functions end it 8 times within their first 20 calls (the test stops a function at 8); no other function does |
+| `tools/ct-valgrind` (getters 1,000 secrets, blinders 100) | no leak. Blinders: the same 2 decisions; 104 guards instead of 99, the 5 added being those of the canonical check, the same 5 the getters have (`Scalar52::sub`, `Scalar::conditional_select`) |
+| `tools/ct-dudect`, getters, 1,099,879 measurements each | max \|t\| 1.85, 1.18, 2.49, 1.37 (limit 4.5); controls caught |
+| `tools/ct-dudect`, blinders (now supported, batches of 2,000) | 31,824 measurements each: max \|t\| 1.86, 0.73, 2.00, 2.67 (a short run: enough for gross timing differences only) |
+| `tools/fcmp-vectors` | 4,641 values identical to `baseline-0.5.5.txt`; 2 passed |
+| `unit_tests_pq` | 44 passed |
+| `unit_tests` `wallet_key_vectors` | 3 passed |
+
