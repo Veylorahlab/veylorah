@@ -1,0 +1,247 @@
+Scalar subtraction (Scalar52::sub) and Scalar::conditional_select, curve25519-dalek 4.1.3
+(testnet-unified) against 5.1.1 (branch), full annotated machine code from the release library
+as linked into ctime_test; SECRET marks from memcheck (1012 secrets, o_blind). Produced by
+tools/ct-review/annotate.py --full.
+
+Source, curve25519-dalek 4.1.3 src/backend/serial/u64/scalar.rs:
+    borrow = a[i].wrapping_sub(b[i] + (borrow >> 63));          // first loop, 5 limbs
+    let underflow_mask = ((borrow >> 63) ^ 1).wrapping_sub(1);
+    carry = (carry >> 52) + difference[i] + (constants::L[i] & black_box(underflow_mask));
+    (black_box: core::ptr::read_volatile of a stack copy)
+Source, curve25519-dalek 5.1.1:
+    borrow = a[i].wrapping_sub(b[i] + (borrow >> 63));          // unchanged
+    difference.conditional_add_l(Choice::from((borrow >> 63) as u8));
+    addend = u64::conditional_select(&0, &constants::L[i], condition);  // subtle: mask = -(choice as i64)
+
+What the machine code shows:
+- Both: the first loop's `b[i] + (borrow >> 63)` is an addition with overflow check (the release
+  profile sets overflow-checks = true). Four `jb` to core::panicking::panic_const_add_overflow,
+  on secret-derived values: memcheck reports them. They are never taken (b[i] < 2^52, so the sum
+  cannot overflow) and a taken one would abort the process; their direction is constant.
+- dalek 4: the add-back mask comes from `sar $0x3f` of the last borrow and is passed through the
+  stack (the read_volatile barrier); no branch, no call.
+- dalek 5: the borrow bit goes through subtle::black_box::<u8> (an out-of-line call, fixed target)
+  to a Choice, and the mask is `neg` of that byte; no branch besides the four guards.
+- Scalar::conditional_select (reached in dalek 5 from read_F's CtOption handling) starts with
+  `cmp $0x80,%cl; je` to panic_const_neg_overflow: the overflow check of subtle's `-(choice as i8)`,
+  a fifth guard. The dalek 4 build has no such function on the getters' path, and memcheck
+  reports no fifth guard there.
+- No indexed memory operand, no indirect branch in either.
+
+##########################################################################################
+curve25519-dalek 4.1.3
+
+== <curve25519_dalek::backend::serial::u64::scalar::Scalar52>::sub  (0x54ee60, 83 instructions)
+  54ee60  push   %r14
+  54ee62  push   %rbx
+  54ee63  push   %rax
+  54ee64  mov    (%rsi),%rax
+  54ee67  sub    (%rdx),%rax
+  54ee6a  mov    %rax,%r8
+  54ee6d  shr    $0x3f,%r8
+  54ee71  add    0x8(%rdx),%r8
+  54ee75  jb     <<curve25519_dalek::backend::serial::u64::scalar::Sca   ; JCC SECRET (memcheck) guard: one side calls core::panicking::panic_const::panic_const_add_overflow
+  54ee7b  mov    0x8(%rsi),%rcx
+  54ee7f  sub    %r8,%rcx
+  54ee82  mov    %rcx,%r9
+  54ee85  shr    $0x3f,%r9
+  54ee89  add    0x10(%rdx),%r9
+  54ee8d  jb     <<curve25519_dalek::backend::serial::u64::scalar::Sca   ; JCC SECRET (memcheck) guard: one side calls core::panicking::panic_const::panic_const_add_overflow
+  54ee93  mov    0x10(%rsi),%r8
+  54ee97  sub    %r9,%r8
+  54ee9a  mov    %r8,%r10
+  54ee9d  shr    $0x3f,%r10
+  54eea1  add    0x18(%rdx),%r10
+  54eea5  jb     <<curve25519_dalek::backend::serial::u64::scalar::Sca   ; JCC SECRET (memcheck) guard: one side calls core::panicking::panic_const::panic_const_add_overflow
+  54eeab  mov    0x18(%rsi),%r9
+  54eeaf  sub    %r10,%r9
+  54eeb2  mov    %r9,%r10
+  54eeb5  shr    $0x3f,%r10
+  54eeb9  add    0x20(%rdx),%r10
+  54eebd  jb     <<curve25519_dalek::backend::serial::u64::scalar::Sca   ; JCC SECRET (memcheck) guard: one side calls core::panicking::panic_const::panic_const_add_overflow
+  54eec3  mov    0x20(%rsi),%rdx
+  54eec7  sub    %r10,%rdx
+  54eeca  mov    %rdx,%rsi
+  54eecd  sar    $0x3f,%rsi
+  54eed1  mov    %rsi,(%rsp)
+  54eed5  movabs $0x2631a5cf5d3ed,%r11
+  54eedf  and    (%rsp),%r11
+  54eee3  mov    %rsi,(%rsp)
+  54eee7  movabs $0xdea2f79cd6581,%r14
+  54eef1  and    (%rsp),%r14
+  54eef5  mov    %rsi,(%rsp)
+  54eef9  mov    (%rsp),%rbx
+  54eefd  mov    %rsi,(%rsp)
+  54ef01  mov    (%rsp),%r10
+  54ef05  mov    %rsi,(%rsp)
+  54ef09  movabs $0x100000000000,%r10
+  54ef13  and    (%rsp),%r10
+  54ef17  movabs $0xfffffffffffff,%rsi
+  54ef21  and    %rsi,%r9
+  54ef24  and    $0x14def9,%ebx
+  54ef2a  and    %rsi,%r8
+  54ef2d  and    %rsi,%rcx
+  54ef30  and    %rsi,%rax
+  54ef33  add    %r11,%rax
+  54ef36  mov    %rax,%r11
+  54ef39  shr    $0x34,%r11
+  54ef3d  add    %r14,%r11
+  54ef40  add    %rcx,%r11
+  54ef43  mov    %r11,%rcx
+  54ef46  shr    $0x34,%rcx
+  54ef4a  add    %rbx,%rcx
+  54ef4d  add    %r8,%rcx
+  54ef50  mov    %rcx,%r8
+  54ef53  shr    $0x34,%r8
+  54ef57  add    %r9,%r8
+  54ef5a  mov    %r8,%r9
+  54ef5d  shr    $0x34,%r9
+  54ef61  add    %r10,%r9
+  54ef64  add    %rdx,%r9
+  54ef67  and    %rsi,%r8
+  54ef6a  and    %rsi,%rcx
+  54ef6d  and    %rsi,%r11
+  54ef70  and    %rsi,%rax
+  54ef73  and    %rsi,%r9
+  54ef76  mov    %rax,(%rdi)
+  54ef79  mov    %r11,0x8(%rdi)
+  54ef7d  mov    %rcx,0x10(%rdi)
+  54ef81  mov    %r8,0x18(%rdi)
+  54ef85  mov    %r9,0x20(%rdi)
+  54ef89  add    $0x8,%rsp
+  54ef8d  pop    %rbx
+  54ef8e  pop    %r14
+  54ef90  ret
+  54ef91  lea    0xc500c8(%rip),%rdi        # <anon.f171324db01c51fe77
+  54ef98  call   *0xc51b5a(%rip)        # <_DYNAMIC+0x800>              -> core::panicking::panic_const::panic_const_add_overflow
+  54ef9e  xchg   %ax,%ax
+
+== <curve25519_dalek::scalar::Scalar as subtle::ConditionallySelectable>::conditional_select: not a function of its own in this build (inlined)
+
+##########################################################################################
+curve25519-dalek 5.1.1
+
+== <curve25519_dalek::backend::serial::u64::scalar::Scalar52>::sub  (0x54ec10, 88 instructions)
+  54ec10  push   %rbp
+  54ec11  push   %r15
+  54ec13  push   %r14
+  54ec15  push   %r13
+  54ec17  push   %r12
+  54ec19  push   %rbx
+  54ec1a  push   %rax
+  54ec1b  mov    (%rsi),%r14
+  54ec1e  sub    (%rdx),%r14
+  54ec21  mov    %r14,%rax
+  54ec24  shr    $0x3f,%rax
+  54ec28  add    0x8(%rdx),%rax
+  54ec2c  jb     <<curve25519_dalek::backend::serial::u64::scalar::Sca   ; JCC SECRET (memcheck) guard: one side calls core::panicking::panic_const::panic_const_add_overflow
+  54ec32  mov    0x8(%rsi),%rbp
+  54ec36  sub    %rax,%rbp
+  54ec39  mov    %rbp,%rax
+  54ec3c  shr    $0x3f,%rax
+  54ec40  add    0x10(%rdx),%rax
+  54ec44  jb     <<curve25519_dalek::backend::serial::u64::scalar::Sca   ; JCC SECRET (memcheck) guard: one side calls core::panicking::panic_const::panic_const_add_overflow
+  54ec4a  mov    0x10(%rsi),%r15
+  54ec4e  sub    %rax,%r15
+  54ec51  mov    %r15,%rax
+  54ec54  shr    $0x3f,%rax
+  54ec58  add    0x18(%rdx),%rax
+  54ec5c  jb     <<curve25519_dalek::backend::serial::u64::scalar::Sca   ; JCC SECRET (memcheck) guard: one side calls core::panicking::panic_const::panic_const_add_overflow
+  54ec62  mov    0x18(%rsi),%r12
+  54ec66  sub    %rax,%r12
+  54ec69  mov    %r12,%rax
+  54ec6c  shr    $0x3f,%rax
+  54ec70  add    0x20(%rdx),%rax
+  54ec74  jb     <<curve25519_dalek::backend::serial::u64::scalar::Sca   ; JCC SECRET (memcheck) guard: one side calls core::panicking::panic_const::panic_const_add_overflow
+  54ec7a  mov    %rdi,%rbx
+  54ec7d  mov    0x20(%rsi),%r13
+  54ec81  sub    %rax,%r13
+  54ec84  mov    %r13,%rdi
+  54ec87  shr    $0x3f,%rdi
+  54ec8b  call   *0xc53e17(%rip)        # <_DYNAMIC+0x7d0>              -> subtle::black_box::<u8>
+  54ec91  movabs $0xfffffffffffff,%rcx
+  54ec9b  and    %rcx,%r12
+  54ec9e  and    %rcx,%r15
+  54eca1  and    %rcx,%rbp
+  54eca4  movzbl %al,%edx
+  54eca7  neg    %rdx
+  54ecaa  movabs $0x2631a5cf5d3ed,%rax
+  54ecb4  and    %rdx,%rax
+  54ecb7  and    %rcx,%r14
+  54ecba  add    %rax,%r14
+  54ecbd  mov    %r14,%rsi
+  54ecc0  shr    $0x34,%rsi
+  54ecc4  movabs $0xdea2f79cd6581,%rax
+  54ecce  and    %rdx,%rax
+  54ecd1  add    %rbp,%rax
+  54ecd4  add    %rsi,%rax
+  54ecd7  mov    %rax,%rsi
+  54ecda  shr    $0x34,%rsi
+  54ecde  movabs $0x100000000000,%rdi
+  54ece8  and    %rdx,%rdi
+  54eceb  and    $0x14def9,%edx
+  54ecf1  add    %r15,%rdx
+  54ecf4  add    %rsi,%rdx
+  54ecf7  mov    %rdx,%rsi
+  54ecfa  shr    $0x34,%rsi
+  54ecfe  add    %r12,%rsi
+  54ed01  mov    %rsi,%r8
+  54ed04  shr    $0x34,%r8
+  54ed08  add    %r13,%rdi
+  54ed0b  add    %r8,%rdi
+  54ed0e  and    %rcx,%rsi
+  54ed11  and    %rcx,%rdx
+  54ed14  and    %rcx,%rax
+  54ed17  and    %rcx,%r14
+  54ed1a  and    %rcx,%rdi
+  54ed1d  mov    %r14,(%rbx)
+  54ed20  mov    %rax,0x8(%rbx)
+  54ed24  mov    %rdx,0x10(%rbx)
+  54ed28  mov    %rsi,0x18(%rbx)
+  54ed2c  mov    %rdi,0x20(%rbx)
+  54ed30  add    $0x8,%rsp
+  54ed34  pop    %rbx
+  54ed35  pop    %r12
+  54ed37  pop    %r13
+  54ed39  pop    %r14
+  54ed3b  pop    %r15
+  54ed3d  pop    %rbp
+  54ed3e  ret
+  54ed3f  lea    0xc523ea(%rip),%rdi        # <anon.f171324db01c51fe77
+  54ed46  call   *0xc53e04(%rip)        # <_DYNAMIC+0x878>              -> core::panicking::panic_const::panic_const_add_overflow
+  54ed4c  nopl   0x0(%rax)
+
+== <curve25519_dalek::scalar::Scalar as subtle::ConditionallySelectable>::conditional_select  (0x560eb0, 27 instructions)
+  560eb0  cmp    $0x80,%cl
+  560eb3  je     <<curve25519_dalek::scalar::Scalar as subtle::Conditi   ; JCC SECRET (memcheck) guard: one side calls core::panicking::panic_const::panic_const_neg_overflow
+  560eb5  neg    %cl
+  560eb7  movdqu (%rsi),%xmm0
+  560ebb  movdqu (%rdx),%xmm1
+  560ebf  movzbl %cl,%eax
+  560ec2  movd   %eax,%xmm2
+  560ec6  punpcklbw %xmm2,%xmm2
+  560eca  pshuflw $0x0,%xmm2,%xmm2
+  560ecf  pshufd $0x44,%xmm2,%xmm2
+  560ed4  movdqa %xmm2,%xmm3
+  560ed8  pandn  %xmm0,%xmm3
+  560edc  pand   %xmm2,%xmm1
+  560ee0  por    %xmm3,%xmm1
+  560ee4  movdqu %xmm1,(%rdi)
+  560ee8  movdqu 0x10(%rsi),%xmm0
+  560eed  movdqu 0x10(%rdx),%xmm1
+  560ef2  pand   %xmm2,%xmm1
+  560ef6  pandn  %xmm0,%xmm2
+  560efa  por    %xmm1,%xmm2
+  560efe  movdqu %xmm2,0x10(%rdi)
+  560f03  ret
+  560f04  push   %rax
+  560f05  lea    0xc40734(%rip),%rdi        # <anon.f171324db01c51fe77
+  560f0c  call   *0xc42016(%rip)        # <_DYNAMIC+0xc50>              -> core::panicking::panic_const::panic_const_neg_overflow
+  560f12  cs nopw 0x0(%rax,%rax,1)
+  560f1c  nopl   0x0(%rax)
+
+== subtle::black_box::<u8>  (0x54c990, 4 instructions)
+  54c990  mov    %dil,-0x1(%rsp)
+  54c995  movzbl -0x1(%rsp),%eax
+  54c99a  ret
+  54c99b  nopl   0x0(%rax,%rax,1)

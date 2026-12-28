@@ -1,0 +1,700 @@
+Machine code of the four blinding getters, curve25519-dalek 5.1.1 (branch deps/curve25519-dalek-5)
+libveylorah_rust.a (cargo build --release --locked), sha256 4695b4593efcdc6364bc624f723f983dfbcbf4e4313b0bf1d36b2ecf3785eaa1,
+as linked into tools/ct-valgrind's ctime_test (-no-pie); listing by tools/ct-review/annotate.py,
+SECRET marks from memcheck runs of the same program, 1012 secrets per getter.
+Only tagged instructions are shown for functions over 100 instructions. Functions shared
+by several getters are listed once, under the first getter that reaches them.
+Tags: JCC conditional jump, IND indirect branch, MEM indexed memory operand, MASK cmov/setcc/sbb/adc.
+
+##########################################################################################
+Getter o_blind: 9 functions on its secret path (calls followed from the export).
+Not listed (allocation, copying, panics, formatting, decoding the public points):
+  <dalek_ff_group::ciphersuite::Ed25519 as ciphersuite::Ciphersuite>::read_G::<&[u8]>
+  <fcmp_pp::sal::RerandomizedOutput as core::ops::drop::Drop>::drop
+  _Unwind_Resume@plt
+  alloc::alloc::handle_alloc_error
+  alloc::raw_vec::handle_error
+  core::panicking::panic_cannot_unwind
+  core::panicking::panic_const::panic_const_add_overflow
+  core::panicking::panic_const::panic_const_neg_overflow
+  core::panicking::panic_in_cleanup
+  core::ptr::drop_glue::<std::io::error::Custom>
+  free
+  malloc
+  memcpy
+Totals: 24 conditional jumps, of which memcheck found 6 to depend on the secret; 8 indirect branches; 0 indexed memory operands, of which 0 with a secret address; 121 cmov/setcc/sbb/adc.
+== o_blind  (0x4e6940, 72 instructions)
+  4e6940  push   %r15
+  4e6942  push   %r14
+  4e6944  push   %r12
+  4e6946  push   %rbx
+  4e6947  sub    $0x638,%rsp
+  4e694e  mov    %rsi,%rbx
+  4e6951  mov    %rdi,(%rsp)
+  4e6955  movq   $0x100,0x8(%rsp)
+  4e695e  lea    0x330(%rsp),%rdi
+  4e6966  mov    %rsp,%rsi
+  4e6969  call   <<fcmp_pp::sal::RerandomizedOutput>::read::<&[u8]>>
+  4e696e  cmpb   $0x0,0x330(%rsp)
+  4e6976  je     <o_blind+0x91>                                          ; JCC
+  4e6978  mov    0x338(%rsp),%rax
+  4e6980  mov    %eax,%ecx
+  4e6982  and    $0x3,%ecx
+  4e6985  mov    $0xffffffff,%ebx
+  4e698a  lea    -0x2(%rcx),%edx
+  4e698d  cmp    $0x2,%edx
+  4e6990  jb     <o_blind+0xda>                                          ; JCC
+  4e6996  test   %rcx,%rcx
+  4e6999  je     <o_blind+0xda>                                          ; JCC
+  4e699b  lea    -0x1(%rax),%r14
+  4e699f  mov    -0x1(%rax),%r15
+  4e69a3  mov    0x7(%rax),%r12
+  4e69a7  mov    (%r12),%rax
+  4e69ab  test   %rax,%rax
+  4e69ae  je     <o_blind+0x75>                                          ; JCC
+  4e69b0  mov    %r15,%rdi
+  4e69b3  call   *%rax                                                   ; IND target from data (see text)
+  4e69b5  cmpq   $0x0,0x8(%r12)
+  4e69bb  je     <o_blind+0x86>                                          ; JCC
+  4e69bd  mov    %r15,%rdi
+  4e69c0  call   *0xcbbb62(%rip)        # <free@GLIBC_2.2.5>            -> free
+  4e69c6  mov    %r14,%rdi
+  4e69c9  call   *0xcbbb59(%rip)        # <free@GLIBC_2.2.5>            -> free
+  4e69cf  jmp    <o_blind+0xda>
+  4e69d1  lea    0x338(%rsp),%rsi
+  4e69d9  lea    0x30(%rsp),%rdi
+  4e69de  mov    $0x300,%edx
+  4e69e3  call   *0xcbc07f(%rip)        # <memcpy@GLIBC_2.14>           -> memcpy
+  4e69e9  lea    0x2b0(%rsp),%rsi
+  4e69f1  lea    0x10(%rsp),%rdi
+  4e69f6  call   *0xcbc21c(%rip)        # <_DYNAMIC+0x940>              -> <&curve25519_dalek::scalar::Scalar as core::ops::arith::Neg>::neg
+  4e69fc  movups 0x10(%rsp),%xmm0
+  4e6a01  movups 0x20(%rsp),%xmm1
+  4e6a06  movups %xmm1,0x10(%rbx)
+  4e6a0a  movups %xmm0,(%rbx)
+  4e6a0d  lea    0x30(%rsp),%rdi
+  4e6a12  call   *0xcbbc00(%rip)        # <_DYNAMIC+0x340>              -> <fcmp_pp::sal::RerandomizedOutput as core::ops::drop::Drop>::drop
+  4e6a18  xor    %ebx,%ebx
+  4e6a1a  mov    %ebx,%eax
+  4e6a1c  add    $0x638,%rsp
+  4e6a23  pop    %rbx
+  4e6a24  pop    %r12
+  4e6a26  pop    %r14
+  4e6a28  pop    %r15
+  4e6a2a  ret
+  4e6a2b  cmpq   $0x0,0x8(%r12)
+  4e6a31  je     <o_blind+0xfc>                                          ; JCC
+  4e6a33  mov    %r15,%rdi
+  4e6a36  call   *0xcbbaec(%rip)        # <free@GLIBC_2.2.5>            -> free
+  4e6a3c  mov    %r14,%rdi
+  4e6a3f  call   *0xcbbae3(%rip)        # <free@GLIBC_2.2.5>            -> free
+  4e6a45  call   *0xcbc53d(%rip)        # <_DYNAMIC+0xcb0>              -> core::panicking::panic_cannot_unwind
+  4e6a4b  call   *0xcbc537(%rip)        # <_DYNAMIC+0xcb0>              -> core::panicking::panic_cannot_unwind
+  4e6a51  lea    0x30(%rsp),%rdi
+  4e6a56  call   *0xcbbbbc(%rip)        # <_DYNAMIC+0x340>              -> <fcmp_pp::sal::RerandomizedOutput as core::ops::drop::Drop>::drop
+  4e6a5c  call   *0xcbc526(%rip)        # <_DYNAMIC+0xcb0>              -> core::panicking::panic_cannot_unwind
+  4e6a62  call   *0xcbc480(%rip)        # <_DYNAMIC+0xc10>              -> core::panicking::panic_in_cleanup
+  4e6a68  call   *0xcbc51a(%rip)        # <_DYNAMIC+0xcb0>              -> core::panicking::panic_cannot_unwind
+  4e6a6e  xchg   %ax,%ax
+== <fcmp_pp::sal::RerandomizedOutput>::read::<&[u8]>  (0x45ba40, 186 instructions)
+  45ba6b  jne    <<fcmp_pp::sal::RerandomizedOutput>::read::<&[u8]>+0x   ; JCC
+  45ba88  call   *0xd46fda(%rip)        # <memcpy@GLIBC_2.14>           -> memcpy
+  45baa5  jne    <<fcmp_pp::sal::RerandomizedOutput>::read::<&[u8]>+0x   ; JCC
+  45bac2  call   *0xd46fa0(%rip)        # <memcpy@GLIBC_2.14>           -> memcpy
+  45badf  jne    <<fcmp_pp::sal::RerandomizedOutput>::read::<&[u8]>+0x   ; JCC
+  45bafc  call   *0xd46f66(%rip)        # <memcpy@GLIBC_2.14>           -> memcpy
+  45bb19  jne    <<fcmp_pp::sal::RerandomizedOutput>::read::<&[u8]>+0x   ; JCC
+  45bb36  call   *0xd46f2c(%rip)        # <memcpy@GLIBC_2.14>           -> memcpy
+  45bb4e  je     <<fcmp_pp::sal::RerandomizedOutput>::read::<&[u8]>+0x   ; JCC
+  45bb9b  je     <<fcmp_pp::sal::RerandomizedOutput>::read::<&[u8]>+0x   ; JCC
+  45bbe9  je     <<fcmp_pp::sal::RerandomizedOutput>::read::<&[u8]>+0x   ; JCC
+  45bc33  jne    <<fcmp_pp::sal::RerandomizedOutput>::read::<&[u8]>+0x   ; JCC
+  45bcb6  call   *%r14                                                   ; IND fixed target memcpy
+  45bccd  call   *%r14                                                   ; IND fixed target memcpy
+  45bce4  call   *%r14                                                   ; IND fixed target memcpy
+  45bcfb  call   *%r14                                                   ; IND fixed target memcpy
+== <&curve25519_dalek::scalar::Scalar as core::ops::arith::Neg>::neg  (0x55b1c0, 510 instructions)
+  55b259  adc    %r9,%rcx                                                ; MASK
+  55b2b8  adc    %r8,%r11                                                ; MASK
+  55b2d4  adc    %r11,%r9                                                ; MASK
+  55b2da  adc    $0x0,%r9                                                ; MASK
+  55b310  adc    %r9,%r8                                                 ; MASK
+  55b353  adc    %r9,%rbx                                                ; MASK
+  55b3c9  adc    %rbx,%r12                                               ; MASK
+  55b3cf  adc    %r15,%r12                                               ; MASK
+  55b3d5  adc    %rdx,%r12                                               ; MASK
+  55b3db  adc    0x20(%rsp),%r12                                         ; MASK
+  55b419  adc    %r12,%rbx                                               ; MASK
+  55b451  adc    %r9,%r12                                                ; MASK
+  55b46f  adc    %r12,%r9                                                ; MASK
+  55b49e  adc    %r9,%r12                                                ; MASK
+  55b4c5  adc    %r12,%r14                                               ; MASK
+  55b4cb  adc    %rdx,%r14                                               ; MASK
+  55b4d1  adc    %r15,%r14                                               ; MASK
+  55b510  adc    %r14,%r12                                               ; MASK
+  55b548  adc    %r14,%r15                                               ; MASK
+  55b5d7  adc    %r15,%r10                                               ; MASK
+  55b5df  adc    0x8(%rsp),%r10                                          ; MASK
+  55b5e9  adc    0x78(%rsp),%r10                                         ; MASK
+  55b5f3  adc    0x60(%rsp),%r10                                         ; MASK
+  55b5fb  adc    %r9,%r10                                                ; MASK
+  55b601  adc    %rdx,%r10                                               ; MASK
+  55b607  adc    %r11,%r10                                               ; MASK
+  55b640  adc    %r10,%r12                                               ; MASK
+  55b678  adc    %r10,%r14                                               ; MASK
+  55b696  adc    %r14,%r9                                                ; MASK
+  55b6b2  adc    %r9,%r14                                                ; MASK
+  55b6e9  adc    %r14,%rcx                                               ; MASK
+  55b6ef  adc    %r9,%rcx                                                ; MASK
+  55b6f5  adc    %rdx,%rcx                                               ; MASK
+  55b6fb  adc    %r11,%rcx                                               ; MASK
+  55b740  adc    %r10,%r11                                               ; MASK
+  55b75c  adc    %r11,%r9                                                ; MASK
+  55b77a  adc    %r9,%r8                                                 ; MASK
+  55b780  adc    %rdx,%r8                                                ; MASK
+  55b786  adc    %r12,%r8                                                ; MASK
+  55b7be  adc    %r9,%rdx                                                ; MASK
+  55b7d4  adc    %rdx,%rbx                                               ; MASK
+  55b7da  adc    %r10,%rbx                                               ; MASK
+  55b802  adc    %rdx,%r15                                               ; MASK
+  55b808  adc    %rcx,%r15                                               ; MASK
+== <dalek_ff_group::ciphersuite::Ed25519 as ciphersuite::Ciphersuite>::read_F::<&[u8]>  (0x47add0, 174 instructions)
+  47aded  ja     <<dalek_ff_group::ciphersuite::Ed25519 as ciphersuite   ; JCC
+  47ae4d  setns  %dil                                                    ; MASK
+  47ae58  call   *%r12                                                   ; IND fixed target subtle::black_box::<u8>
+  47ae83  call   *%r12                                                   ; IND fixed target subtle::black_box::<u8>
+  47aece  jne    <<dalek_ff_group::ciphersuite::Ed25519 as ciphersuite   ; JCC SECRET (memcheck)
+  47af10  call   *0xd27c42(%rip)        # <malloc@GLIBC_2.2.5>          -> malloc
+  47af19  je     <<dalek_ff_group::ciphersuite::Ed25519 as ciphersuite   ; JCC
+  47af38  call   *0xd27c1a(%rip)        # <malloc@GLIBC_2.2.5>          -> malloc
+  47af41  je     <<dalek_ff_group::ciphersuite::Ed25519 as ciphersuite   ; JCC
+  47af62  call   *0xd27bf0(%rip)        # <malloc@GLIBC_2.2.5>          -> malloc
+  47af6b  je     <<dalek_ff_group::ciphersuite::Ed25519 as ciphersuite   ; JCC
+  47b06a  call   *0xd27888(%rip)        # <_DYNAMIC+0x620>              -> alloc::alloc::handle_alloc_error
+  47b07c  call   *0xd27876(%rip)        # <_DYNAMIC+0x620>              -> alloc::alloc::handle_alloc_error
+  47b08e  call   *0xd27d04(%rip)        # <_DYNAMIC+0xac0>              -> alloc::raw_vec::handle_error
+  47b09a  call   *0xd27488(%rip)        # <free@GLIBC_2.2.5>            -> free
+  47b0c2  call   *0xd27e20(%rip)        # <_DYNAMIC+0xc10>              -> core::panicking::panic_in_cleanup
+== <curve25519_dalek::backend::serial::u64::scalar::Scalar52>::sub  (0x54ec10, 88 instructions)
+  54ec10  push   %rbp
+  54ec11  push   %r15
+  54ec13  push   %r14
+  54ec15  push   %r13
+  54ec17  push   %r12
+  54ec19  push   %rbx
+  54ec1a  push   %rax
+  54ec1b  mov    (%rsi),%r14
+  54ec1e  sub    (%rdx),%r14
+  54ec21  mov    %r14,%rax
+  54ec24  shr    $0x3f,%rax
+  54ec28  add    0x8(%rdx),%rax
+  54ec2c  jb     <<curve25519_dalek::backend::serial::u64::scalar::Sca   ; JCC SECRET (memcheck) guard: one side calls core::panicking::panic_const::panic_const_add_overflow
+  54ec32  mov    0x8(%rsi),%rbp
+  54ec36  sub    %rax,%rbp
+  54ec39  mov    %rbp,%rax
+  54ec3c  shr    $0x3f,%rax
+  54ec40  add    0x10(%rdx),%rax
+  54ec44  jb     <<curve25519_dalek::backend::serial::u64::scalar::Sca   ; JCC SECRET (memcheck) guard: one side calls core::panicking::panic_const::panic_const_add_overflow
+  54ec4a  mov    0x10(%rsi),%r15
+  54ec4e  sub    %rax,%r15
+  54ec51  mov    %r15,%rax
+  54ec54  shr    $0x3f,%rax
+  54ec58  add    0x18(%rdx),%rax
+  54ec5c  jb     <<curve25519_dalek::backend::serial::u64::scalar::Sca   ; JCC SECRET (memcheck) guard: one side calls core::panicking::panic_const::panic_const_add_overflow
+  54ec62  mov    0x18(%rsi),%r12
+  54ec66  sub    %rax,%r12
+  54ec69  mov    %r12,%rax
+  54ec6c  shr    $0x3f,%rax
+  54ec70  add    0x20(%rdx),%rax
+  54ec74  jb     <<curve25519_dalek::backend::serial::u64::scalar::Sca   ; JCC SECRET (memcheck) guard: one side calls core::panicking::panic_const::panic_const_add_overflow
+  54ec7a  mov    %rdi,%rbx
+  54ec7d  mov    0x20(%rsi),%r13
+  54ec81  sub    %rax,%r13
+  54ec84  mov    %r13,%rdi
+  54ec87  shr    $0x3f,%rdi
+  54ec8b  call   *0xc53e17(%rip)        # <_DYNAMIC+0x7d0>              -> subtle::black_box::<u8>
+  54ec91  movabs $0xfffffffffffff,%rcx
+  54ec9b  and    %rcx,%r12
+  54ec9e  and    %rcx,%r15
+  54eca1  and    %rcx,%rbp
+  54eca4  movzbl %al,%edx
+  54eca7  neg    %rdx
+  54ecaa  movabs $0x2631a5cf5d3ed,%rax
+  54ecb4  and    %rdx,%rax
+  54ecb7  and    %rcx,%r14
+  54ecba  add    %rax,%r14
+  54ecbd  mov    %r14,%rsi
+  54ecc0  shr    $0x34,%rsi
+  54ecc4  movabs $0xdea2f79cd6581,%rax
+  54ecce  and    %rdx,%rax
+  54ecd1  add    %rbp,%rax
+  54ecd4  add    %rsi,%rax
+  54ecd7  mov    %rax,%rsi
+  54ecda  shr    $0x34,%rsi
+  54ecde  movabs $0x100000000000,%rdi
+  54ece8  and    %rdx,%rdi
+  54eceb  and    $0x14def9,%edx
+  54ecf1  add    %r15,%rdx
+  54ecf4  add    %rsi,%rdx
+  54ecf7  mov    %rdx,%rsi
+  54ecfa  shr    $0x34,%rsi
+  54ecfe  add    %r12,%rsi
+  54ed01  mov    %rsi,%r8
+  54ed04  shr    $0x34,%r8
+  54ed08  add    %r13,%rdi
+  54ed0b  add    %r8,%rdi
+  54ed0e  and    %rcx,%rsi
+  54ed11  and    %rcx,%rdx
+  54ed14  and    %rcx,%rax
+  54ed17  and    %rcx,%r14
+  54ed1a  and    %rcx,%rdi
+  54ed1d  mov    %r14,(%rbx)
+  54ed20  mov    %rax,0x8(%rbx)
+  54ed24  mov    %rdx,0x10(%rbx)
+  54ed28  mov    %rsi,0x18(%rbx)
+  54ed2c  mov    %rdi,0x20(%rbx)
+  54ed30  add    $0x8,%rsp
+  54ed34  pop    %rbx
+  54ed35  pop    %r12
+  54ed37  pop    %r13
+  54ed39  pop    %r14
+  54ed3b  pop    %r15
+  54ed3d  pop    %rbp
+  54ed3e  ret
+  54ed3f  lea    0xc523ea(%rip),%rdi        # <anon.f171324db01c51fe77
+  54ed46  call   *0xc53e04(%rip)        # <_DYNAMIC+0x878>              -> core::panicking::panic_const::panic_const_add_overflow
+  54ed4c  nopl   0x0(%rax)
+== <curve25519_dalek::scalar::Scalar>::reduce  (0x552da0, 504 instructions)
+  552e39  adc    %r9,%rcx                                                ; MASK
+  552e98  adc    %r8,%r11                                                ; MASK
+  552eb4  adc    %r11,%r9                                                ; MASK
+  552eba  adc    $0x0,%r9                                                ; MASK
+  552eed  adc    %r9,%r8                                                 ; MASK
+  552f30  adc    %r9,%rbx                                                ; MASK
+  552fa6  adc    %rbx,%r12                                               ; MASK
+  552fac  adc    %r15,%r12                                               ; MASK
+  552fb2  adc    %rdx,%r12                                               ; MASK
+  552fb8  adc    0x20(%rsp),%r12                                         ; MASK
+  552ff6  adc    %r12,%rbx                                               ; MASK
+  55302e  adc    %r9,%r12                                                ; MASK
+  55304c  adc    %r12,%r9                                                ; MASK
+  55307b  adc    %r9,%r12                                                ; MASK
+  5530a2  adc    %r12,%r14                                               ; MASK
+  5530a8  adc    %rdx,%r14                                               ; MASK
+  5530ae  adc    %r15,%r14                                               ; MASK
+  5530ea  adc    %r14,%r12                                               ; MASK
+  553122  adc    %r14,%r15                                               ; MASK
+  5531b1  adc    %r15,%r10                                               ; MASK
+  5531b9  adc    0x8(%rsp),%r10                                          ; MASK
+  5531c3  adc    0x50(%rsp),%r10                                         ; MASK
+  5531cd  adc    0x38(%rsp),%r10                                         ; MASK
+  5531d5  adc    %r9,%r10                                                ; MASK
+  5531db  adc    %rdx,%r10                                               ; MASK
+  5531e1  adc    %r11,%r10                                               ; MASK
+  55321a  adc    %r10,%r12                                               ; MASK
+  553252  adc    %r10,%r14                                               ; MASK
+  553270  adc    %r14,%r9                                                ; MASK
+  55328c  adc    %r9,%r14                                                ; MASK
+  5532c0  adc    %r14,%rcx                                               ; MASK
+  5532c6  adc    %r9,%rcx                                                ; MASK
+  5532cc  adc    %rdx,%rcx                                               ; MASK
+  5532d2  adc    %r11,%rcx                                               ; MASK
+  553317  adc    %r10,%r11                                               ; MASK
+  553333  adc    %r11,%r9                                                ; MASK
+  553351  adc    %r9,%r8                                                 ; MASK
+  553357  adc    %rdx,%r8                                                ; MASK
+  55335d  adc    %r12,%r8                                                ; MASK
+  553395  adc    %r9,%rdx                                                ; MASK
+  5533a8  adc    %rdx,%rbx                                               ; MASK
+  5533ae  adc    %r10,%rbx                                               ; MASK
+  5533d6  adc    %rdx,%r15                                               ; MASK
+  5533dc  adc    %rcx,%r15                                               ; MASK
+== <[u8] as subtle::ConstantTimeEq>::ct_eq  (0x55a1a0, 243 instructions)
+  55a1b8  sete   %dil                                                    ; MASK
+  55a1bc  call   *0xc488e6(%rip)        # <_DYNAMIC+0x7d0>              -> subtle::black_box::<u8>
+  55a1ce  sete   %dil                                                    ; MASK
+  55a1d2  call   *0xc488d0(%rip)        # <_DYNAMIC+0x7d0>              -> subtle::black_box::<u8>
+  55a1e8  sete   %dil                                                    ; MASK
+  55a1ec  call   *0xc488b6(%rip)        # <_DYNAMIC+0x7d0>              -> subtle::black_box::<u8>
+  55a1ff  sete   %dil                                                    ; MASK
+  55a203  call   *0xc4889f(%rip)        # <_DYNAMIC+0x7d0>              -> subtle::black_box::<u8>
+  55a21b  sete   %dil                                                    ; MASK
+  55a21f  call   *0xc48883(%rip)        # <_DYNAMIC+0x7d0>              -> subtle::black_box::<u8>
+  55a232  sete   %dil                                                    ; MASK
+  55a236  call   *0xc4886c(%rip)        # <_DYNAMIC+0x7d0>              -> subtle::black_box::<u8>
+  55a24c  sete   %dil                                                    ; MASK
+  55a250  call   *0xc48852(%rip)        # <_DYNAMIC+0x7d0>              -> subtle::black_box::<u8>
+  55a269  sete   %dil                                                    ; MASK
+  55a26d  call   *0xc48835(%rip)        # <_DYNAMIC+0x7d0>              -> subtle::black_box::<u8>
+  55a27f  sete   %dil                                                    ; MASK
+  55a283  call   *0xc4881f(%rip)        # <_DYNAMIC+0x7d0>              -> subtle::black_box::<u8>
+  55a299  sete   %dil                                                    ; MASK
+  55a29d  call   *0xc48805(%rip)        # <_DYNAMIC+0x7d0>              -> subtle::black_box::<u8>
+  55a2b3  sete   %dil                                                    ; MASK
+  55a2b7  call   *0xc487eb(%rip)        # <_DYNAMIC+0x7d0>              -> subtle::black_box::<u8>
+  55a2cf  sete   %dil                                                    ; MASK
+  55a2d3  call   *0xc487cf(%rip)        # <_DYNAMIC+0x7d0>              -> subtle::black_box::<u8>
+  55a2e6  sete   %dil                                                    ; MASK
+  55a2ea  call   *0xc487b8(%rip)        # <_DYNAMIC+0x7d0>              -> subtle::black_box::<u8>
+  55a300  sete   %dil                                                    ; MASK
+  55a304  call   *0xc4879e(%rip)        # <_DYNAMIC+0x7d0>              -> subtle::black_box::<u8>
+  55a31a  sete   %dil                                                    ; MASK
+  55a31e  call   *0xc48784(%rip)        # <_DYNAMIC+0x7d0>              -> subtle::black_box::<u8>
+  55a334  sete   %dil                                                    ; MASK
+  55a338  call   *0xc4876a(%rip)        # <_DYNAMIC+0x7d0>              -> subtle::black_box::<u8>
+  55a351  sete   %dil                                                    ; MASK
+  55a355  call   *0xc4874d(%rip)        # <_DYNAMIC+0x7d0>              -> subtle::black_box::<u8>
+  55a367  sete   %dil                                                    ; MASK
+  55a36b  call   *0xc48737(%rip)        # <_DYNAMIC+0x7d0>              -> subtle::black_box::<u8>
+  55a381  sete   %dil                                                    ; MASK
+  55a385  call   *0xc4871d(%rip)        # <_DYNAMIC+0x7d0>              -> subtle::black_box::<u8>
+  55a39a  sete   %dil                                                    ; MASK
+  55a39e  call   *0xc48704(%rip)        # <_DYNAMIC+0x7d0>              -> subtle::black_box::<u8>
+  55a3b4  sete   %dil                                                    ; MASK
+  55a3b8  call   *0xc486ea(%rip)        # <_DYNAMIC+0x7d0>              -> subtle::black_box::<u8>
+  55a3ce  sete   %dil                                                    ; MASK
+  55a3d2  call   *0xc486d0(%rip)        # <_DYNAMIC+0x7d0>              -> subtle::black_box::<u8>
+  55a3ea  sete   %dil                                                    ; MASK
+  55a3ee  call   *0xc486b4(%rip)        # <_DYNAMIC+0x7d0>              -> subtle::black_box::<u8>
+  55a401  sete   %dil                                                    ; MASK
+  55a405  call   *0xc4869d(%rip)        # <_DYNAMIC+0x7d0>              -> subtle::black_box::<u8>
+  55a41b  sete   %dil                                                    ; MASK
+  55a41f  call   *0xc48683(%rip)        # <_DYNAMIC+0x7d0>              -> subtle::black_box::<u8>
+  55a435  sete   %dil                                                    ; MASK
+  55a439  call   *0xc48669(%rip)        # <_DYNAMIC+0x7d0>              -> subtle::black_box::<u8>
+  55a44f  sete   %dil                                                    ; MASK
+  55a453  call   *0xc4864f(%rip)        # <_DYNAMIC+0x7d0>              -> subtle::black_box::<u8>
+  55a469  sete   %dil                                                    ; MASK
+  55a46d  call   *0xc48635(%rip)        # <_DYNAMIC+0x7d0>              -> subtle::black_box::<u8>
+  55a483  sete   %dil                                                    ; MASK
+  55a487  call   *0xc4861b(%rip)        # <_DYNAMIC+0x7d0>              -> subtle::black_box::<u8>
+  55a4a0  sete   %dil                                                    ; MASK
+  55a4a4  call   *0xc485fe(%rip)        # <_DYNAMIC+0x7d0>              -> subtle::black_box::<u8>
+  55a4b6  sete   %dil                                                    ; MASK
+  55a4ba  call   *0xc485e8(%rip)        # <_DYNAMIC+0x7d0>              -> subtle::black_box::<u8>
+  55a4d0  sete   %dil                                                    ; MASK
+  55a4d4  call   *0xc485ce(%rip)        # <_DYNAMIC+0x7d0>              -> subtle::black_box::<u8>
+  55a4fa  jmp    *%rax                                                   ; IND fixed target subtle::black_box::<u8>
+== <curve25519_dalek::scalar::Scalar as subtle::ConditionallySelectable>::conditional_select  (0x560eb0, 27 instructions)
+  560eb0  cmp    $0x80,%cl
+  560eb3  je     <<curve25519_dalek::scalar::Scalar as subtle::Conditi   ; JCC SECRET (memcheck) guard: one side calls core::panicking::panic_const::panic_const_neg_overflow
+  560eb5  neg    %cl
+  560eb7  movdqu (%rsi),%xmm0
+  560ebb  movdqu (%rdx),%xmm1
+  560ebf  movzbl %cl,%eax
+  560ec2  movd   %eax,%xmm2
+  560ec6  punpcklbw %xmm2,%xmm2
+  560eca  pshuflw $0x0,%xmm2,%xmm2
+  560ecf  pshufd $0x44,%xmm2,%xmm2
+  560ed4  movdqa %xmm2,%xmm3
+  560ed8  pandn  %xmm0,%xmm3
+  560edc  pand   %xmm2,%xmm1
+  560ee0  por    %xmm3,%xmm1
+  560ee4  movdqu %xmm1,(%rdi)
+  560ee8  movdqu 0x10(%rsi),%xmm0
+  560eed  movdqu 0x10(%rdx),%xmm1
+  560ef2  pand   %xmm2,%xmm1
+  560ef6  pandn  %xmm0,%xmm2
+  560efa  por    %xmm1,%xmm2
+  560efe  movdqu %xmm2,0x10(%rdi)
+  560f03  ret
+  560f04  push   %rax
+  560f05  lea    0xc40734(%rip),%rdi        # <anon.f171324db01c51fe77
+  560f0c  call   *0xc42016(%rip)        # <_DYNAMIC+0xc50>              -> core::panicking::panic_const::panic_const_neg_overflow
+  560f12  cs nopw 0x0(%rax,%rax,1)
+  560f1c  nopl   0x0(%rax)
+== subtle::black_box::<u8>  (0x54c990, 4 instructions)
+  54c990  mov    %dil,-0x1(%rsp)
+  54c995  movzbl -0x1(%rsp),%eax
+  54c99a  ret
+  54c99b  nopl   0x0(%rax,%rax,1)
+
+##########################################################################################
+Getter i_blind: 9 functions on its secret path (calls followed from the export).
+Not listed (allocation, copying, panics, formatting, decoding the public points):
+  <dalek_ff_group::ciphersuite::Ed25519 as ciphersuite::Ciphersuite>::read_G::<&[u8]>
+  <fcmp_pp::sal::RerandomizedOutput as core::ops::drop::Drop>::drop
+  _Unwind_Resume@plt
+  alloc::alloc::handle_alloc_error
+  alloc::raw_vec::handle_error
+  core::panicking::panic_cannot_unwind
+  core::panicking::panic_const::panic_const_add_overflow
+  core::panicking::panic_const::panic_const_neg_overflow
+  core::panicking::panic_in_cleanup
+  core::ptr::drop_glue::<std::io::error::Custom>
+  free
+  malloc
+  memcpy
+Totals: 24 conditional jumps, of which memcheck found 6 to depend on the secret; 8 indirect branches; 0 indexed memory operands, of which 0 with a secret address; 121 cmov/setcc/sbb/adc.
+== i_blind  (0x4e6700, 72 instructions)
+  4e6700  push   %r15
+  4e6702  push   %r14
+  4e6704  push   %r12
+  4e6706  push   %rbx
+  4e6707  sub    $0x638,%rsp
+  4e670e  mov    %rsi,%rbx
+  4e6711  mov    %rdi,(%rsp)
+  4e6715  movq   $0x100,0x8(%rsp)
+  4e671e  lea    0x330(%rsp),%rdi
+  4e6726  mov    %rsp,%rsi
+  4e6729  call   <<fcmp_pp::sal::RerandomizedOutput>::read::<&[u8]>>
+  4e672e  cmpb   $0x0,0x330(%rsp)
+  4e6736  je     <i_blind+0x91>                                          ; JCC
+  4e6738  mov    0x338(%rsp),%rax
+  4e6740  mov    %eax,%ecx
+  4e6742  and    $0x3,%ecx
+  4e6745  mov    $0xffffffff,%ebx
+  4e674a  lea    -0x2(%rcx),%edx
+  4e674d  cmp    $0x2,%edx
+  4e6750  jb     <i_blind+0xda>                                          ; JCC
+  4e6756  test   %rcx,%rcx
+  4e6759  je     <i_blind+0xda>                                          ; JCC
+  4e675b  lea    -0x1(%rax),%r14
+  4e675f  mov    -0x1(%rax),%r15
+  4e6763  mov    0x7(%rax),%r12
+  4e6767  mov    (%r12),%rax
+  4e676b  test   %rax,%rax
+  4e676e  je     <i_blind+0x75>                                          ; JCC
+  4e6770  mov    %r15,%rdi
+  4e6773  call   *%rax                                                   ; IND target from data (see text)
+  4e6775  cmpq   $0x0,0x8(%r12)
+  4e677b  je     <i_blind+0x86>                                          ; JCC
+  4e677d  mov    %r15,%rdi
+  4e6780  call   *0xcbbda2(%rip)        # <free@GLIBC_2.2.5>            -> free
+  4e6786  mov    %r14,%rdi
+  4e6789  call   *0xcbbd99(%rip)        # <free@GLIBC_2.2.5>            -> free
+  4e678f  jmp    <i_blind+0xda>
+  4e6791  lea    0x338(%rsp),%rsi
+  4e6799  lea    0x30(%rsp),%rdi
+  4e679e  mov    $0x300,%edx
+  4e67a3  call   *0xcbc2bf(%rip)        # <memcpy@GLIBC_2.14>           -> memcpy
+  4e67a9  lea    0x2d0(%rsp),%rsi
+  4e67b1  lea    0x10(%rsp),%rdi
+  4e67b6  call   *0xcbc45c(%rip)        # <_DYNAMIC+0x940>              -> <&curve25519_dalek::scalar::Scalar as core::ops::arith::Neg>::neg
+  4e67bc  movups 0x10(%rsp),%xmm0
+  4e67c1  movups 0x20(%rsp),%xmm1
+  4e67c6  movups %xmm1,0x10(%rbx)
+  4e67ca  movups %xmm0,(%rbx)
+  4e67cd  lea    0x30(%rsp),%rdi
+  4e67d2  call   *0xcbbe40(%rip)        # <_DYNAMIC+0x340>              -> <fcmp_pp::sal::RerandomizedOutput as core::ops::drop::Drop>::drop
+  4e67d8  xor    %ebx,%ebx
+  4e67da  mov    %ebx,%eax
+  4e67dc  add    $0x638,%rsp
+  4e67e3  pop    %rbx
+  4e67e4  pop    %r12
+  4e67e6  pop    %r14
+  4e67e8  pop    %r15
+  4e67ea  ret
+  4e67eb  cmpq   $0x0,0x8(%r12)
+  4e67f1  je     <i_blind+0xfc>                                          ; JCC
+  4e67f3  mov    %r15,%rdi
+  4e67f6  call   *0xcbbd2c(%rip)        # <free@GLIBC_2.2.5>            -> free
+  4e67fc  mov    %r14,%rdi
+  4e67ff  call   *0xcbbd23(%rip)        # <free@GLIBC_2.2.5>            -> free
+  4e6805  call   *0xcbc77d(%rip)        # <_DYNAMIC+0xcb0>              -> core::panicking::panic_cannot_unwind
+  4e680b  call   *0xcbc777(%rip)        # <_DYNAMIC+0xcb0>              -> core::panicking::panic_cannot_unwind
+  4e6811  lea    0x30(%rsp),%rdi
+  4e6816  call   *0xcbbdfc(%rip)        # <_DYNAMIC+0x340>              -> <fcmp_pp::sal::RerandomizedOutput as core::ops::drop::Drop>::drop
+  4e681c  call   *0xcbc766(%rip)        # <_DYNAMIC+0xcb0>              -> core::panicking::panic_cannot_unwind
+  4e6822  call   *0xcbc6c0(%rip)        # <_DYNAMIC+0xc10>              -> core::panicking::panic_in_cleanup
+  4e6828  call   *0xcbc75a(%rip)        # <_DYNAMIC+0xcb0>              -> core::panicking::panic_cannot_unwind
+  4e682e  xchg   %ax,%ax
+== <fcmp_pp::sal::RerandomizedOutput>::read::<&[u8]>  -- listed above
+== <&curve25519_dalek::scalar::Scalar as core::ops::arith::Neg>::neg  -- listed above
+== <dalek_ff_group::ciphersuite::Ed25519 as ciphersuite::Ciphersuite>::read_F::<&[u8]>  -- listed above
+== <curve25519_dalek::backend::serial::u64::scalar::Scalar52>::sub  -- listed above
+== <curve25519_dalek::scalar::Scalar>::reduce  -- listed above
+== <[u8] as subtle::ConstantTimeEq>::ct_eq  -- listed above
+== <curve25519_dalek::scalar::Scalar as subtle::ConditionallySelectable>::conditional_select  -- listed above
+== subtle::black_box::<u8>  -- listed above
+
+##########################################################################################
+Getter i_blind_blind: 8 functions on its secret path (calls followed from the export).
+Not listed (allocation, copying, panics, formatting, decoding the public points):
+  <dalek_ff_group::ciphersuite::Ed25519 as ciphersuite::Ciphersuite>::read_G::<&[u8]>
+  <fcmp_pp::sal::RerandomizedOutput as core::ops::drop::Drop>::drop
+  _Unwind_Resume@plt
+  alloc::alloc::handle_alloc_error
+  alloc::raw_vec::handle_error
+  core::panicking::panic_cannot_unwind
+  core::panicking::panic_const::panic_const_add_overflow
+  core::panicking::panic_const::panic_const_neg_overflow
+  core::panicking::panic_in_cleanup
+  core::ptr::drop_glue::<std::io::error::Custom>
+  free
+  malloc
+  memcpy
+Totals: 24 conditional jumps, of which memcheck found 6 to depend on the secret; 8 indirect branches; 0 indexed memory operands, of which 0 with a secret address; 77 cmov/setcc/sbb/adc.
+== i_blind_blind  (0x4e6830, 66 instructions)
+  4e6830  push   %r15
+  4e6832  push   %r14
+  4e6834  push   %r12
+  4e6836  push   %rbx
+  4e6837  sub    $0x618,%rsp
+  4e683e  mov    %rsi,%rbx
+  4e6841  mov    %rdi,(%rsp)
+  4e6845  movq   $0x100,0x8(%rsp)
+  4e684e  lea    0x10(%rsp),%rdi
+  4e6853  mov    %rsp,%rsi
+  4e6856  call   <<fcmp_pp::sal::RerandomizedOutput>::read::<&[u8]>>
+  4e685b  cmpb   $0x0,0x10(%rsp)
+  4e6860  je     <i_blind_blind+0x84>                                    ; JCC
+  4e6862  mov    0x18(%rsp),%rax
+  4e6867  mov    %eax,%ecx
+  4e6869  and    $0x3,%ecx
+  4e686c  mov    $0xffffffff,%ebx
+  4e6871  lea    -0x2(%rcx),%edx
+  4e6874  cmp    $0x2,%edx
+  4e6877  jb     <i_blind_blind+0xc1>                                    ; JCC
+  4e6879  test   %rcx,%rcx
+  4e687c  je     <i_blind_blind+0xc1>                                    ; JCC
+  4e687e  lea    -0x1(%rax),%r14
+  4e6882  mov    -0x1(%rax),%r15
+  4e6886  mov    0x7(%rax),%r12
+  4e688a  mov    (%r12),%rax
+  4e688e  test   %rax,%rax
+  4e6891  je     <i_blind_blind+0x68>                                    ; JCC
+  4e6893  mov    %r15,%rdi
+  4e6896  call   *%rax                                                   ; IND target from data (see text)
+  4e6898  cmpq   $0x0,0x8(%r12)
+  4e689e  je     <i_blind_blind+0x79>                                    ; JCC
+  4e68a0  mov    %r15,%rdi
+  4e68a3  call   *0xcbbc7f(%rip)        # <free@GLIBC_2.2.5>            -> free
+  4e68a9  mov    %r14,%rdi
+  4e68ac  call   *0xcbbc76(%rip)        # <free@GLIBC_2.2.5>            -> free
+  4e68b2  jmp    <i_blind_blind+0xc1>
+  4e68b4  lea    0x18(%rsp),%rsi
+  4e68b9  lea    0x318(%rsp),%r14
+  4e68c1  mov    $0x300,%edx
+  4e68c6  mov    %r14,%rdi
+  4e68c9  call   *0xcbc199(%rip)        # <memcpy@GLIBC_2.14>           -> memcpy
+  4e68cf  movups 0x2d8(%rsp),%xmm0
+  4e68d7  movups 0x2e8(%rsp),%xmm1
+  4e68df  movups %xmm0,(%rbx)
+  4e68e2  movups %xmm1,0x10(%rbx)
+  4e68e6  mov    %r14,%rdi
+  4e68e9  call   *0xcbbd29(%rip)        # <_DYNAMIC+0x340>              -> <fcmp_pp::sal::RerandomizedOutput as core::ops::drop::Drop>::drop
+  4e68ef  xor    %ebx,%ebx
+  4e68f1  mov    %ebx,%eax
+  4e68f3  add    $0x618,%rsp
+  4e68fa  pop    %rbx
+  4e68fb  pop    %r12
+  4e68fd  pop    %r14
+  4e68ff  pop    %r15
+  4e6901  ret
+  4e6902  cmpq   $0x0,0x8(%r12)
+  4e6908  je     <i_blind_blind+0xe3>                                    ; JCC
+  4e690a  mov    %r15,%rdi
+  4e690d  call   *0xcbbc15(%rip)        # <free@GLIBC_2.2.5>            -> free
+  4e6913  mov    %r14,%rdi
+  4e6916  call   *0xcbbc0c(%rip)        # <free@GLIBC_2.2.5>            -> free
+  4e691c  call   *0xcbc666(%rip)        # <_DYNAMIC+0xcb0>              -> core::panicking::panic_cannot_unwind
+  4e6922  call   *0xcbc660(%rip)        # <_DYNAMIC+0xcb0>              -> core::panicking::panic_cannot_unwind
+  4e6928  call   *0xcbc65a(%rip)        # <_DYNAMIC+0xcb0>              -> core::panicking::panic_cannot_unwind
+  4e692e  xchg   %ax,%ax
+== <fcmp_pp::sal::RerandomizedOutput>::read::<&[u8]>  -- listed above
+== <dalek_ff_group::ciphersuite::Ed25519 as ciphersuite::Ciphersuite>::read_F::<&[u8]>  -- listed above
+== <curve25519_dalek::scalar::Scalar>::reduce  -- listed above
+== <[u8] as subtle::ConstantTimeEq>::ct_eq  -- listed above
+== <curve25519_dalek::scalar::Scalar as subtle::ConditionallySelectable>::conditional_select  -- listed above
+== <curve25519_dalek::backend::serial::u64::scalar::Scalar52>::sub  -- listed above
+== subtle::black_box::<u8>  -- listed above
+
+##########################################################################################
+Getter c_blind: 9 functions on its secret path (calls followed from the export).
+Not listed (allocation, copying, panics, formatting, decoding the public points):
+  <dalek_ff_group::ciphersuite::Ed25519 as ciphersuite::Ciphersuite>::read_G::<&[u8]>
+  <fcmp_pp::sal::RerandomizedOutput as core::ops::drop::Drop>::drop
+  _Unwind_Resume@plt
+  alloc::alloc::handle_alloc_error
+  alloc::raw_vec::handle_error
+  core::panicking::panic_cannot_unwind
+  core::panicking::panic_const::panic_const_add_overflow
+  core::panicking::panic_const::panic_const_neg_overflow
+  core::panicking::panic_in_cleanup
+  core::ptr::drop_glue::<std::io::error::Custom>
+  free
+  malloc
+  memcpy
+Totals: 24 conditional jumps, of which memcheck found 6 to depend on the secret; 8 indirect branches; 0 indexed memory operands, of which 0 with a secret address; 121 cmov/setcc/sbb/adc.
+== c_blind  (0x4d2a80, 72 instructions)
+  4d2a80  push   %r15
+  4d2a82  push   %r14
+  4d2a84  push   %r12
+  4d2a86  push   %rbx
+  4d2a87  sub    $0x638,%rsp
+  4d2a8e  mov    %rsi,%rbx
+  4d2a91  mov    %rdi,(%rsp)
+  4d2a95  movq   $0x100,0x8(%rsp)
+  4d2a9e  lea    0x330(%rsp),%rdi
+  4d2aa6  mov    %rsp,%rsi
+  4d2aa9  call   <<fcmp_pp::sal::RerandomizedOutput>::read::<&[u8]>>
+  4d2aae  cmpb   $0x0,0x330(%rsp)
+  4d2ab6  je     <c_blind+0x91>                                          ; JCC
+  4d2ab8  mov    0x338(%rsp),%rax
+  4d2ac0  mov    %eax,%ecx
+  4d2ac2  and    $0x3,%ecx
+  4d2ac5  mov    $0xffffffff,%ebx
+  4d2aca  lea    -0x2(%rcx),%edx
+  4d2acd  cmp    $0x2,%edx
+  4d2ad0  jb     <c_blind+0xda>                                          ; JCC
+  4d2ad6  test   %rcx,%rcx
+  4d2ad9  je     <c_blind+0xda>                                          ; JCC
+  4d2adb  lea    -0x1(%rax),%r14
+  4d2adf  mov    -0x1(%rax),%r15
+  4d2ae3  mov    0x7(%rax),%r12
+  4d2ae7  mov    (%r12),%rax
+  4d2aeb  test   %rax,%rax
+  4d2aee  je     <c_blind+0x75>                                          ; JCC
+  4d2af0  mov    %r15,%rdi
+  4d2af3  call   *%rax                                                   ; IND target from data (see text)
+  4d2af5  cmpq   $0x0,0x8(%r12)
+  4d2afb  je     <c_blind+0x86>                                          ; JCC
+  4d2afd  mov    %r15,%rdi
+  4d2b00  call   *0xccfa22(%rip)        # <free@GLIBC_2.2.5>            -> free
+  4d2b06  mov    %r14,%rdi
+  4d2b09  call   *0xccfa19(%rip)        # <free@GLIBC_2.2.5>            -> free
+  4d2b0f  jmp    <c_blind+0xda>
+  4d2b11  lea    0x338(%rsp),%rsi
+  4d2b19  lea    0x30(%rsp),%rdi
+  4d2b1e  mov    $0x300,%edx
+  4d2b23  call   *0xccff3f(%rip)        # <memcpy@GLIBC_2.14>           -> memcpy
+  4d2b29  lea    0x310(%rsp),%rsi
+  4d2b31  lea    0x10(%rsp),%rdi
+  4d2b36  call   *0xcd00dc(%rip)        # <_DYNAMIC+0x940>              -> <&curve25519_dalek::scalar::Scalar as core::ops::arith::Neg>::neg
+  4d2b3c  movups 0x10(%rsp),%xmm0
+  4d2b41  movups 0x20(%rsp),%xmm1
+  4d2b46  movups %xmm1,0x10(%rbx)
+  4d2b4a  movups %xmm0,(%rbx)
+  4d2b4d  lea    0x30(%rsp),%rdi
+  4d2b52  call   *0xccfac0(%rip)        # <_DYNAMIC+0x340>              -> <fcmp_pp::sal::RerandomizedOutput as core::ops::drop::Drop>::drop
+  4d2b58  xor    %ebx,%ebx
+  4d2b5a  mov    %ebx,%eax
+  4d2b5c  add    $0x638,%rsp
+  4d2b63  pop    %rbx
+  4d2b64  pop    %r12
+  4d2b66  pop    %r14
+  4d2b68  pop    %r15
+  4d2b6a  ret
+  4d2b6b  cmpq   $0x0,0x8(%r12)
+  4d2b71  je     <c_blind+0xfc>                                          ; JCC
+  4d2b73  mov    %r15,%rdi
+  4d2b76  call   *0xccf9ac(%rip)        # <free@GLIBC_2.2.5>            -> free
+  4d2b7c  mov    %r14,%rdi
+  4d2b7f  call   *0xccf9a3(%rip)        # <free@GLIBC_2.2.5>            -> free
+  4d2b85  call   *0xcd03fd(%rip)        # <_DYNAMIC+0xcb0>              -> core::panicking::panic_cannot_unwind
+  4d2b8b  call   *0xcd03f7(%rip)        # <_DYNAMIC+0xcb0>              -> core::panicking::panic_cannot_unwind
+  4d2b91  lea    0x30(%rsp),%rdi
+  4d2b96  call   *0xccfa7c(%rip)        # <_DYNAMIC+0x340>              -> <fcmp_pp::sal::RerandomizedOutput as core::ops::drop::Drop>::drop
+  4d2b9c  call   *0xcd03e6(%rip)        # <_DYNAMIC+0xcb0>              -> core::panicking::panic_cannot_unwind
+  4d2ba2  call   *0xcd0340(%rip)        # <_DYNAMIC+0xc10>              -> core::panicking::panic_in_cleanup
+  4d2ba8  call   *0xcd03da(%rip)        # <_DYNAMIC+0xcb0>              -> core::panicking::panic_cannot_unwind
+  4d2bae  xchg   %ax,%ax
+== <fcmp_pp::sal::RerandomizedOutput>::read::<&[u8]>  -- listed above
+== <&curve25519_dalek::scalar::Scalar as core::ops::arith::Neg>::neg  -- listed above
+== <dalek_ff_group::ciphersuite::Ed25519 as ciphersuite::Ciphersuite>::read_F::<&[u8]>  -- listed above
+== <curve25519_dalek::backend::serial::u64::scalar::Scalar52>::sub  -- listed above
+== <curve25519_dalek::scalar::Scalar>::reduce  -- listed above
+== <[u8] as subtle::ConstantTimeEq>::ct_eq  -- listed above
+== <curve25519_dalek::scalar::Scalar as subtle::ConditionallySelectable>::conditional_select  -- listed above
+== subtle::black_box::<u8>  -- listed above
