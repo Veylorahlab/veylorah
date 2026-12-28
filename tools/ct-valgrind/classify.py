@@ -29,17 +29,18 @@ import struct
 import subprocess
 import sys
 
-# (function the jump is in, as demangled, prefix match; what the decision is)
+# (function the jump is in, as demangled: a regular expression matched at the start; what
+# the decision is)
 DECISIONS = [
-    ("<dalek_ff_group::ciphersuite::Ed25519 as ciphersuite::Ciphersuite>::read_F",
+    (re.escape("<dalek_ff_group::ciphersuite::Ed25519 as ciphersuite::Ciphersuite>::read_F"),
      "rejects a non-canonical scalar encoding (CtOption -> Result)"),
-    ("<helioselene::ciphersuite::Selene as ciphersuite::Ciphersuite>::read_F",
+    (re.escape("<helioselene::ciphersuite::Selene as ciphersuite::Ciphersuite>::read_F"),
      "rejects a non-canonical scalar encoding (CtOption -> Result)"),
-    ("<dalek_ff_group::Scalar as ff::PrimeField>::from_repr",
+    (re.escape("<dalek_ff_group::Scalar as ff::PrimeField>::from_repr"),
      "rejects a non-canonical scalar encoding (CtOption -> Option)"),
-    ("<ec_divisors::ScalarDecomposition<dalek_ff_group::Scalar>>::new",
+    (r"<ec_divisors::ScalarDecomposition<[\w:]+>>::new$",
      "rejects a zero scalar (ScalarDecomposition::new -> None)"),
-    ("<dalek_ff_group::EdwardsPoint as ec_divisors::DivisorCurve>::to_xy",
+    (re.escape("<dalek_ff_group::EdwardsPoint as ec_divisors::DivisorCurve>::to_xy"),
      "rejects the identity point (to_xy -> None); the blind times a fixed generator"),
 ]
 
@@ -180,7 +181,7 @@ def main():
                     verdict, why = "guard", "one side calls " + p
                 else:
                     for prefix, what in DECISIONS:
-                        if fn and fn.startswith(prefix) and on_choice(addr):
+                        if fn and re.match(prefix, fn) and on_choice(addr):
                             verdict, why = "decision", what
                             break
                     else:
