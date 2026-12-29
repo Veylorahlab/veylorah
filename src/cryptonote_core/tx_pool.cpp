@@ -215,8 +215,9 @@ namespace cryptonote
       if (!kept_by_block)
       {
         // Admission: the network and the fork version first, then every PQ rule against
-        // the current pool state, the proof included. A mainnet or stagenet node stops at
-        // NETWORK_FORBIDDEN for a payment, and does not take or relay a deposit either.
+        // the current pool state, the proof included. A stagenet node stops at
+        // NETWORK_FORBIDDEN, and any node before activation at NOT_ACTIVE, for a payment;
+        // neither takes or relays a deposit.
         if (!m_blockchain.pq_permitted())
           pq_verdict = pq::verdict::NETWORK_FORBIDDEN;
         else if (!m_blockchain.pq_active(version))

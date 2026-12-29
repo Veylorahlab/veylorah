@@ -2795,8 +2795,8 @@ void BlockchainLMDB::open(const std::string& filename, const int db_flags)
   mdb_set_compare(txn, m_alt_blocks, compare_hash32);
   mdb_set_compare(txn, m_properties, compare_string);
 
-  // PQ block records (experimental, testnet only). The table is created for the test
-  // network and regtest and for no other network, so a mainnet database never holds it.
+  // PQ block records (experimental). The table is created for mainnet, the test network
+  // and regtest (empty until the network's activation height) and never for stagenet.
   m_pq_blocks_open = false;
   if (!(mdb_flags & MDB_RDONLY) && pq::network_permitted(pq::network_from_node(static_cast<uint8_t>(m_nettype))))
   {

@@ -72,8 +72,8 @@ namespace pq
 
   verdict parse_payment(network net, uint8_t hf_version, const uint8_t *blob, size_t len, payment &out)
   {
-    // 1. Network. Deliberately first and independent of every other argument: on mainnet
-    //    and stagenet nothing below this line is ever reached.
+    // 1. Network. Deliberately first and independent of every other argument: on stagenet
+    //    nothing below this line is ever reached.
     if (!network_permitted(net))
       return verdict::NETWORK_FORBIDDEN;
     const char *tag = network_tag(net);

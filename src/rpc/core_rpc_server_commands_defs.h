@@ -1761,7 +1761,7 @@ inline const std::string get_rpc_status(const bool trusted_daemon, const std::st
 
     struct response_t: public rpc_access_response_base
     {
-      bool permitted;             // false on mainnet and stagenet, always
+      bool permitted;             // false on stagenet, always
       bool active;                // PQ payments are active for the next block
       uint64_t activation_height; // first block of the PQ fork version
       uint64_t blocks;            // blocks the pool has processed

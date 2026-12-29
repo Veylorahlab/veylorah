@@ -223,7 +223,7 @@
 #define HF_VERSION_2026_SCALING                 17
 #define HF_VERSION_POW_COMMITMENT               17
 #define HF_VERSION_RANDOMX_V2                   17
-#define MAX_HF_VERSION                          18
+#define MAX_HF_VERSION                          19
 
 #define PER_KB_FEE_QUANTIZATION_DECIMALS        8
 #define CRYPTONOTE_SCALING_2021_FEE_ROUNDING_PLACES 2

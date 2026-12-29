@@ -113,7 +113,7 @@ bool Blockchain::get_pq_deposit_marker(const transaction_prefix &tx, pq::deposit
 //------------------------------------------------------------------
 pq::verdict Blockchain::pq_parse_payment(const transaction_prefix &tx, uint8_t hf_version, pq::payment &p, blobdata &blob_storage) const
 {
-  // Network first: on mainnet and stagenet nothing else is looked at.
+  // Network first: on stagenet nothing else is looked at.
   const pq::network net = pq_net(m_nettype);
   if (!pq::network_permitted(net))
     return pq::verdict::NETWORK_FORBIDDEN;
@@ -348,7 +348,7 @@ bool Blockchain::pq_load()
     }
   }
 
-  MINFO("PQ pool (experimental, testnet only): " << m_pq_pool->blocks() << " blocks, " << m_pq_pool->note_count()
+  MINFO("PQ pool (experimental): " << m_pq_pool->blocks() << " blocks, " << m_pq_pool->note_count()
     << " notes, balance " << print_money(m_pq_pool->balance()));
   return true;
 }
@@ -360,7 +360,7 @@ bool Blockchain::pq_init()
 
   const pq::network net = pq_net(m_nettype);
   if (!pq::network_permitted(net))
-    return true; // mainnet, stagenet: there is no pool and there never will be one
+    return true; // stagenet: there is no pool and there never will be one
 
   if (m_db->is_read_only() || !m_db->pq_table_available())
   {

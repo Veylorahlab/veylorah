@@ -766,10 +766,11 @@ namespace cryptonote
      */
     bool check_fee(size_t tx_weight, uint64_t fee) const;
 
-    // --- post-quantum payments (experimental, testnet only) --------------------------
-    // Everything below is inert on mainnet and stagenet: there is no pool object, a PQ
-    // payment is refused with NETWORK_FORBIDDEN and a deposit marker has no meaning.
-    // See src/pq/ and docs/testnet-unified.md.
+    // --- post-quantum payments (experimental) ----------------------------------------
+    // Everything below is inert on stagenet: there is no pool object, a PQ payment is
+    // refused with NETWORK_FORBIDDEN and a deposit marker has no meaning. Elsewhere it is
+    // inert before the network's activation height (NOT_ACTIVE). See src/pq/,
+    // docs/testnet-unified.md and docs/mainnet-pq-activation.md.
 
     struct pq_info
     {
@@ -782,7 +783,7 @@ namespace cryptonote
       crypto::hash root;         // note-tree root after the last block
     };
 
-    //! true if this node keeps a PQ pool (test network and regtest only)
+    //! true if this node keeps a PQ pool (mainnet, test network and regtest)
     bool pq_permitted() const { return m_pq_pool != nullptr; }
     //! true if PQ payments and deposits are consensus-active at this fork version
     bool pq_active(uint8_t hf_version) const;

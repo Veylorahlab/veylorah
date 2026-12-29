@@ -26,22 +26,27 @@
 // STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF
 // THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
-// Post-quantum (experimental, testnet only) payments: how the node carries them.
+// Post-quantum (experimental) payments: how the node carries them.
 //
 // Two things live here, both free of node headers:
 //
 //   * the parse gate. A PQ payment is a transaction blob that starts with version byte 3.
 //     The transaction parser refuses that version unless the gate is open, and the gate
-//     can only be opened for the test network and regtest. A mainnet or stagenet process
-//     never opens it, so there the parser behaves exactly as it did before this module
-//     existed and a PQ payment is refused before any other code sees it.
+//     can only be opened for a network that has a PQ fork entry: mainnet, the test
+//     network and regtest. It is a property of the process, not of a height: the parser
+//     does not know the height of what it reads (blocks are parsed ahead of the chain tip
+//     while syncing). Before the network's activation height a parsed PQ payment is
+//     refused by the fork-version rules on every path (transaction pool: NOT_ACTIVE;
+//     block: no PQ block is open, so the block is invalid). A stagenet process never
+//     opens the gate, so there the parser behaves exactly as it did before this module
+//     existed.
 //
 //   * the deposit marker. A deposit moves a public amount of VEY into the PQ pool. It is
 //     an ordinary transaction whose fee field carries the deposited amount on top of the
 //     real fee, and whose extra field holds the marker below. On a network and fork
 //     version where PQ payments are active the amount is withheld from the block reward
-//     (it leaves the transparent supply) and credited to the pool as one note. On every
-//     other network the marker has no consensus meaning at all.
+//     (it leaves the transparent supply) and credited to the pool as one note. Before
+//     activation, and on stagenet, the marker has no consensus meaning at all.
 
 #pragma once
 
@@ -74,9 +79,9 @@ namespace pq
   }
 
   // Opens the gate if, and only if, the network permits PQ payments. Returns whether the
-  // gate is open afterwards for this network. There is no way to open it for mainnet or
-  // stagenet: the test is network_permitted(), which the static assertions of pq_config.h
-  // pin to the test network and regtest.
+  // gate is open afterwards for this network. There is no way to open it for stagenet:
+  // the test is network_permitted(), which the static assertions of pq_config.h pin to
+  // mainnet, the test network and regtest.
   inline bool enable_tx_parsing(network n)
   {
     if (!network_permitted(n))

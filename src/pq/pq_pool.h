@@ -26,7 +26,7 @@
 // STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF
 // THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
-// Post-quantum (experimental, testnet only) payments: the pool.
+// Post-quantum (experimental) payments: the pool.
 //
 // The pool is the chain state PQ payments are checked against:
 //
@@ -61,7 +61,7 @@ namespace pq
   class pool_state
   {
   public:
-    // A pool for mainnet, stagenet or an undefined network can be constructed, and refuses
+    // A pool for stagenet or an undefined network can be constructed, and refuses
     // every state change.
     explicit pool_state(network net);
 

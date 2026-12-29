@@ -330,11 +330,12 @@ static bool ver_non_input_consensus_templated(TxForwardIt tx_begin,
     {
         const transaction& tx = *tx_begin;
 
-        // A post-quantum payment (experimental, testnet only) has no inputs, outputs, extra
-        // field or RingCT data for the rules below to apply to. Its own rules, the network
-        // and fork checks first among them, are applied by Blockchain::pq_check_tx and
-        // Blockchain::pq_apply_tx. In a process whose parse gate is closed (mainnet,
-        // stagenet) this line is never taken and Rule 2 refuses the version, as before.
+        // A post-quantum payment (experimental) has no inputs, outputs, extra field or
+        // RingCT data for the rules below to apply to. Its own rules, the network and fork
+        // checks first among them, are applied by Blockchain::pq_check_tx and
+        // Blockchain::pq_apply_tx; before activation they refuse it. In a process whose
+        // parse gate is closed (stagenet) this line is never taken and Rule 2 refuses the
+        // version, as before.
         if (tx.is_pq_payment() && pq::tx_parsing_enabled())
             continue;
 
@@ -582,7 +583,8 @@ void collect_transparent_amount_commitments(
 
 uint64_t get_non_coinbase_tx_weight_limit(const uint8_t hf_version)
 {
-    static_assert(MAX_HF_VERSION == 18, "Max fork version bumped, check the max non coinbase tx weight limit");
+    // Version 19 (post-quantum payments) keeps the FCMP++ limit; a PQ payment skips this rule.
+    static_assert(MAX_HF_VERSION == 19, "Max fork version bumped, check the max non coinbase tx weight limit");
     if (hf_version >= HF_VERSION_FCMP_PLUS_PLUS)
         return FCMP_PLUS_PLUS_MAX_TX_WEIGHT;
     // from v8, limit a tx to 50% of the minimum block weight

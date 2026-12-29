@@ -26,7 +26,7 @@
 // STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF
 // THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
-// Post-quantum (experimental, testnet only) payments: the transaction blob and the checks
+// Post-quantum (experimental) payments: the transaction blob and the checks
 // that need no chain state.
 
 #pragma once
@@ -45,7 +45,7 @@ namespace pq
   enum class verdict
   {
     OK = 0,
-    NETWORK_FORBIDDEN,   // not the test network or regtest; always the first check
+    NETWORK_FORBIDDEN,   // not mainnet, the test network or regtest; always the first check
     NOT_ACTIVE,          // fork version below HF_VERSION_PQ_PAYMENT
     BAD_VERSION,         // first byte is not PQ_TX_VERSION
     BAD_PROFILE,         // unknown profile byte

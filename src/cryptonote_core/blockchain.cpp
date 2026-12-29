@@ -368,8 +368,8 @@ bool Blockchain::init(BlockchainDB* db, const network_type nettype, bool offline
   }
 
   m_nettype = test_options != NULL ? FAKECHAIN : nettype;
-  // Post-quantum payments (experimental, testnet only): lets the transaction parser read
-  // them. Does nothing on mainnet and stagenet.
+  // Post-quantum payments (experimental): lets the transaction parser read them. Does
+  // nothing on stagenet. Before activation the fork-version rules refuse them.
   pq::enable_tx_parsing(pq::network_from_node(static_cast<uint8_t>(m_nettype)));
   m_offline = offline;
   m_fixed_difficulty = fixed_difficulty;
@@ -548,8 +548,8 @@ bool Blockchain::init(BlockchainDB* db, const network_type nettype, bool offline
       rx_set_main_seedhash(seedhash.data, tools::get_max_concurrency());
   }
 
-  // Post-quantum payments (experimental, testnet only): rebuild the pool from the
-  // database. Does nothing on mainnet and stagenet.
+  // Post-quantum payments (experimental): rebuild the pool from the database. Does
+  // nothing on stagenet.
   if (!pq_init())
   {
     MERROR("Failed to load the PQ pool");
@@ -4768,10 +4768,10 @@ leave:
   size_t coinbase_weight = get_transaction_weight(bl.miner_tx);
   size_t cumulative_block_weight = coinbase_weight;
 
-  // Post-quantum payments (experimental, testnet only). When they are active the block's
-  // payments and deposits are applied to the PQ pool in block order, inside a PQ block
-  // that is thrown away again on every failure below. On mainnet and stagenet pq_block is
-  // always false and a PQ payment in a block makes the block invalid.
+  // Post-quantum payments (experimental). When they are active the block's payments and
+  // deposits are applied to the PQ pool in block order, inside a PQ block that is thrown
+  // away again on every failure below. Before activation, and always on stagenet,
+  // pq_block is false and a PQ payment in a block makes the block invalid.
   const bool pq_block = pq_begin_block(hf_version);
   bool pq_block_ended = false;
   const epee::scope_guard pq_block_guard([this]() { pq_abort_block(); });

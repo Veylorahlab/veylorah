@@ -460,19 +460,19 @@ namespace cryptonote
     CHECK_AND_ASSERT_MES(r, false, "Failed to handle command line");
     m_disable_dns_checkpoints |= not allow_dns;
 
-    // Post-quantum payments (experimental, testnet only). On the test network and regtest
-    // the verifier library must show, before anything else is done, that it turns an
+    // Post-quantum payments (experimental). On mainnet, the test network and regtest the
+    // verifier library must show, before anything else is done, that it turns an
     // internal failure into a rejection instead of stopping the process; otherwise this
-    // node could disagree with the others about a block. Nothing happens here on mainnet
-    // or stagenet: the verifier is not called and the parser keeps refusing PQ payments.
+    // node could disagree with the others about a block. Nothing happens here on
+    // stagenet: the verifier is not called and the parser keeps refusing PQ payments.
     {
       const pq::network pq_network = pq::network_from_node(static_cast<uint8_t>(m_nettype));
       if (pq::enable_tx_parsing(pq_network))
       {
         CHECK_AND_ASSERT_MES(pq::selftest(), false, "The PQ payment verifier failed its start-up self-test");
         const auto pq_fork = pq::activation(pq_network);
-        MGINFO("Post-quantum payments (experimental, testnet only) are compiled in for this network"
-          << (pq_network == pq::network::TESTNET && pq_fork ? ", fork height " + std::to_string(pq_fork->height) : std::string()));
+        MGINFO("Post-quantum payments (experimental) are compiled in for this network"
+          << (pq_network != pq::network::FAKECHAIN && pq_fork ? ", fork height " + std::to_string(pq_fork->height) : std::string()));
       }
     }
 
@@ -676,15 +676,15 @@ namespace cryptonote
       MERROR("Failed to parse block rate notify spec: " << e.what());
     }
 
-    // Regtest reaches the newest mainnet version at height 1. With --regtest-pq the
-    // post-quantum payment version, which exists on the test network and regtest only,
-    // follows one block later. It is not the default, so that regtest stays what the
-    // existing test suites expect: a chain with mainnet's newest rules.
+    // Regtest reaches the newest mainnet version before post-quantum payments (18) at
+    // height 1. With --regtest-pq the post-quantum payment version follows one block
+    // later. It is not the default, so that regtest stays what the existing test suites
+    // expect: a chain with the FCMP++ rules and no PQ pool.
     const bool regtest_pq = command_line::get_arg(vm, arg_regtest_pq);
     CHECK_AND_ASSERT_MES(!regtest_pq || regtest, false, "--regtest-pq needs --regtest");
     const std::pair<uint8_t, uint64_t> regtest_pq_fork = regtest_pq
       ? std::make_pair(pq::regtest_pq_hard_fork.version, pq::regtest_pq_hard_fork.height) : std::make_pair(uint8_t(0), uint64_t(0));
-    const std::pair<uint8_t, uint64_t> regtest_hard_forks[4] = {std::make_pair(1, 0), std::make_pair(mainnet_hard_forks[num_mainnet_hard_forks-1].version, 1),
+    const std::pair<uint8_t, uint64_t> regtest_hard_forks[4] = {std::make_pair(1, 0), std::make_pair(uint8_t(pq::HF_VERSION_PQ_PAYMENT - 1), 1),
       regtest_pq_fork, std::make_pair(0, 0)};
     const cryptonote::test_options regtest_test_options = {
       regtest_hard_forks,
