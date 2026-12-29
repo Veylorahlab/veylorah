@@ -941,7 +941,7 @@ TEST(pq_node, pool_state_survives_a_round_trip_through_block_records)
   EXPECT_EQ(loaded.balance(), 0u);
   EXPECT_FALSE(loaded.pop_block());
 
-  // records are refused out of order, twice, damaged, and on mainnet
+  // records are refused out of order, twice, damaged, and on stagenet
   pq::pool_state strict(pq::network::FAKECHAIN);
   EXPECT_FALSE(strict.load_block_record(records[2]));
   EXPECT_FALSE(strict.load_block_record(std::string()));
@@ -959,7 +959,7 @@ TEST(pq_node, pool_state_survives_a_round_trip_through_block_records)
   ASSERT_TRUE(strict.load_block_record(records[2]));
   EXPECT_EQ(strict.blocks(), 3u);
 
-  for (pq::network n : {pq::network::MAINNET, pq::network::STAGENET, pq::network::UNDEFINED})
+  for (pq::network n : {pq::network::STAGENET, pq::network::UNDEFINED})
   {
     pq::pool_state forbidden(n);
     EXPECT_FALSE(forbidden.load_block_record(records[0]));
@@ -968,7 +968,7 @@ TEST(pq_node, pool_state_survives_a_round_trip_through_block_records)
   }
 }
 
-TEST(pq_node, database_keeps_block_records_on_regtest_only)
+TEST(pq_node, database_keeps_block_records)
 {
   chain c(cryptonote::FAKECHAIN);
   ASSERT_TRUE(c.ok);

@@ -289,8 +289,12 @@ TEST(pq_payment, mainnet_inactive_before_the_fork)
   EXPECT_EQ(stateless(network::MAINNET, HF, blob), verdict::OK);
   pool_state pool(network::MAINNET);
   EXPECT_EQ(check(pool, blob, HF - 1), verdict::NOT_ACTIVE);
-  EXPECT_EQ(pool.begin_block(HF - 1), verdict::NOT_ACTIVE);
-  EXPECT_EQ(pool.add_deposit(from_hex(MAINNET.deposits[0].opening), 61), verdict::NO_BLOCK);
+  // Deposits and payments in a block below the fork version are refused (the node does
+  // not even open a PQ block there: Blockchain::pq_begin_block).
+  ASSERT_EQ(pool.begin_block(HF - 1), verdict::OK);
+  EXPECT_EQ(pool.add_deposit(from_hex(MAINNET.deposits[0].opening), 61), verdict::NOT_ACTIVE);
+  EXPECT_EQ(add(pool, blob), verdict::NOT_ACTIVE);
+  ASSERT_EQ(pool.end_block(), verdict::OK);
   EXPECT_EQ(pool.balance(), 0u);
   EXPECT_EQ(pool.note_count(), 0u);
 }
