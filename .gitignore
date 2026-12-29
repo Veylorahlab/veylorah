@@ -120,3 +120,11 @@ nbproject
 __pycache__/
 *.pyc
 *.log
+
+# post-quantum soundness kit (contrib/pq-soundness)
+/pq-soundness-results/
+/target/pq-soundness/
+contrib/pq-soundness/fuzz/corpus/
+contrib/pq-soundness/fuzz/artifacts/
+contrib/pq-soundness/fuzz/target/
+contrib/pq-soundness/harness/target/

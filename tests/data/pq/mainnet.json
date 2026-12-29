@@ -1,0 +1,36 @@
+{
+  "profile": 8,
+  "network": "VEYMAIN1",
+  "deposits": [
+    {
+      "opening": "bc3b432db96b9c01696e64454bccb77bb4e95dfc4d1f3abcfc25777fbc612666",
+      "amount": 61,
+      "leaf": "f263ae27caee5d1b56727091270caa4d2d58c33255c075e00d71db34fd48f840"
+    },
+    {
+      "opening": "1faf593f88e8c185061beda2392120bfe2e5996a5dd53a6f4e5e73e389f35413",
+      "amount": 47,
+      "leaf": "8cab7401b78a10c14c55b31a531d65abb1527354d7689ee107009b87434190b2"
+    }
+  ],
+  "root_after_deposits": "2f7ba49c9d032a12fc125476d1a92761fece12e918f8dfb42bdb300f37159750",
+  "tags": [
+    "d73c0ee559d4fa72ebb1ae069a0bd7625d74f9fc4a8595efbabfd98beb9eaf63",
+    "8abc82b6f107255b781bb8f960cef092197a4dd4903229a2971a15ae1ec7b4fe"
+  ],
+  "outputs": [
+    "3c48a947472eeb0a879efe1b64763e9edfec74e838b2097fbd4011eba8180ff2",
+    "64c5b693cde1df395bfb2275bcd5851c5490e4ba20220c7832e86a019d8039ee"
+  ],
+  "respend_outputs": [
+    "32e80596bb3a615cf1bb8cfc7806862ffbdeb657d9e43188f4813c3a1b9ecc72",
+    "b54236c25bb3a53867c25887d326b934164342c9c8e72cc7410606aad5de104d"
+  ],
+  "fee": 7,
+  "pool_balance_after_deposits": 108,
+  "pool_balance_after_payment": 101,
+  "frames": [
+    "mainnet.a8",
+    "mainnet-respend.a8"
+  ]
+}

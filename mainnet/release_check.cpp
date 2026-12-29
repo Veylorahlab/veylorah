@@ -8,6 +8,7 @@
 #include "cryptonote_core/veylorah_reward_policy.h"
 #include "cryptonote_core/veylorah_miner_privacy.h"
 #include "veylorah_upgrade_heights.h"
+#include "pq/pq_config.h"
 #include "cryptonote_basic/account.h"
 #include "cryptonote_basic/cryptonote_format_utils.h"
 #include "cryptonote_config.h"
@@ -84,6 +85,8 @@ int main(int argc,char** argv){
              << (veylorah_upgrade::mainnet_activation_set ? "" : "  (PLACEHOLDER, not activated)") << std::endl;
    std::cout << "FCMP++ v17/v18 heights (testnet): " << veylorah_upgrade::testnet_v17_height << " / " << veylorah_upgrade::testnet_v18_height
              << (veylorah_upgrade::testnet_fork_heights_overridden ? "  ** QA OVERRIDE: NOT A RELEASE BUILD, DO NOT PUBLISH **" : "") << std::endl;
+   std::cout << "Post-quantum payments v19 height (mainnet): " << pq::MAINNET_PQ_ACTIVATION_HEIGHT
+             << ", network tag " << pq::network_tag(pq::network::MAINNET) << std::endl;
    require(!(production && veylorah::miner_privacy_testnet_height_overridden),
      "testnet miner-privacy height overridden (QA build) cannot pass production verification");
    require(!(production && veylorah_upgrade::testnet_fork_heights_overridden),

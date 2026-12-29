@@ -117,8 +117,8 @@ TEST(veylorah_v17_params, wallet_fee_levels_at_zone)
 
 TEST(veylorah_v17_params, pre_v17_consensus_unchanged)
 {
-  // live mainnet schedule: v1..v16 at heights 1..16
-  ASSERT_EQ(num_mainnet_hard_forks, 18u);
+  // live mainnet schedule: v1..v16 at heights 1..16, then v17, v18 and (post-quantum) v19
+  ASSERT_EQ(num_mainnet_hard_forks, 19u);
   for (size_t i = 0; i < 16; ++i)
   {
     EXPECT_EQ(mainnet_hard_forks[i].version, i + 1);
@@ -135,6 +135,8 @@ TEST(veylorah_v17_params, mainnet_activation_guard)
   EXPECT_EQ(mainnet_hard_forks[17].version, 18);
   EXPECT_EQ(mainnet_hard_forks[16].height, veylorah_upgrade::mainnet_v17_height);
   EXPECT_EQ(mainnet_hard_forks[17].height, veylorah_upgrade::mainnet_v18_height);
+  EXPECT_EQ(mainnet_hard_forks[18].version, 19);
+  EXPECT_GT(mainnet_hard_forks[18].height, mainnet_hard_forks[17].height);
   if (!veylorah_upgrade::mainnet_activation_set)
   {
     // unscheduled: v17/v18 are unreachable, the build keeps the v16 rules on mainnet

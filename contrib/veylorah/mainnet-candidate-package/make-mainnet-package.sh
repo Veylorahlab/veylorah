@@ -85,7 +85,7 @@ cp "$SRC/OPERATOR-GUIDE.md" "$SRC/README.md" "$SRC/RELEASE-CHECK.md" "$OUT/"
   echo "| Veylorah \`src/\` tree object | \`$(cd "$REPO" && git rev-parse HEAD:src)\` |"
   echo "| Upstream base | Monero \`v0.19.0.0-beta.3.1\`, commit \`d80596ad18110390b6ca97a77e29aba36f4644c9\` |"
   echo "| monero-oxide | rev \`31c26d96eaadbba910ffe3613ad8b4cf9c598a93\`, vendored as \`external/monero-oxide-veylorah\`; no Rust source changed; changes: workspace \`[patch.crates-io]\` redirects crypto-bigint to the in-tree \`external/crypto-bigint-veylorah\`, the fcmp++ \`multisig\` feature enables \`rand_chacha\`, test/RPC-tooling lockfile updates (rustls, rustls-webpki, webpki-roots, tokio); see \`VEYLORAH-FORK.md\` |"
-  echo "| fcmp_pp_rust Cargo.lock | sha256 \`$(sha256sum "$REPO/src/fcmp_pp/fcmp_pp_rust/Cargo.lock" | cut -c1-64)\` |"
+  echo "| Rust library Cargo.lock (src/veylorah_rust) | sha256 \`$(sha256sum "$REPO/src/veylorah_rust/Cargo.lock" | cut -c1-64)\` |"
   echo "| Toolchain used | $(rustc --version), $(gcc --version | head -1) |"
   cat <<'TAIL'
 

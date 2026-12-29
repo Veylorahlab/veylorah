@@ -267,7 +267,7 @@ impl IpStatement {
 
     // We calculate their inverse in batch
     let mut x_invs = xs.clone();
-    Scalar::batch_invert(&mut x_invs);
+    Scalar::invert_batch_alloc(&mut x_invs);
 
     // Now, with x and x_inv, we need to calculate g_bold', h_bold', P'
     //

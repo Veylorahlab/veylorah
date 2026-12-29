@@ -1,0 +1,9 @@
+# The field arithmetic selects between values with masks so that no branch depends on secret
+# data. On x86 the compiler may turn such a selection back into a conditional branch when
+# it expects the branch to be faster. That conversion is switched off for every crate built
+# for this library. The CMake build passes the same flag itself; this file covers a direct
+# `cargo build` here. Cargo reads this file only when it is run from this
+# directory or below; build.rs refuses a release build that does not carry the flag,
+# whatever the route.
+[target.'cfg(any(target_arch = "x86_64", target_arch = "x86"))']
+rustflags = ["-C", "llvm-args=-x86-cmov-converter=false"]

@@ -646,6 +646,17 @@ endfunction ()
 
 # Veylorah public FCMP++ testnet build: testnet-only binaries with their own
 # network id/genesis and a short fork schedule. Never a mainnet release.
+# Post-quantum payments (experimental, testnet only): the test-network height of their fork.
+# There is no such setting for mainnet or stagenet, where the feature does not exist.
+set(VEYLORAH_TESTNET_PQ_HEIGHT "" CACHE STRING "Test-network height of the post-quantum payment fork (experimental, testnet only). Empty: the default in src/pq/pq_config.h")
+if(NOT VEYLORAH_TESTNET_PQ_HEIGHT STREQUAL "")
+  if(NOT VEYLORAH_TESTNET_PQ_HEIGHT MATCHES "^[1-9][0-9]*$")
+    message(FATAL_ERROR "VEYLORAH_TESTNET_PQ_HEIGHT must be a block height")
+  endif()
+  add_definitions(-DVEYLORAH_TESTNET_PQ_HEIGHT=${VEYLORAH_TESTNET_PQ_HEIGHT})
+  message(STATUS "Post-quantum payments (experimental, testnet only): test-network fork height ${VEYLORAH_TESTNET_PQ_HEIGHT}")
+endif()
+
 option(VEYLORAH_PUBLIC_FCMP_TESTNET "Build the public FCMP++ testnet package (refuses mainnet)" OFF)
 set(VEYLORAH_PUBLIC_FCMP_TESTNET_SEED "85.190.118.82:48080" CACHE STRING "Public FCMP++ testnet seed node")
 if(VEYLORAH_PUBLIC_FCMP_TESTNET)

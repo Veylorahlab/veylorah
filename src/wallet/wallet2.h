@@ -63,6 +63,8 @@
 #include "serialization/tuple.h"
 #include "serialization/containers.h"
 #include "scanning_tools.h"
+#include <array>
+#include <functional>
 
 #include "hot_cold.h"
 #include "tx_builder.h"
@@ -229,6 +231,7 @@ private:
 
     static bool has_testnet_option(const boost::program_options::variables_map& vm);
     static bool has_stagenet_option(const boost::program_options::variables_map& vm);
+    static bool has_regtest_option(const boost::program_options::variables_map& vm);
     static std::string device_name_option(const boost::program_options::variables_map& vm);
     static std::string device_derivation_path_option(const boost::program_options::variables_map &vm);
     static void init_options(boost::program_options::options_description& desc_params);
@@ -447,6 +450,42 @@ private:
      * \param  create_address_file     Whether to create an address file
      */
     void restore(const std::string& wallet_, const epee::wipeable_string& password, const std::string &device_name, bool create_address_file = false);
+
+    /*!
+     * \brief Generates or restores a hash-rooted account (test network and regtest only).
+     *
+     * The account's secrets come from one master secret by hashing, as in the Carrot key
+     * hierarchy (src/carrot_core/account_secrets.h): k_ps and s_vb from s_m, k_v and k_gi
+     * from s_vb, and the account spend key is K_s = k_gi G + k_ps T. Unlike an account whose
+     * root secret is the spend key, the owner then knows something an attacker who can
+     * compute discrete logarithms cannot get from the address: the preimages. That is the
+     * prerequisite for a recovery proof (docs/pq-recovery.md); no such proof exists yet.
+     *
+     * The main address is (K_s, k_v G). Subaddresses use the pre-Carrot derivation on top of
+     * K_s (the wallet's ordinary subaddress code); Carrot-derived subaddresses are not built.
+     * The mnemonic seed of such a wallet encodes s_m and restores only with this function.
+     * \param  wallet_              Name of wallet file
+     * \param  password             Password of wallet file
+     * \param  master_secret        If it is a restore, s_m
+     * \param  recover              Whether it is a restore
+     * \param  create_address_file  Whether to create an address file
+     * \return                      s_m
+     */
+    crypto::secret_key generate_hash_rooted(const std::string& wallet_, const epee::wipeable_string& password,
+      const crypto::secret_key& master_secret = crypto::secret_key(), bool recover = false,
+      bool create_address_file = false);
+    bool is_hash_rooted() const { return m_hash_rooted; }
+    /*!
+     * \brief The keys of a hash-rooted account, all derived from s_m.
+     */
+    struct hash_rooted_keys
+    {
+      crypto::secret_key k_generate_image; // k_gi, the account's G secret
+      crypto::secret_key k_prove_spend;    // k_ps, the account's T secret
+      crypto::secret_key k_view;           // k_v
+      cryptonote::account_public_address address; // (K_s, k_v G)
+    };
+    static hash_rooted_keys derive_hash_rooted_keys(const crypto::secret_key &master_secret);
 
   private:
     /*!
@@ -756,6 +795,79 @@ private:
       std::set<uint32_t> subaddr_indices, // pass subaddr_indices by value on purpose
       const unique_index_container& subtract_fee_from_outputs = {},
       const std::size_t max_n_inputs = 0);
+    /**
+     * @brief Create a deposit into the post-quantum pool
+     *
+     * A deposit is an ordinary transaction to ourselves whose fee field carries `amount`
+     * on top of the real fee, and whose extra field carries a marker naming `amount` and
+     * `opening`. On the test network and regtest, once PQ payments are active, the amount
+     * is withheld from the block reward and credited to the PQ pool as one note whose
+     * leaf is computed from `opening` and `amount`. Whoever knows the note behind
+     * `opening` can spend it inside the pool; this wallet does not keep PQ notes.
+     *
+     * Throws on any other network: there the amount would simply be paid to a miner.
+     *
+     * @param amount atomic units to move into the pool
+     * @param opening the note's opening digest (32 bytes, four canonical field elements)
+     */
+    std::vector<wallet2::pending_tx> create_pq_deposit_transaction(
+      uint64_t amount,
+      const std::array<uint8_t, 32> &opening,
+      fee_priority priority,
+      uint32_t subaddr_account);
+
+    // --- Post-quantum notes: wallet2_pq.cpp ---------------
+    // One note of this wallet in the PQ pool.
+    struct pq_note
+    {
+      uint64_t index;                // position of its leaf in the note tree
+      std::array<uint8_t, 32> leaf;
+      std::array<uint8_t, 32> nonce;
+      uint64_t amount;
+      bool spent;
+      bool deposit;                  // made by a deposit of this wallet, not received in a payment
+      crypto::hash txid;
+      uint64_t height;
+    };
+    // What a scan of the chain finds.
+    struct pq_state
+    {
+      std::vector<std::array<uint8_t, 32>> leaves; // every leaf of the note tree, in order
+      std::array<uint8_t, 32> root;
+      std::vector<pq_note> notes;                  // this wallet's, spent ones included
+      uint64_t balance;                            // sum of the unspent ones
+      uint64_t height;                             // chain height scanned to
+      uint64_t next_deposit;                       // first deposit counter not seen in use
+      uint64_t pool_balance;                       // the pool's public balance
+      bool active;                                 // PQ payments are active for the next block
+    };
+    // What a payment did.
+    struct pq_sent
+    {
+      crypto::hash txid;
+      size_t inputs;
+      uint64_t change;
+      uint64_t fee;            // all that left the pool: miner fee, plus the amount withdrawn
+      double proving_seconds;
+    };
+    bool pq_has_keys() const;
+    // Draws the PQ seed. The caller must store the keys file afterwards (rewrite()).
+    void pq_create_keys();
+    // Sets the PQ seed from a backup. The caller must store the keys file afterwards.
+    void pq_restore_keys(const std::string &seed_hex);
+    std::string pq_seed() const;
+    std::string pq_address() const;
+    // Reads the PQ pool's history from the daemon and finds this wallet's notes in it.
+    pq_state pq_scan();
+    // A deposit to this wallet's own PQ address.
+    std::vector<wallet2::pending_tx> create_pq_deposit_to_self(uint64_t amount, fee_priority priority, uint32_t subaddr_account);
+    // Minimum fee the daemon will relay a payment (or withdrawal) with.
+    uint64_t pq_payment_fee(bool withdrawal);
+    // Pays `amount` to a PQ address. fee 0: the minimum. Proves; takes a while.
+    crypto::hash pq_send(const std::string &recipient_hex, uint64_t amount, uint64_t fee = 0, pq_sent *sent = nullptr);
+    // Pays `amount` out of the pool to an ordinary address. fee 0: the minimum.
+    crypto::hash pq_withdraw(uint64_t amount, const cryptonote::account_public_address &destination, bool is_subaddress,
+      uint64_t fee = 0, pq_sent *sent = nullptr);
     /**
      * @brief Create "sweep-all" style txs (or tx proposals in hot/cold & multisig wallets)
      * @param below the money amount below which input selection should pull inputs from; higher amounts are excluded
@@ -1749,6 +1861,21 @@ private:
     std::unique_ptr<wallet_device_callback> m_device_callback;
 
     ExportFormat m_export_format;
+
+    // Post-quantum: the seed of the PQ keys, kept in the keys
+    // file. Random, never derived from the account keys.
+    std::array<uint8_t, 32> m_pq_seed;
+    bool m_pq_seed_set;
+
+    // Hash-rooted account (test network and regtest only): s_m and k_ps, kept in the keys
+    // file next to the account keys, which hold k_gi as the spend secret and k_v as the view
+    // secret. Never written to a watch-only or background keys file.
+    bool m_hash_rooted;
+    crypto::secret_key m_carrot_master_secret;
+    crypto::secret_key m_carrot_prove_spend_key;
+    pq::network pq_require_network();
+    crypto::hash pq_build_and_send(const pq_state &state, const std::string &recipient_hex, uint64_t pay, uint64_t out_of_pool,
+      const std::function<std::vector<uint8_t>(const std::array<uint8_t, 32> &first_tag)> &make_descriptor, pq_sent *sent);
 
     bool m_has_ever_refreshed_from_node;
 

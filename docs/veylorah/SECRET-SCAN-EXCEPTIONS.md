@@ -18,8 +18,9 @@ No rule is disabled and no path is excluded.
 | `contrib/veylorah/testnet-portable/evidence/portability_scan.txt` | 3 | Library names in a scan log (`...keyutils...: avx512-insns=0`) |
 | `contrib/veylorah/mainnet-candidate/evidence/rebrand_remaining.tsv` | 1 | A quoted line of an upstream test file in a rename log |
 | `docs/veylorah/SECRET-SCAN-EXCEPTIONS.md` | 1 | This table: the row describing the multisig source line |
-| `.github/workflows/depends.yml` | 1 | Fingerprint of LLVM's public apt signing key, pinned so CI trusts only that key |
+| `.github/workflows/depends.yml` | 2 | Fingerprint of LLVM's public apt signing key, pinned so CI trusts only that key (one finding on `main` history, one on the `ci-verify-bootstrap-downloads` branch commit f31be2a) |
 | `.github/workflows/release-windows-macos.yml` | 1 | The same public LLVM apt signing key fingerprint, pinned in the release workflow (first commit of that file only) |
+| `tools/fcmp-vectors/baseline-0.5.5.txt` | 13 | Deterministic FCMP++ and multisig test-vector output (public key images and proof values from fixed seeds), recorded before the crypto-bigint 0.7 move to compare against |
 
 All key-like values above are published test fixtures that also exist in the upstream
 repositories. None controls funds on Veylorah mainnet or testnet, and none is a service credential.

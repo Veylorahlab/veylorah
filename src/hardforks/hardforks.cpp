@@ -29,6 +29,7 @@
 #include "hardforks.h"
 #include "veylorah_upgrade_heights.h"
 #include "cryptonote_config.h"
+#include "pq/pq_config.h"
 
 // Release gate: a mainnet activation must not ship with beta/stressnet values.
 static_assert(!veylorah_upgrade::mainnet_activation_set || CRYPTONOTE_BLOCK_GRANTED_FULL_REWARD_ZONE_V17 != 10000000,
@@ -62,8 +63,22 @@ const hardfork_t mainnet_hard_forks[] = {
   // MAINNET VALUES ARE PLACEHOLDERS until the owner sets them.
   { 17, veylorah_upgrade::mainnet_v17_height, 0, veylorah_upgrade::mainnet_v17_time },
   { 18, veylorah_upgrade::mainnet_v18_height, 0, veylorah_upgrade::mainnet_v18_time },
+
+  // Post-quantum payments (experimental). Height: pq::MAINNET_PQ_ACTIVATION_HEIGHT in
+  // src/pq/pq_config.h, the one place it is set. See docs/mainnet-pq-activation.md.
+  { pq::mainnet_pq_hard_fork.version, pq::mainnet_pq_hard_fork.height, pq::mainnet_pq_hard_fork.threshold, static_cast<time_t>(pq::mainnet_pq_hard_fork.time) },
 };
 const size_t num_mainnet_hard_forks = sizeof(mainnet_hard_forks) / sizeof(mainnet_hard_forks[0]);
+// The mainnet table ends at the PQ fork version, which is the newest version there is.
+static_assert(sizeof(mainnet_hard_forks) / sizeof(mainnet_hard_forks[0]) == 19,
+  "the mainnet fork table has 18 entries up to FCMP++ and one for post-quantum payments");
+static_assert(pq::HF_VERSION_PQ_PAYMENT == MAX_HF_VERSION,
+  "the PQ fork version is the newest version mainnet can reach");
+static_assert(pq::mainnet_pq_hard_fork.height > veylorah_upgrade::mainnet_v18_height
+  && pq::mainnet_pq_hard_fork.time > veylorah_upgrade::mainnet_v18_time,
+  "the mainnet PQ height must follow the mainnet v18 height");
+static_assert(pq::testnet_pq_hard_fork.height > veylorah_upgrade::testnet_v18_height,
+  "the testnet PQ height must follow the testnet v18 height in use");
 const uint64_t mainnet_hard_fork_version_1_till = 1;
 
 const hardfork_t testnet_hard_forks[] = {
@@ -88,6 +103,11 @@ const hardfork_t testnet_hard_forks[] = {
   // FCMP++/Carrot on private test networks.
   { 17, veylorah_upgrade::testnet_v17_height, 0, veylorah_upgrade::testnet_v17_time },
   { 18, veylorah_upgrade::testnet_v18_height, 0, veylorah_upgrade::testnet_v18_time },
+
+  // Post-quantum payments. The entry comes from
+  // src/pq/pq_config.h, which has no mainnet or stagenet counterpart and refuses to
+  // compile if one is added. Height: VEYLORAH_TESTNET_PQ_HEIGHT.
+  { pq::testnet_pq_hard_fork.version, pq::testnet_pq_hard_fork.height, pq::testnet_pq_hard_fork.threshold, static_cast<time_t>(pq::testnet_pq_hard_fork.time) },
 };
 const size_t num_testnet_hard_forks = sizeof(testnet_hard_forks) / sizeof(testnet_hard_forks[0]);
 const uint64_t testnet_hard_fork_version_1_till = 1;

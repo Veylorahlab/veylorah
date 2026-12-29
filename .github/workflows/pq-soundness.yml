@@ -1,0 +1,247 @@
+# Post-quantum soundness kit, complete runs (docs/pq-soundness-kit.md), on GitHub-hosted
+# runners, so that the reviewer can read every log and run it again:
+#
+#   core            contrib/pq-soundness/run-all.sh full without the steps below (both
+#                   profiles: honest proofs, every cell, every row, constraint removal, binding
+#                   of proof words, splices, shapes, zero-knowledge sanity, security bits,
+#                   Plonky3 pin, every bit of one frame)
+#   forgery         forged payments of both profiles, really proven, in 2 shards
+#   mutated-proofs  changed witnesses proven and verified, in 4 shards
+#   uniqueness      local uniqueness over every row and every slot, in 2 shards
+#   binding-bytes   every byte of all 12 saved frames, three changes each
+#   fuzz            8 hours for each of the three targets, as two runs of 4 hours
+#   determinism     every corpus above replayed under other builds, threads, order, stack
+#                   and memory limits, verdicts compared byte for byte
+#   summary         one table of all of the above
+#
+# The kit's scripts are run as they are; nothing here changes what they check or when they
+# pass. A job is limited to 6 hours by GitHub, which is why the long parts are split.
+#
+# Run it again: Actions -> "Post-quantum soundness kit" -> Run workflow. Tick "smoke" for a
+# short trial (quick mode, two minutes of fuzzing per job); a smoke run is not a result.
+name: Post-quantum soundness kit
+
+on:
+  workflow_dispatch:
+    inputs:
+      smoke:
+        description: 'Short trial of the jobs (not a result)'
+        type: boolean
+        default: false
+      parts:
+        description: 'What to run: all, or only fuzzing (with determinism and summary)'
+        type: choice
+        default: all
+        options:
+          - all
+          - fuzz
+      fuzz_targets:
+        description: 'Fuzz targets, as a JSON list'
+        type: string
+        default: '["frame_decode", "verify_arbitrary", "verify_mutated"]'
+  push:
+    branches:
+      - mainnet/pq-activation
+    paths:
+      - .github/workflows/pq-soundness.yml
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  RUST_STABLE: '1.97.0'
+  CARGO_FUZZ_VERSION: '0.13.2'
+  PQKIT_MODE: ${{ inputs.smoke && 'quick' || 'full' }}
+  FUZZ_SECONDS: ${{ inputs.smoke && '120' || '14400' }}  # per run; two runs per target
+  PQKIT_OUT: ${{ github.workspace }}/pq-soundness-results
+  CARGO_TERM_COLOR: never
+
+jobs:
+  core:
+    name: 'core (run-all.sh without the split steps)'
+    if: ${{ inputs.parts != 'fuzz' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 340
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Install Rust
+        run: |
+          rustup toolchain install "$RUST_STABLE" --profile minimal
+          rustup default "$RUST_STABLE"
+          rustc --version; nproc; free -m
+      - name: Run the kit
+        run: |
+          SKIP="fuzz determinism forgery-proofs mutated-proofs local-uniqueness binding-bytes" \
+            contrib/pq-soundness/run-all.sh "$PQKIT_MODE"
+      - name: Upload the results
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: core
+          path: pq-soundness-results/
+          if-no-files-found: warn
+          retention-days: 90
+
+  split:
+    name: '${{ matrix.step }} ${{ matrix.shard }}'
+    if: ${{ inputs.parts != 'fuzz' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 340
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { step: forgery-proofs, shard: '0/2' }
+          - { step: forgery-proofs, shard: '1/2' }
+          - { step: mutated-proofs, shard: '0/4' }
+          - { step: mutated-proofs, shard: '1/4' }
+          - { step: mutated-proofs, shard: '2/4' }
+          - { step: mutated-proofs, shard: '3/4' }
+          - { step: local-uniqueness, shard: '0/2' }
+          - { step: local-uniqueness, shard: '1/2' }
+          - { step: binding-bytes, shard: '0/1' }
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Install Rust
+        run: |
+          rustup toolchain install "$RUST_STABLE" --profile minimal
+          rustup default "$RUST_STABLE"
+      - name: Run one step of the kit on one shard
+        env:
+          PQKIT_SHARD: ${{ matrix.shard }}
+        run: |
+          all="existing-suite honest trace-mutation local-uniqueness second-witness constraint-removal mutated-proofs forgery-proofs forgery-frames withdrawal binding-bytes binding-words binding-splice binding-cross proof-shapes zk-structure zk-sanity security plonky3 fuzz determinism"
+          SKIP=$(for s in $all; do [ "$s" = "${{ matrix.step }}" ] || printf '%s ' "$s"; done) \
+            contrib/pq-soundness/run-all.sh "$PQKIT_MODE"
+      - name: Name of the artifact
+        id: name
+        run: echo "name=${{ matrix.step }}-$(echo '${{ matrix.shard }}' | tr / of)" >> "$GITHUB_OUTPUT"
+      - name: Upload the results
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ steps.name.outputs.name }}
+          path: pq-soundness-results/
+          if-no-files-found: warn
+          retention-days: 90
+
+  fuzz:
+    name: 'fuzz ${{ matrix.target }}, run ${{ matrix.half }} of 2'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 300
+    strategy:
+      fail-fast: false
+      matrix:
+        target: ${{ fromJSON(inputs.fuzz_targets || '["frame_decode", "verify_arbitrary", "verify_mutated"]') }}
+        half: [1, 2]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Install Rust, nightly and cargo-fuzz
+        run: |
+          rustup toolchain install "$RUST_STABLE" --profile minimal
+          rustup default "$RUST_STABLE"
+          rustup toolchain install nightly --profile minimal
+          cargo install --locked "cargo-fuzz@$CARGO_FUZZ_VERSION"
+          rustc +nightly --version; cargo fuzz --version
+      - name: Fuzz
+        run: contrib/pq-soundness/fuzz.sh "$FUZZ_SECONDS" "${{ matrix.target }}"
+      - name: Collect corpus and findings
+        if: always()
+        run: |
+          mkdir -p upload/fuzz/corpus upload/fuzz/artifacts
+          cp -r pq-soundness-results/fuzz upload/logs 2>/dev/null || true
+          cp -r "contrib/pq-soundness/fuzz/corpus/${{ matrix.target }}" upload/fuzz/corpus/ 2>/dev/null || true
+          cp -r "contrib/pq-soundness/fuzz/artifacts/${{ matrix.target }}" upload/fuzz/artifacts/ 2>/dev/null || true
+          echo "corpus: $(find upload/fuzz/corpus -type f | wc -l) files; findings: $(find upload/fuzz/artifacts -type f | wc -l)"
+      - name: Upload
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: fuzz-${{ matrix.target }}-${{ matrix.half }}
+          path: upload/
+          if-no-files-found: warn
+          retention-days: 90
+
+  determinism:
+    name: 'determinism (all corpora)'
+    needs: [core, split, fuzz]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Install Rust
+        run: |
+          rustup toolchain install "$RUST_STABLE" --profile minimal
+          rustup default "$RUST_STABLE"
+      - name: Fetch every job's results
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          path: artifacts
+      - name: Gather the corpora
+        run: |
+          mkdir -p "$PQKIT_OUT/corpus"
+          for d in artifacts/*/corpus; do
+            [ -d "$d" ] && cp -r "$d"/. "$PQKIT_OUT/corpus/"
+          done
+          for t in frame_decode verify_arbitrary verify_mutated; do
+            mkdir -p "contrib/pq-soundness/fuzz/corpus/$t"
+            for d in artifacts/fuzz-$t-*/fuzz/corpus/$t; do
+              [ -d "$d" ] && cp -n "$d"/* "contrib/pq-soundness/fuzz/corpus/$t/" 2>/dev/null
+            done
+            echo "$t: $(ls "contrib/pq-soundness/fuzz/corpus/$t" | wc -l) inputs"
+          done
+          echo "kit corpus: $(find "$PQKIT_OUT/corpus" -type f | wc -l) cases"
+      - name: Determinism
+        run: |
+          all="existing-suite honest trace-mutation local-uniqueness second-witness constraint-removal mutated-proofs forgery-proofs forgery-frames withdrawal binding-bytes binding-words binding-splice binding-cross proof-shapes zk-structure zk-sanity security plonky3 fuzz"
+          SKIP="$all" contrib/pq-soundness/run-all.sh "$PQKIT_MODE"
+      - name: Upload
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: determinism
+          path: |
+            pq-soundness-results/
+            !pq-soundness-results/corpus/
+          if-no-files-found: warn
+          retention-days: 90
+
+  summary:
+    name: 'summary'
+    needs: [core, split, fuzz, determinism]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Fetch every job's results
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          path: artifacts
+      - name: Write the summary
+        env:
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          SMOKE: ${{ inputs.smoke && '1' || '0' }}
+        run: |
+          rc=0
+          python3 contrib/pq-soundness/ci-summary.py artifacts pq-soundness-summary || rc=$?
+          cat pq-soundness-summary/summary.md >> "$GITHUB_STEP_SUMMARY"
+          exit "$rc"
+      - name: Upload the summary
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: pq-soundness-summary
+          path: pq-soundness-summary/
+          if-no-files-found: warn
+          retention-days: 90

@@ -117,6 +117,7 @@ using namespace epee;
 #include "device_trezor/device_trezor.hpp"
 #include "net/socks_connect.h"
 #include "pending_tx_validation.h"
+#include "carrot_core/account_secrets.h"
 #include "carrot_impl/address_device_ram_borrowed.h"
 #include "carrot_impl/address_utils.h"
 #include "carrot_impl/format_utils.h"
@@ -564,6 +565,7 @@ struct options {
   const command_line::arg_descriptor<bool> daemon_ssl_allow_chained = {"daemon-ssl-allow-chained", tools::wallet2::tr("Allow user (via --daemon-ssl-ca-certificates) chain certificates"), false};
   const command_line::arg_descriptor<bool> testnet = {"testnet", tools::wallet2::tr("For testnet. Daemon must also be launched with --testnet flag"), false};
   const command_line::arg_descriptor<bool> stagenet = {"stagenet", tools::wallet2::tr("For stagenet. Daemon must also be launched with --stagenet flag"), false};
+  const command_line::arg_descriptor<bool> regtest = {"regtest", tools::wallet2::tr("For regression testing. Daemon must also be launched with --regtest flag. Addresses look like mainnet addresses; never use with a mainnet daemon"), false};
   const command_line::arg_descriptor<std::string, false, true, 2> shared_ringdb_dir = {
     "shared-ringdb-dir", tools::wallet2::tr("Set shared ring database path"),
     get_default_ringdb_path(),
@@ -633,7 +635,14 @@ std::unique_ptr<tools::wallet2> make_basic(const boost::program_options::variabl
 #ifdef VEYLORAH_PUBLIC_FCMP_TESTNET
   THROW_WALLET_EXCEPTION_IF(!testnet, tools::error::wallet_internal_error, "This is a PUBLIC FCMP++ TESTNET build: use --testnet (mainnet is refused)");
 #endif
-  const network_type nettype = testnet ? TESTNET : stagenet ? STAGENET : MAINNET;
+  // --regtest: the wallet of a --regtest daemon. It uses the regtest network type, so it
+  // follows the same rules as that daemon, the test-only ones included.
+  const bool regtest = command_line::get_arg(vm, opts.regtest);
+  THROW_WALLET_EXCEPTION_IF(regtest && testnet, tools::error::wallet_internal_error, "Can't specify more than one of --testnet and --regtest");
+#ifdef VEYLORAH_PUBLIC_FCMP_TESTNET
+  THROW_WALLET_EXCEPTION_IF(regtest, tools::error::wallet_internal_error, "This is a PUBLIC FCMP++ TESTNET build: use --testnet");
+#endif
+  const network_type nettype = testnet ? TESTNET : stagenet ? STAGENET : regtest ? FAKECHAIN : MAINNET;
   const uint64_t kdf_rounds = command_line::get_arg(vm, opts.kdf_rounds);
   THROW_WALLET_EXCEPTION_IF(kdf_rounds == 0, tools::error::wallet_internal_error, "KDF rounds must not be 0");
 
@@ -853,7 +862,14 @@ std::pair<std::unique_ptr<tools::wallet2>, tools::password_container> generate_f
 #ifdef VEYLORAH_PUBLIC_FCMP_TESTNET
   THROW_WALLET_EXCEPTION_IF(!testnet, tools::error::wallet_internal_error, "This is a PUBLIC FCMP++ TESTNET build: use --testnet (mainnet is refused)");
 #endif
-  const network_type nettype = testnet ? TESTNET : stagenet ? STAGENET : MAINNET;
+  // --regtest: the wallet of a --regtest daemon. It uses the regtest network type, so it
+  // follows the same rules as that daemon, the test-only ones included.
+  const bool regtest = command_line::get_arg(vm, opts.regtest);
+  THROW_WALLET_EXCEPTION_IF(regtest && testnet, tools::error::wallet_internal_error, "Can't specify more than one of --testnet and --regtest");
+#ifdef VEYLORAH_PUBLIC_FCMP_TESTNET
+  THROW_WALLET_EXCEPTION_IF(regtest, tools::error::wallet_internal_error, "This is a PUBLIC FCMP++ TESTNET build: use --testnet");
+#endif
+  const network_type nettype = testnet ? TESTNET : stagenet ? STAGENET : regtest ? FAKECHAIN : MAINNET;
 
   /* GET_FIELD_FROM_JSON_RETURN_ON_ERROR Is a generic macro that can return
   false. Gcc will coerce this into unique_ptr(nullptr), but clang correctly
@@ -1295,6 +1311,7 @@ bool get_pruned_tx(const cryptonote::COMMAND_RPC_GET_TRANSACTIONS::entry &entry,
     // if the hash was given, check it matches
     CHECK_AND_ASSERT_MES(entry.tx_hash.empty() || epee::string_tools::pod_to_hex(tx_hash) == entry.tx_hash, false,
         "Response claims a different hash than the data yields");
+    tools::wallet::pq_withdrawal_to_received_form(tx);
     return true;
   }
   // case of a pruned tx with its prunable data hash
@@ -1589,6 +1606,11 @@ wallet2::wallet2(network_type nettype, uint64_t kdf_rounds, bool unattended, std
   m_offline(false),
   m_rpc_version(0),
   m_export_format(ExportFormat::Binary),
+  m_pq_seed{},
+  m_pq_seed_set(false),
+  m_hash_rooted(false),
+  m_carrot_master_secret(),
+  m_carrot_prove_spend_key(),
   m_enable_multisig(false),
   m_pool_info_query_time(0),
   m_secondary_pool_info_query_time(0),
@@ -1598,6 +1620,10 @@ wallet2::wallet2(network_type nettype, uint64_t kdf_rounds, bool unattended, std
   m_tree_cache(fcmp_pp::curve_trees::TreeCacheV1(m_curve_trees, m_max_reorg_depth))
 {
   m_http_client->set_max_response_body_size(daemon_max_response_body_size);
+  // Blocks of mainnet (from the PQ activation height), the test network and regtest can
+  // hold post-quantum payments, which the wallet has to be able to step
+  // over while scanning. This does nothing for a stagenet wallet.
+  pq::enable_tx_parsing(pq::network_from_node(static_cast<uint8_t>(nettype)));
 }
 
 wallet2::~wallet2()
@@ -1613,6 +1639,11 @@ bool wallet2::has_testnet_option(const boost::program_options::variables_map& vm
 bool wallet2::has_stagenet_option(const boost::program_options::variables_map& vm)
 {
   return command_line::get_arg(vm, options().stagenet);
+}
+
+bool wallet2::has_regtest_option(const boost::program_options::variables_map& vm)
+{
+  return command_line::get_arg(vm, options().regtest);
 }
 
 bool wallet2::has_proxy_option() const
@@ -1651,6 +1682,7 @@ void wallet2::init_options(boost::program_options::options_description& desc_par
   command_line::add_arg(desc_params, opts.daemon_ssl_allow_chained);
   command_line::add_arg(desc_params, opts.testnet);
   command_line::add_arg(desc_params, opts.stagenet);
+  command_line::add_arg(desc_params, opts.regtest);
   command_line::add_arg(desc_params, opts.shared_ringdb_dir);
   command_line::add_arg(desc_params, opts.kdf_rounds);
   mms::message_store::init_options(desc_params);
@@ -1757,6 +1789,8 @@ bool wallet2::init(std::string daemon_address, boost::optional<epee::net_utils::
 //----------------------------------------------------------------------------------------------------
 bool wallet2::is_deterministic() const
 {
+  if (m_hash_rooted)
+    return m_carrot_master_secret != crypto::null_skey; // every key comes from s_m, which the seed encodes
   crypto::secret_key second;
   keccak((uint8_t *)&get_account().get_keys().m_spend_secret_key, sizeof(crypto::secret_key), (uint8_t *)&second, sizeof(crypto::secret_key));
   sc_reduce32((uint8_t *)&second);
@@ -1777,7 +1811,9 @@ bool wallet2::get_seed(epee::wipeable_string& electrum_words, const epee::wipeab
     return false;
   }
 
-  crypto::secret_key key = get_account().get_keys().m_spend_secret_key;
+  // A hash-rooted account's seed is its master secret s_m. It restores only as a hash-rooted
+  // account (--hash-rooted-account); restored as an ordinary wallet it is a different wallet.
+  crypto::secret_key key = m_hash_rooted ? m_carrot_master_secret : get_account().get_keys().m_spend_secret_key;
   if (!passphrase.empty())
     key = cryptonote::encrypt_key(key, passphrase);
   if (!crypto::ElectrumWords::bytes_to_words(key, electrum_words, seed_language))
@@ -1922,7 +1958,8 @@ std::shared_ptr<carrot::spend_device> wallet2::get_spend_device() const
       this->get_view_balance_secret_device(),
       this->get_address_device(),
       this->m_account.get_keys().m_spend_secret_key,
-      crypto::null_skey));
+      // A hash-rooted account's spend key has a T component, k_ps; any other account's has none.
+      this->m_hash_rooted ? this->m_carrot_prove_spend_key : crypto::null_skey));
 }
 //----------------------------------------------------------------------------------------------------
 /*!
@@ -3394,6 +3431,7 @@ void wallet2::process_pool_info_extent(const cryptonote::COMMAND_RPC_GET_BLOCKS_
     cryptonote::transaction tx;
     THROW_WALLET_EXCEPTION_IF(!cryptonote::parse_and_validate_tx_base_from_blob(pool_tx.tx_blob, tx, true),
         error::wallet_internal_error, "Failed to validate transaction base from daemon");
+    wallet::pq_withdrawal_to_received_form(tx);
     added_pool_txs.emplace_back(std::move(tx), pool_tx.tx_hash, pool_tx.double_spend_seen);
   }
 
@@ -4133,6 +4171,15 @@ void wallet2::refresh(bool trusted_daemon, uint64_t start_height, uint64_t & blo
 //----------------------------------------------------------------------------------------------------
 void check_block_hard_fork_version(cryptonote::network_type nettype, uint8_t hf_version, uint64_t height, bool &wallet_is_outdated, bool &daemon_is_outdated)
 {
+  // A regtest chain has whatever fork heights its daemon was started with: there is no
+  // table to hold it to.
+  if (nettype == FAKECHAIN)
+  {
+    wallet_is_outdated = false;
+    daemon_is_outdated = false;
+    return;
+  }
+
   const size_t wallet_num_hard_forks = nettype == TESTNET ? num_testnet_hard_forks
     : nettype == STAGENET ? num_stagenet_hard_forks : num_mainnet_hard_forks;
   const hardfork_t *wallet_hard_forks = nettype == TESTNET ? testnet_hard_forks
@@ -4323,6 +4370,8 @@ bool wallet2::parse_tx_batches(const std::vector<cryptonote::block_complete_entr
           boost::unique_lock<boost::mutex> lock(error_lock);
           error = true;
         }
+        else
+          wallet::pq_withdrawal_to_received_form(parsed_blocks[p.block_idx].txes[p.tx_idx]);
       }
     }, true);
   }
@@ -5162,6 +5211,9 @@ bool wallet2::deinit()
 //----------------------------------------------------------------------------------------------------
 bool wallet2::clear()
 {
+  m_hash_rooted = false;
+  m_carrot_master_secret = crypto::null_skey;
+  m_carrot_prove_spend_key = crypto::null_skey;
   m_blockchain.clear();
   m_transfers.clear();
   m_key_images.clear();
@@ -5452,6 +5504,29 @@ boost::optional<wallet2::keys_file_data> wallet2::get_keys_file_data(const crypt
 
   value2.SetInt(m_export_format);
   json.AddMember("export_format", value2, json.GetAllocator());
+
+  // Post-quantum (v19) seed. Never written to a watch-only or
+  // background keys file.
+  if (m_pq_seed_set && !watch_only && !background_keys_file)
+  {
+    const std::string pq_seed_hex = epee::string_tools::buff_to_hex_nodelimer(std::string(reinterpret_cast<const char *>(m_pq_seed.data()), m_pq_seed.size()));
+    value.SetString(pq_seed_hex.c_str(), pq_seed_hex.length(), json.GetAllocator());
+    json.AddMember("pq_seed", value, json.GetAllocator());
+  }
+
+  // Hash-rooted account (test network and regtest only). The flag is kept in every keys file,
+  // s_m only where the spend secret is kept too.
+  if (m_hash_rooted)
+  {
+    value2.SetInt(1);
+    json.AddMember("hash_rooted_account", value2, json.GetAllocator());
+    if (!watch_only && !background_keys_file)
+    {
+      const std::string master_hex = epee::string_tools::pod_to_hex(unwrap(unwrap(m_carrot_master_secret)));
+      value.SetString(master_hex.c_str(), master_hex.length(), json.GetAllocator());
+      json.AddMember("hash_rooted_master_secret", value, json.GetAllocator());
+    }
+  }
 
   value2.SetInt(false);
   json.AddMember("load_deprecated_formats", value2, json.GetAllocator());
@@ -5916,6 +5991,35 @@ bool wallet2::load_keys_buf(const std::string& keys_buf, const epee::wipeable_st
     GET_FIELD_FROM_JSON_RETURN_ON_ERROR(json, device_derivation_path, std::string, String, false, std::string());
     m_device_derivation_path = field_device_derivation_path;
     
+    m_pq_seed_set = false;
+    m_pq_seed.fill(0);
+    if (json.HasMember("pq_seed") && json["pq_seed"].IsString())
+    {
+      std::string pq_seed_bin;
+      if (epee::string_tools::parse_hexstr_to_binbuff(std::string(json["pq_seed"].GetString(), json["pq_seed"].GetStringLength()), pq_seed_bin)
+          && pq_seed_bin.size() == m_pq_seed.size())
+      {
+        memcpy(m_pq_seed.data(), pq_seed_bin.data(), m_pq_seed.size());
+        m_pq_seed_set = true;
+      }
+      memwipe(&pq_seed_bin[0], pq_seed_bin.size());
+    }
+
+    m_hash_rooted = false;
+    m_carrot_master_secret = crypto::null_skey;
+    m_carrot_prove_spend_key = crypto::null_skey;
+    if (json.HasMember("hash_rooted_account") && json["hash_rooted_account"].IsInt() && json["hash_rooted_account"].GetInt() == 1)
+    {
+      m_hash_rooted = true;
+      if (json.HasMember("hash_rooted_master_secret") && json["hash_rooted_master_secret"].IsString())
+      {
+        const bool parsed = epee::string_tools::hex_to_pod(std::string(json["hash_rooted_master_secret"].GetString(),
+          json["hash_rooted_master_secret"].GetStringLength()), unwrap(m_carrot_master_secret));
+        THROW_WALLET_EXCEPTION_IF(!parsed, error::wallet_internal_error, "Invalid master secret in the keys file");
+        m_carrot_prove_spend_key = derive_hash_rooted_keys(m_carrot_master_secret).k_prove_spend;
+      }
+    }
+
     if (json.HasMember("original_keys_available"))
     {
       GET_FIELD_FROM_JSON_RETURN_ON_ERROR(json, original_keys_available, int, Int, false, false);
@@ -6043,7 +6147,17 @@ bool wallet2::load_keys_buf(const std::string& keys_buf, const epee::wipeable_st
   const cryptonote::account_keys& keys = m_account.get_keys();
   hw::device &hwdev = m_account.get_device();
   r = r && hwdev.verify_keys(keys.m_view_secret_key,  keys.m_account_address.m_view_public_key);
-  if (!m_watch_only && !m_multisig && hwdev.device_protocol() != hw::device::PROTOCOL_COLD && !m_is_background_wallet)
+  if (m_hash_rooted && !m_watch_only && !m_is_background_wallet)
+  {
+    // K_s = k_gi G + k_ps T is not k_gi G: check every key against s_m instead.
+    THROW_WALLET_EXCEPTION_IF(m_carrot_master_secret == crypto::null_skey, error::wallet_internal_error,
+      "Hash-rooted wallet without its master secret");
+    const hash_rooted_keys derived = derive_hash_rooted_keys(m_carrot_master_secret);
+    r = r && derived.address == keys.m_account_address
+      && derived.k_generate_image == keys.m_spend_secret_key
+      && derived.k_view == keys.m_view_secret_key;
+  }
+  else if (!m_watch_only && !m_multisig && hwdev.device_protocol() != hw::device::PROTOCOL_COLD && !m_is_background_wallet)
     r = r && hwdev.verify_keys(keys.m_spend_secret_key, keys.m_account_address.m_spend_public_key);
   THROW_WALLET_EXCEPTION_IF(!r, error::wallet_files_doesnt_correspond, m_keys_file, m_wallet_file);
 
@@ -6146,7 +6260,22 @@ bool wallet2::verify_password(const std::string& keys_file_name, const epee::wip
 
   const cryptonote::account_keys& keys = account_data_check.get_keys();
   r = r && hwdev.verify_keys(keys.m_view_secret_key,  keys.m_account_address.m_view_public_key);
-  if(!no_spend_key)
+  // A hash-rooted account's spend key is k_gi G + k_ps T: check it against s_m.
+  const bool hash_rooted = json.IsObject() && json.HasMember("hash_rooted_account") && json["hash_rooted_account"].IsInt()
+    && json["hash_rooted_account"].GetInt() == 1;
+  if (!no_spend_key && hash_rooted)
+  {
+    crypto::secret_key master;
+    r = r && json.HasMember("hash_rooted_master_secret") && json["hash_rooted_master_secret"].IsString()
+      && epee::string_tools::hex_to_pod(std::string(json["hash_rooted_master_secret"].GetString(),
+           json["hash_rooted_master_secret"].GetStringLength()), unwrap(master));
+    if (r)
+    {
+      const hash_rooted_keys derived = derive_hash_rooted_keys(master);
+      r = derived.address == keys.m_account_address && derived.k_generate_image == keys.m_spend_secret_key;
+    }
+  }
+  else if(!no_spend_key)
     r = r && hwdev.verify_keys(keys.m_spend_secret_key, keys.m_account_address.m_spend_public_key);
   spend_key_out = (!no_spend_key && r) ? keys.m_spend_secret_key : crypto::null_skey;
   return r;
@@ -6418,6 +6547,69 @@ crypto::secret_key wallet2::generate(const std::string& wallet_, const epee::wip
   return retval;
 }
 
+wallet2::hash_rooted_keys wallet2::derive_hash_rooted_keys(const crypto::secret_key &master_secret)
+{
+  hash_rooted_keys keys;
+  crypto::secret_key s_view_balance;
+  crypto::secret_key s_generate_image_preimage;
+  crypto::public_key partial_spend_pubkey;
+  carrot::make_carrot_provespend_key(master_secret, keys.k_prove_spend);           // k_ps = H_n[s_m]()
+  carrot::make_carrot_viewbalance_secret(master_secret, s_view_balance);           // s_vb = H_n[s_m]()
+  carrot::make_carrot_viewincoming_key(s_view_balance, keys.k_view);               // k_v  = H_n[s_vb]()
+  carrot::make_carrot_generateimage_preimage(s_view_balance, s_generate_image_preimage); // s_gp = H_32[s_vb]()
+  carrot::make_carrot_partial_spend_pubkey(keys.k_prove_spend, partial_spend_pubkey);    // K_ps = k_ps T
+  carrot::make_carrot_generateimage_key(s_generate_image_preimage, partial_spend_pubkey,
+    keys.k_generate_image);                                                        // k_gi = H_n[s_gp](K_ps)
+  carrot::make_carrot_spend_pubkey(keys.k_generate_image, keys.k_prove_spend,
+    keys.address.m_spend_public_key);                                              // K_s  = k_gi G + k_ps T
+  THROW_WALLET_EXCEPTION_IF(!crypto::secret_key_to_public_key(keys.k_view, keys.address.m_view_public_key),
+    error::wallet_internal_error, "Failed to derive the view public key");         // K_v  = k_v G
+  return keys;
+}
+
+crypto::secret_key wallet2::generate_hash_rooted(const std::string& wallet_, const epee::wipeable_string& password,
+  const crypto::secret_key& master_secret, bool recover, bool create_address_file)
+{
+  THROW_WALLET_EXCEPTION_IF(m_nettype != TESTNET && m_nettype != FAKECHAIN, error::wallet_internal_error,
+    "Hash-rooted accounts exist on the test network and regtest only");
+
+  clear();
+  prepare_file_names(wallet_);
+
+  if (!wallet_.empty())
+  {
+    boost::system::error_code ignored_ec;
+    THROW_WALLET_EXCEPTION_IF(boost::filesystem::exists(m_wallet_file, ignored_ec), error::file_exists, m_wallet_file);
+    THROW_WALLET_EXCEPTION_IF(boost::filesystem::exists(m_keys_file,   ignored_ec), error::file_exists, m_keys_file);
+  }
+
+  if (recover)
+    m_carrot_master_secret = master_secret;
+  else
+    crypto::generate_random_bytes_thread_safe(sizeof(crypto::secret_key), to_bytes(m_carrot_master_secret));
+
+  const hash_rooted_keys keys = derive_hash_rooted_keys(m_carrot_master_secret);
+  m_account.create_from_keys(keys.address, keys.k_generate_image, keys.k_view);
+  m_account.set_createtime(recover ? 0 : time(NULL));
+  m_carrot_prove_spend_key = keys.k_prove_spend;
+  m_hash_rooted = true;
+
+  init_type(hw::device::device_type::SOFTWARE);
+  setup_keys(password);
+
+  if (m_refresh_from_block_height == 0 && !recover)
+    m_refresh_from_block_height = estimate_blockchain_height();
+
+  create_keys_file(wallet_, false, password, m_nettype != MAINNET || create_address_file);
+
+  setup_new_blockchain();
+
+  if (!wallet_.empty())
+    store();
+
+  return m_carrot_master_secret;
+}
+
  uint64_t wallet2::estimate_blockchain_height()
  {
    // -1 month for fluctuations in block time and machine date/time setup.
@@ -6617,6 +6809,8 @@ std::string wallet2::make_multisig(const epee::wipeable_string &password,
   const std::vector<std::string> &initial_kex_msgs,
   const std::uint32_t threshold)
 {
+  THROW_WALLET_EXCEPTION_IF(m_hash_rooted, error::wallet_internal_error,
+    "A hash-rooted account cannot become a multisig wallet");
   // decrypt account keys
   std::optional<wallet_keys_unlocker> unlocker(std::in_place, *this, &password);
 
@@ -6800,6 +6994,8 @@ std::string wallet2::exchange_multisig_keys(const epee::wipeable_string &passwor
 //----------------------------------------------------------------------------------------------------
 std::string wallet2::get_multisig_first_kex_msg() const
 {
+  THROW_WALLET_EXCEPTION_IF(m_hash_rooted, error::wallet_internal_error,
+    "A hash-rooted account cannot become a multisig wallet");
   // create multisig account
   multisig::multisig_account multisig_account;
   this->get_uninitialized_multisig_account(multisig_account);
@@ -7085,6 +7281,16 @@ bool wallet2::check_version(uint32_t *version, bool *wallet_is_outdated, bool *d
 //----------------------------------------------------------------------------------------------------
 bool wallet2::check_hard_fork_version(cryptonote::network_type nettype, const std::vector<std::pair<uint8_t, uint64_t>> &daemon_hard_forks, const uint64_t height, const uint64_t target_height, bool *wallet_is_outdated, bool *daemon_is_outdated)
 {
+  // A regtest chain has whatever fork heights its daemon was started with (see above).
+  if (nettype == FAKECHAIN && !daemon_hard_forks.empty() && daemon_hard_forks.back().first >= HF_VERSION_FCMP_PLUS_PLUS)
+  {
+    if (wallet_is_outdated)
+      *wallet_is_outdated = false;
+    if (daemon_is_outdated)
+      *daemon_is_outdated = false;
+    return true;
+  }
+
   const size_t wallet_num_hard_forks = nettype == TESTNET ? num_testnet_hard_forks
     : nettype == STAGENET ? num_stagenet_hard_forks : num_mainnet_hard_forks;
   const hardfork_t *wallet_hard_forks = nettype == TESTNET ? testnet_hard_forks
@@ -11031,6 +11237,78 @@ static uint32_t get_count_above(const std::vector<wallet2::transfer_details> &tr
 // This system allows for sending (almost) the entire balance, since it does
 // not generate spurious change in all txes, thus decreasing the instantaneous
 // usable balance.
+std::vector<wallet2::pending_tx> wallet2::create_pq_deposit_transaction(
+  uint64_t amount,
+  const std::array<uint8_t, 32> &opening,
+  fee_priority priority,
+  uint32_t subaddr_account)
+{
+  // Network first. On stagenet, and before activation, a deposit marker means nothing and
+  // the amount would be an ordinary fee, so no such transaction is ever built there.
+  const pq::network pq_network = pq::network_from_node(static_cast<uint8_t>(m_nettype));
+  THROW_WALLET_EXCEPTION_IF(!pq::network_permitted(pq_network), error::wallet_internal_error,
+    "Post-quantum deposits do not exist on this network");
+  THROW_WALLET_EXCEPTION_IF(!use_fork_rules(pq::HF_VERSION_PQ_PAYMENT, 0), error::wallet_internal_error,
+    "Post-quantum payments are not active on this chain yet");
+  THROW_WALLET_EXCEPTION_IF(amount == 0, error::wallet_internal_error, "The deposit amount is zero");
+  THROW_WALLET_EXCEPTION_IF(m_multisig || watch_only(), error::wallet_internal_error,
+    "Post-quantum deposits need a full, single-signer wallet");
+
+  boost::lock_guard refresh_lock(m_refresh_mutex);
+
+  hw::device &hwdev = m_account.get_device();
+  boost::unique_lock<hw::device> hwdev_lock (hwdev);
+  hw::reset_mode rst(hwdev);
+
+  // Build an ordinary payment to ourselves of the amount plus the fee for the bytes the
+  // marker adds, then turn that payment into fee. Inputs, change and the real fee are
+  // chosen by the normal transfer code and are not touched.
+  const rct::xmr_amount fee_per_weight = get_fee_per_weight_from_priority(priority, *this);
+  const uint64_t marker_fee = 2 * pq::DEPOSIT_MARKER_LEN * fee_per_weight;
+  THROW_WALLET_EXCEPTION_IF(amount > std::numeric_limits<uint64_t>::max() - marker_fee, error::wallet_internal_error,
+    "The deposit amount is too large");
+  const uint64_t carried = amount + marker_fee;
+
+  cryptonote::tx_destination_entry self;
+  self.addr = get_subaddress({subaddr_account, 0});
+  self.is_subaddress = false;
+  self.amount = carried;
+
+  auto tx_proposals = tools::wallet::make_carrot_transaction_proposals_wallet2_transfer(::get_transfers(*this),
+    carrot::subaddress_map_legacy(m_subaddresses),
+    {self},
+    fee_per_weight,
+    /*extra=*/{},
+    subaddr_account,
+    /*subaddr_indices=*/{},
+    ignore_outputs_above(),
+    ignore_outputs_below(),
+    /*max_n_inputs=*/0,
+    /*subtract_fee_from_outputs=*/{},
+    get_top_block_index(*this),
+    m_nettype);
+  THROW_WALLET_EXCEPTION_IF(tx_proposals.size() != 1, error::wallet_internal_error,
+    "A post-quantum deposit must fit one transaction; consolidate outputs first");
+
+  carrot::CarrotTransactionProposalV1 &tx_proposal = tx_proposals.front();
+  size_t matches = 0;
+  for (auto &payment : tx_proposal.normal_payment_proposals)
+    if (payment.amount == carried && matches++ == 0)
+      payment.amount = 0;
+  if (matches == 0)
+    for (auto &payment : tx_proposal.selfsend_payment_proposals)
+      if (payment.amount == carried && matches++ == 0)
+        payment.amount = 0;
+  THROW_WALLET_EXCEPTION_IF(matches != 1, error::wallet_internal_error,
+    "Could not identify the payment that carries the deposit");
+  THROW_WALLET_EXCEPTION_IF(tx_proposal.fee > std::numeric_limits<uint64_t>::max() - carried, error::wallet_internal_error,
+    "The deposit amount is too large");
+  tx_proposal.fee += carried;
+  pq::append_deposit(tx_proposal.extra, pq::deposit{opening, amount});
+
+  return carrot_tx_proposals_to_pending_txs(tx_proposals, *this);
+}
+
 std::vector<wallet2::pending_tx> wallet2::create_transactions_2(
   std::vector<cryptonote::tx_destination_entry> dsts,
   const size_t fake_outs_count,
@@ -12754,6 +13032,8 @@ void wallet2::set_tx_key(const crypto::hash &txid, const crypto::secret_key &tx_
 //----------------------------------------------------------------------------------------------------
 std::string wallet2::get_spend_proof(const crypto::hash &txid, const std::string &message)
 {
+  THROW_WALLET_EXCEPTION_IF(m_hash_rooted, error::wallet_internal_error,
+    "Spend proofs are not available for a hash-rooted account");
   THROW_WALLET_EXCEPTION_IF(m_watch_only, error::wallet_internal_error,
     "get_spend_proof requires spend secret key and is not available for a watch-only wallet");
 
@@ -13341,6 +13621,8 @@ bool wallet2::check_tx_proof(const cryptonote::transaction &tx, const cryptonote
 
 std::string wallet2::get_reserve_proof(const boost::optional<std::pair<uint32_t, uint64_t>> &account_minreserve, const std::string &message)
 {
+  THROW_WALLET_EXCEPTION_IF(m_hash_rooted, error::wallet_internal_error,
+    "Reserve proofs are not available for a hash-rooted account");
   THROW_WALLET_EXCEPTION_IF(m_watch_only || m_multisig, error::wallet_internal_error, "Reserve proof can only be generated by a full wallet");
 
   // determine which outputs to include in the proof
@@ -13845,6 +14127,10 @@ static crypto::hash get_message_hash(const std::string &data, const crypto::publ
 // The signature is also bound to both keys and the signature mode (spend, view) to prevent unintended reuse
 std::string wallet2::sign(const std::string &data, message_signature_type_t signature_type, cryptonote::subaddress_index index) const
 {
+  // The message signature scheme proves knowledge of k with K = k G, which a hash-rooted
+  // account's spend key is not; subaddress signatures are built from the spend secret too.
+  THROW_WALLET_EXCEPTION_IF(m_hash_rooted && (signature_type == sign_with_spend_key || !index.is_zero()),
+    error::wallet_internal_error, "A hash-rooted account can only sign messages with the view key of its main address");
   const cryptonote::account_keys &keys = m_account.get_keys();
   crypto::signature signature;
   crypto::secret_key skey, m;

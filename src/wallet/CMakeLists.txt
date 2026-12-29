@@ -35,6 +35,7 @@ set(wallet_sources
   hot_cold.cpp
   wallet2.cpp
   wallet2_fcmp_multisig.cpp
+  wallet2_pq.cpp
   fcmp_multisig_safety.cpp
   wallet_args.cpp
   pending_tx_validation.cpp
@@ -63,6 +64,7 @@ target_link_libraries(wallet
     common
     cryptonote_core
     fcmp_pp
+    pq
     mnemonics
     device_trezor
     net

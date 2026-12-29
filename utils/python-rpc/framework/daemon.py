@@ -578,6 +578,30 @@ class Daemon(object):
         }
         return self.rpc.send_json_rpc_request(sync_info)
 
+    def get_pq_info(self, client = ""):
+        get_pq_info = {
+            'method': 'get_pq_info',
+            'params': {
+                'client': client,
+            },
+            'jsonrpc': '2.0', 
+            'id': '0'
+        }
+        return self.rpc.send_json_rpc_request(get_pq_info)
+
+    def get_pq_blocks(self, start_height = 0, count = 0, client = ""):
+        get_pq_blocks = {
+            'method': 'get_pq_blocks',
+            'params': {
+                'start_height': start_height,
+                'count': count,
+                'client': client,
+            },
+            'jsonrpc': '2.0',
+            'id': '0'
+        }
+        return self.rpc.send_json_rpc_request(get_pq_blocks)
+
     def get_txpool_backlog(self, client = ""):
         get_txpool_backlog = {
             'method': 'get_txpool_backlog',
