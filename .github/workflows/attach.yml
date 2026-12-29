@@ -1,0 +1,62 @@
+name: release/attach-v0.20.0.0
+
+# Attaches the v0.20.0.0 packages to the existing GitHub release: the Linux package (stored
+# here in parts, checked against its pinned SHA-256) and the Windows/macOS packages built by
+# run 52631354780. It does not change the release text or its labels.
+
+on:
+  push:
+    branches: [ci/release-attach-v0.20.0.0]
+
+permissions:
+  contents: write
+  actions: read
+
+env:
+  GH_TOKEN: ${{ github.token }}
+  REPO: ${{ github.repository }}
+  TAG: v0.20.0.0
+  BUILD_RUN: '52631354780'
+  LINUX: veylorah-v0.20.0.0-linux-x86_64.tar.gz
+  LINUX_SHA256: 498a2c20927c47cda43bdca6da2fa2f3f450465dfc27d1566085d9344e9a1449
+
+jobs:
+  attach:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - name: rebuild and check the Linux package
+        run: |
+          mkdir dist
+          cat linux/part-* > "dist/$LINUX"
+          echo "$LINUX_SHA256  $LINUX" > "dist/$LINUX.sha256"
+          (cd dist && sha256sum -c "$LINUX.sha256")
+      - name: check the release tag
+        run: |
+          sha=$(gh api "repos/$REPO/git/ref/tags/$TAG" --jq .object.sha)
+          echo "tag $TAG -> $sha"
+          test "$sha" = 36b31aa7284aaef3a801e8ef152124c3375dfd98
+      - name: wait for the Windows/macOS build
+        run: |
+          for i in $(seq 1 220); do
+            s=$(gh api "repos/$REPO/actions/runs/$BUILD_RUN" --jq '.status + " " + (.conclusion // "")')
+            echo "$(date -u +%T) $s"
+            case "$s" in
+              "completed success") exit 0 ;;
+              completed*) echo "build did not succeed"; exit 1 ;;
+            esac
+            sleep 60
+          done
+          exit 1
+      - name: download the Windows/macOS packages
+        run: |
+          gh run download "$BUILD_RUN" -R "$REPO" -D art
+          find art -type f | sort
+          find art -type f \( -name 'veylorah-v0.20.0.0-*.zip' -o -name 'veylorah-v0.20.0.0-*.tar.gz' -o -name 'veylorah-v0.20.0.0-*.sha256' \) -exec cp {} dist/ \;
+          cd dist
+          for f in *.sha256; do sha256sum -c "$f"; done
+          ls -la
+          test "$(ls | wc -l)" -eq 8
+      - name: attach to the release
+        run: gh release upload "$TAG" -R "$REPO" dist/* --clobber
