@@ -818,6 +818,8 @@ pub(crate) fn jacobian_block(v: &Values, w: &Witness, start: usize, len: usize, 
     let rank = basis.len();
     let mut exact = vec![];
     for dir in &directions {
+        let which: Vec<String> = cells.iter().enumerate().filter(|(k, _)| dir[*k] != F::ZERO).map(|(_, (r, c))| format!("({r},{c})")).collect();
+        record("local-uniqueness.txt", &format!("  direction over cells {}", which.join(" ")));
         let tt = rng.nonzero_field();
         let mut t2 = w.trace.values.clone();
         let mut touched = vec![];

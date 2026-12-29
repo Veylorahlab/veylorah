@@ -160,7 +160,35 @@ results and corpus as artifacts (kept 90 days).
 
 ### 5.1 Quick run on the reference machine
 
-<<QUICK>>
+`contrib/pq-soundness/run-all.sh quick` at commit 3f1876d (the kit's code as now, apart from
+the later Plonky3 cross check), 2 cores, 7.8 GB, Rust 1.97.0: **21 PASS, 0 FAIL**, 28
+minutes. The Plonky3 step was skipped there for want of network and passed in a separate
+run of that step (with the cross check of section 11).
+
+| Step | Result | Numbers |
+|---|---|---|
+| existing-suite | PASS | the crate's 16 verifier tests |
+| honest | PASS | 12 witnesses satisfy the constraints; honest A8 mainnet proof verifies |
+| trace-mutation | PASS | 442,368 mutations (3 witnesses x 36,864 cells x 4): 389,064 caught, 53,304 missed = 13,314 free cells (all in the reviewed list) and 48 partly noticed (the side bit on row 0 of non-path slots, 0 -> 1) |
+| local-uniqueness | PASS | 342 blocks (22,311 constrained cells): rank full, 0 free directions, 0 second witnesses |
+| second-witness | PASS | 144 pairs in 12 groups: 0 second witnesses |
+| constraint-removal | PASS | 220 constraints; removal shown for 45 (43 by a cell change, 4 by a forgery); 8 of 8 variants caught; F06 proven under the variant without constraint 120: variant accepts, real verifier refuses |
+| mutated-proofs | PASS | 7 changed witnesses proven: 6 refused, 1 free-cell change verifies (same statement) |
+| forgery-proofs | PASS | 18 of 18 forged A8 payments refused; every one breaks a constraint |
+| forgery-frames | PASS | 33 changed or misplaced frames refused; re-spend repeats its tag |
+| withdrawal | PASS | 1,306 other descriptors give other contexts; rebinding breaks the proof |
+| binding-bytes | PASS | 11,578 byte changes over every field of 3 frames: all refused |
+| binding-words | PASS | 2,327 proof words changed and re-encoded: 2,326 Proof, 1 Encoding, 0 accepted |
+| binding-splice | PASS | 42 splices refused |
+| binding-cross | PASS | 96 network/profile combinations: each frame only under its own |
+| proof-shapes | PASS | 126 wrong shapes: none accepted, **0 panic paths**; 10 shapes the wire format cannot carry |
+| zk-structure | PASS | hiding on in all 12 frames |
+| zk-sanity | PASS | two proofs of one witness share 0.55% of bytes; nothing zero or repeated |
+| security | PASS | A8 128 / 107.6 / 45.0 / about 54 (conjectured / Johnson / unique / quantum); A9 100.4 Johnson, about 50 quantum; agrees with the library |
+| plonky3 | PASS (separately) | 0.9.0-rc.2 at fe5e46d7; checksums verified; no 0.9.0; cross check with 0.8.0 passes both ways |
+| fuzz | PASS | 60 s per target: frame_decode 5,626, verify_arbitrary 7,744, verify_mutated 4,992 executions; 0 crashes |
+| determinism | PASS | 1,313 verdicts identical across release, debug assertions, one thread, shuffled order, small stack, memory cap; 0 caught panics; smallest verifier stack 45,036 bytes; smallest address space 20,472 KiB; peak resident memory about 13 MB |
+
 
 ### 5.2 Complete run on GitHub
 
@@ -403,21 +431,28 @@ No soundness hole and no way for nodes to disagree was found. For the reviewer:
 1. **Classical figures only** (lab point 1): about 108 proven classical, about 54 quantum
    for A8; A9 100 / 50 with no margin. This is the main limit of what "post-quantum" can
    mean for this proof today.
-2. **Free cells are not a second statement.** 4,438 cells of each witness are read by no
+2. **First-order directions in full mode are hash collisions, not witnesses.** Over whole
+   12-row slots, local-uniqueness finds 4 first-order directions in the first hash of each
+   output note (rows 912-923 and 960-971: H(owner, nonce, 2), where both owner and nonce are
+   free witness): the derivative of an 8-word input -> 4-word digest map always has a
+   4-dimensional kernel. Each direction is tried exactly and none is a second witness; moving
+   along one would need a Poseidon2 collision on the digest. The cells of every direction are
+   listed in `local-uniqueness.txt`.
+3. **Free cells are not a second statement.** 4,438 cells of each witness are read by no
    constraint (padding, S-box helpers of the last row of a permutation, unused columns of the
    amount slots, the side bit outside row 0, the second-amount register outside its window).
    Each kind is explained in `expected-free-cells.txt`; changing one leaves the statement as it
    is, and a proof with one changed verifies (mutated-proofs). Constrained cells are locally
    unique (local-uniqueness).
-3. **The second input's membership check is gated on its amount** (`ROOT+1 * a[32]`). A
+4. **The second input's membership check is gated on its amount** (`ROOT+1 * a[32]`). A
    zero-amount dummy is not checked against the tree, by design; a dummy with value is
    refused (F05). The gate relies on the amount sum of four range-checked 16-bit limbs, which
    cannot wrap to zero in the field.
-4. **Withdrawal binding** uses 23 bytes (184 bits) of SHA3-256 in the context. Only the
+5. **Withdrawal binding** uses 23 bytes (184 bits) of SHA3-256 in the context. Only the
    sender could exploit a collision (about 2^92 work, about 2^61 by a quantum collision
    search) and would only get a frame that fits two of their own descriptors; recorded for
    completeness.
-5. **The kit cannot show every missing constraint** (section 6): removals of Poseidon2 round
+6. **The kit cannot show every missing constraint** (section 6): removals of Poseidon2 round
    constraints are not caught by single-cell changes.
 
 Nothing here blocks the activation by itself; points 1 and 5 of section 12 are decisions for
