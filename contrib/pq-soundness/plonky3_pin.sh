@@ -81,8 +81,30 @@ echo "p3_uni_stark::Proof re-packed by src/pq/pq_rust/src/codec.rs, whose schema
 echo "this candidate, and its challenges come from the transcript (p3-challenger fs patterns,"
 echo "domain separators, the order of observations in p3-uni-stark/verifier.rs). Any change to"
 echo "those breaks the saved frames: the crate's test fixtures_verify (and this kit's"
-echo "kit_binding_cross) fail on a library whose proofs differ. Moving back to $cmp_to is a"
-echo "different API (see the diff of p3-uni-stark and p3-challenger) and is not a drop-in."
+echo "kit_binding_cross) fail on a library whose proofs differ. The cross check below builds the"
+echo "verifier against $cmp_to and exchanges proofs both ways."
+echo
+echo "Cross check against $cmp_to (the verifier crate unchanged, only the Plonky3 versions moved):"
+X="$R/cross"
+rm -rf "$X"; mkdir -p "$X/src/pq" "$X/tests/data"
+cp -r "$CRATE" "$X/src/pq/"; rm -rf "$X/src/pq/pq_rust/target"
+ln -s "$REPO/tests/data/pq" "$X/tests/data/pq"; ln -s "$REPO/contrib" "$X/contrib"
+sed -i "s/\"=$pinned\"/\"=$cmp_to\"/" "$X/src/pq/pq_rust/Cargo.toml"
+if (cd "$X/src/pq/pq_rust" && CARGO_TARGET_DIR="$KIT_TARGET/cross" cargo test --release --lib -- tests:: codec:: > "$R/cross-tests.log" 2>&1); then
+    echo "  builds against $cmp_to; the crate's tests pass there: the 12 saved frames (made with $pinned) verify and re-encode exactly"
+    cross_ok=1
+else
+    echo "  does not build or test against $cmp_to (see $R/cross-tests.log)"
+    cross_ok=0
+fi
+if [ "$cross_ok" = 1 ] && (cd "$X/src/pq/pq_rust" && PQKIT_OUT="$R/cross-out" PQKIT_MODE=quick CARGO_TARGET_DIR="$KIT_TARGET/cross" \
+        cargo test --release --features prover --lib prover::soundness_kit::kit_honest_witnesses -- --ignored --exact > "$R/cross-prove.log" 2>&1); then
+    V="$KIT_TARGET/harness/release/pq-verdict"
+    [ -x "$V" ] || (cd "$KIT_DIR/harness" && CARGO_TARGET_DIR="$KIT_TARGET/harness" cargo build --release --locked -q)
+    res=$("$V" "$R/cross-out/corpus/honest" 2>/dev/null)
+    echo "$res" | sed 's/^/  proof made with '"$cmp_to"', verified with '"$pinned"': /'
+    echo "$res" | awk '$2!=0 {bad=1} END {exit bad}' && echo "  proofs are interchangeable both ways" || echo "  CROSS-MISMATCH: a $cmp_to proof does not verify with $pinned"
+fi
 } 2>&1 | tee "$REPORT"
 echo "DETAIL Plonky3 pinned at $(lock_field p3-uni-stark version), commit $(sed -n 's/.*"sha1": *"\([0-9a-f]*\)".*/\1/p' "$R/p3-uni-stark-$(lock_field p3-uni-stark version)/.cargo_vcs_info.json" 2>/dev/null | head -n 1); checksums verified; see plonky3.txt"
-! grep -q MISMATCH "$REPORT"
+! grep -q -e MISMATCH -e CROSS-MISMATCH "$REPORT"

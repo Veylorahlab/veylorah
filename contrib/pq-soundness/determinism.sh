@@ -119,7 +119,7 @@ done
 min_as=$hi
 say "smallest address space that works: $min_as KiB"
 (ulimit -v $((min_as * 3 / 2)); run memory-cap "$REL"); compare memory-cap
-peak=$( { /usr/bin/time -v "$REL" --kind case "$D/saved" > /dev/null; } 2>&1 | awk -F: '/Maximum resident/ {gsub(/ /,"",$2); print $2}')
+peak=$(python3 -c 'import resource, subprocess, sys; subprocess.run(sys.argv[1:], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL); print(resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss)' "$REL" --kind case "$D/saved")
 {
     echo "cases $total"
     echo "accepted $accepted"
@@ -132,7 +132,7 @@ peak=$( { /usr/bin/time -v "$REL" --kind case "$D/saved" > /dev/null; } 2>&1 | a
 cat "$D/summary.txt"
 [ "$internal" -eq 0 ] || { say "caught panics (panic paths):"; cat "$D/panic-paths.txt"; }
 # Accepted cases must be exactly the honest saved frames.
-bad_acc=$(awk '$2==0 && $3!="h"' "$D/release.txt" | grep -v "/saved/" | wc -l)
-[ "$bad_acc" -eq 0 ] || { say "accepted cases outside the saved honest frames:"; awk '$2==0 && $3!="h"' "$D/release.txt" | grep -v /saved/; status=1; }
+bad_acc=$(awk '$2==0 && $3!="h"' "$D/release.txt" | grep -v -e "/saved/" -e "/corpus/honest/" | wc -l)
+[ "$bad_acc" -eq 0 ] || { say "accepted cases outside the saved honest frames:"; awk '$2==0 && $3!="h"' "$D/release.txt" | grep -v -e /saved/ -e /corpus/honest/; status=1; }
 echo "DETAIL $total verdicts identical across release, debug assertions, one thread, shuffled order, small stack and memory cap; smallest stack ${min_stack} B, address space ${min_as} KiB; $internal caught panics"
 [ "$status" -eq 0 ] && [ "$internal" -eq 0 ]

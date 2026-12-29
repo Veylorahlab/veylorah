@@ -609,6 +609,9 @@ fn kit_honest_witnesses() {
                     let raw = prove_unchecked(profile, &Pay::new(), w.trace.clone(), &w.public).expect("honest proof");
                     let f = frame_of(&w, &raw);
                     let p = verify_frame(profile, &net, &f).expect("honest frame verifies");
+                    // Kept as an accepted case: the determinism step and the Plonky3 cross check
+                    // replay it.
+                    corpus_case("honest", &format!("{}-{}-{}", profile as u8, String::from_utf8_lossy(&net), sc.seed), profile, &net, &f);
                     assert_eq!(p.fee, sc.fee);
                     proofs += 1;
                 }

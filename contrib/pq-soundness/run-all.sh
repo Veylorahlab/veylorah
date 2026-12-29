@@ -107,7 +107,8 @@ security() {
     python3 "$KIT_DIR/security_params.py" "$OUT/security-params.json" --json "$OUT/security.json"
 }
 plonky3() {
-    curl -fsS -m 20 -o /dev/null https://crates.io/ 2>/dev/null || { echo "no network access to crates.io"; return 3; }
+    curl -fsS -m 20 -o /dev/null -A "pq-soundness-kit (https://crates.io/policies)" https://crates.io/api/v1/crates/p3-uni-stark 2>/dev/null \
+        || { echo "no network access to crates.io"; return 3; }
     "$KIT_DIR/plonky3_pin.sh"
 }
 fuzzing() {

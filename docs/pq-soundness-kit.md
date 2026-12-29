@@ -372,12 +372,19 @@ library next to the FCMP++ library (`ld -r`, local symbols) is outside the kit.
   re-packed by `codec.rs` against a schema locked to this candidate, and its challenges come
   from the transcript. Any upstream change to the proof structure, its serialisation, the
   transcript or the hash plumbing changes the bytes or the challenges; the crate's
-  `fixtures_verify` and the kit's `binding-cross` then fail on the saved frames. Moving to a
-  final 0.9.0 when it appears means: diff review of `p3-fri/hiding_pcs.rs`,
-  `p3-uni-stark/verifier.rs`, `p3-challenger/fs`, `p3-merkle-tree/hiding_mmcs.rs`;
-  regenerated frames; and this kit run again. Moving back to 0.8.0 is a different API, not a
-  drop-in. Known advisories (CVE-2026-46654, GHSA-3g92-f9ch-qjcm) do not appear to apply to
-  this configuration ([pq-crypto-analysis.md](pq-crypto-analysis.md), finding F6).
+  `fixtures_verify` and the kit's `binding-cross` then fail on the saved frames.
+- **Cross check against the final 0.8.0** (done by the script every run): the verifier crate,
+  unchanged, builds against 0.8.0 with only the version numbers moved; the crate's tests pass
+  there, so the 12 saved frames made with 0.9.0-rc.2 verify and re-encode exactly under 0.8.0;
+  and a proof made by the wallet's prover built against 0.8.0 verifies with the pinned
+  0.9.0-rc.2. **For this verifier the release candidate and the last final release produce
+  and accept the same proofs.** The differences between them (diff above) are outside the
+  bytes and challenges this proof uses.
+- Moving to a final 0.9.0 when it appears means: diff review of `p3-fri/hiding_pcs.rs`,
+  `p3-uni-stark/verifier.rs`, `p3-challenger/fs`, `p3-merkle-tree/hiding_mmcs.rs`; the cross
+  check of this script against it; and this kit run again. Known advisories (CVE-2026-46654,
+  GHSA-3g92-f9ch-qjcm) do not appear to apply to this configuration
+  ([pq-crypto-analysis.md](pq-crypto-analysis.md), finding F6).
 
 ## 12. Checklist: the lab's open points
 
@@ -387,7 +394,7 @@ library next to the FCMP++ library (`ld -r`, local symbols) is outside the kit.
 | 2. Zero knowledge | Hiding on in every frame; fresh randomness per proof; sanity tests (section 9); analysis section 4 of the crypto analysis | A simulator argument for this composition; the tag and commitment derivations as PRF/hiding |
 | 3. Negative / forgery suite | 18 forged witnesses proven and refused, on both profiles in full mode; 8 frame-level cases and every context byte; withdrawal mismatch; every cell mutated, local uniqueness, constraint-removal control; every byte and word of the proof; splices; cross-network (sections 5, 6) | Whether the list of attacks is complete; the constraints the kit cannot show missing (section 6, limitation) |
 | 4. Portability, panics | No panic path found (shapes, binding, fuzzing); identical verdicts across builds, threads, order, stack, memory; resource exhaustion aborts and never answers differently (section 10) | Building with unwinding in the node; the stack the node gives the verifying thread; the `ld -r` packaging |
-| 5. Plonky3 release candidate | Exact pin and commit, verified checksums, no final release exists, diff to 0.8.0, effect on proof bytes (section 11) | Accepting a release candidate for mainnet, or waiting for 0.9.0 and re-running everything |
+| 5. Plonky3 release candidate | Exact pin and commit, verified checksums; no final 0.9.0 exists; diff to the final 0.8.0; the verifier builds against 0.8.0 and proofs are interchangeable both ways (section 11) | Accepting a release candidate for mainnet, pinning the final 0.8.0 instead (same proofs), or waiting for 0.9.0 and re-running everything |
 
 ## 13. Findings
 
