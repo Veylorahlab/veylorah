@@ -99,7 +99,7 @@ refuse stagenet anyway.
 **Everyone: upgrade before block 32410.** After the height, a node of the current release
 cannot follow the chain: it cannot parse the first block that holds a PQ payment and will
 stay on its own chain (or stop at the fork block). A wallet of the current release stops
-refreshing at the first such block ("failed to parse transaction"). The fork cannot be
+refreshing at the first such block (it cannot parse the transaction). The fork cannot be
 undone (see below).
 
 **Node operators**
@@ -181,16 +181,23 @@ A hard fork cannot be undone once the chain is past it:
 
 ## How it was checked
 
-Build: Linux x86_64, 2 cores, Release, Rust 1.97.0. Results for the commit named in the
-branch's last test commit; see the reviewer checklist for what to rerun.
+Run on this branch (Linux x86_64, 2 cores, Release build, Rust 1.97.0), with the height at
+32410:
 
 | What | Result |
 |---|---|
-| `unit_tests_pq` | see the branch report (mainnet tests listed below) |
-| `unit_tests` (full) | see the branch report |
-| `src/fcmp_pp/fcmp_pp_rust`, `tools/fcmp-vectors`, `src/pq/pq_rust` | see the branch report |
-| `tests/pq/regtest-e2e.py` | see the branch report |
-| `tests/pq/regtest-hash-rooted.py` | see the branch report |
+| `unit_tests_pq` | 54 passed (44 before, plus the mainnet tests below and the third network of `pq_chain`) |
+| `unit_tests` (full suite) | 1,630 passed, 6 failed: `DNSResolver.*` (4) and `AddressFromURL.*` (2), which need DNS on the internet; the build machine has none, and the base commit fails the same 6 here (in CI, where DNS works, they pass) |
+| `src/fcmp_pp/fcmp_pp_rust`: `cargo test --release --locked` | 26 passed |
+| `tools/fcmp-vectors`: `cargo test --release --locked` | 2 passed: byte-identical to the 0.5.5 baseline, every baseline proof verifies |
+| `src/pq/pq_rust`: `cargo test --release --locked` | 16 passed, 1 ignored (the every-bit test) |
+| `tests/pq/regtest-e2e.py` | 87 checks passed (the last 12 now on a mainnet daemon before activation) |
+| `tests/pq/regtest-hash-rooted.py` | 20 checks passed |
+| `veylorah_release_check` | builds; prints the v19 height and the mainnet tag |
+| CI on the branch | see the branch report; compare with `testnet-unified`, where `functional_tests_rpc` already fails on Ubuntu 24.04 |
+
+No Rust code changed, so the FCMP++ library and the PQ verifier are the ones of
+`testnet-unified`.
 
 Mainnet tests added (`tests/unit_tests/`):
 
