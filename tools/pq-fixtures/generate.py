@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # Copyright (c) 2026, The Veylorah Project
-"""Generate a funded post-quantum (experimental, testnet only) payment scenario.
+"""Generate a funded post-quantum (experimental) payment scenario.
 
 Uses the VEY Lab 06 R5 prover as it is: its Python model builds two synthetic notes and the
 witness, and its pinned Rust binary proves. Nothing here touches a wallet or a real key.
@@ -22,7 +22,8 @@ Usage:
                 [--amounts 61 47 85 16] [--fee 7] [--duplicate-output]
 
 --network is the eight-character network tag of the frame: SYNTH001 for regtest (the lab's
-own tag), VEYTEST1 for the test network. A frame is only valid on the network it names.
+own tag), VEYTEST1 for the test network, VEYMAIN1 for mainnet (src/pq/pq_config.h). A frame
+is only valid on the network it names.
 
 LAB_DIR is an unpacked VEY-Lab-06-R5 with target/release/vey06 built
 (cargo build --release --locked) and the lab's requirements.txt installed.

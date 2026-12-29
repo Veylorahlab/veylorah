@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # Copyright (c) 2026, The Veylorah Project
-"""End-to-end check of post-quantum (experimental, testnet only) payments on a regtest node.
+"""End-to-end check of post-quantum (experimental) payments on a regtest node.
 
 Starts a regression-test daemon (--regtest --regtest-pq) on a fresh chain, mines past the activation height, makes
 two deposits with the wallet, submits a payment made by tools/pq-fixtures/generate.py and
@@ -17,8 +17,8 @@ a transparent address, the same withdrawal refused a second time and refused wit
 with another descriptor, its block disconnected and mined again, and finally the withdrawn
 output spent in an ordinary transaction.
 
-Then it starts a mainnet daemon on an empty directory, offline, and checks that it refuses
-the payment, a deposit and the withdrawal.
+Then it starts a mainnet daemon on an empty directory, offline, and checks that before the
+mainnet activation height it refuses the payment, a deposit and the withdrawal.
 
 usage: regtest-e2e.py BUILD_DIR SCENARIO.json WORK_DIR
 
@@ -44,6 +44,9 @@ RPC = 18281
 P2P = 18280
 MAIN_RPC = 18381
 MAIN_P2P = 18380
+# The one mainnet activation constant, read from the source it is set in.
+MAINNET_PQ_HEIGHT = int(re.search(r"constexpr uint64_t MAINNET_PQ_ACTIVATION_HEIGHT = (\d+);",
+                                  open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "src", "pq", "pq_config.h")).read()).group(1))
 COIN = 10 ** 12
 
 
@@ -349,7 +352,7 @@ def main():
 
             def pq_balance(args):
                 out = wallet("\n", *args, "pq_balance")
-                m = re.search(r"Post-quantum balance \(experimental, testnet only\): ([0-9.]+) in (\d+) unspent notes", out)
+                m = re.search(r"Post-quantum balance \(experimental\): ([0-9.]+) in (\d+) unspent notes", out)
                 if not m:
                     raise RuntimeError("no PQ balance in: " + out[-2000:])
                 return money(m.group(1)), int(m.group(2))
@@ -489,23 +492,25 @@ def main():
         wait_up(MAIN_RPC)
         check(post(MAIN_RPC, "/get_info", {})["nettype"] == "mainnet", "a mainnet daemon is running (offline, empty directory)")
         info = rpc("get_pq_info", port=MAIN_RPC)
-        check(not info["permitted"] and not info["active"] and info["balance"] == 0 and info["root"] == "",
-              "mainnet: no PQ pool")
+        check(info["permitted"] and not info["active"] and info["balance"] == 0 and info["blocks"] == 0
+              and info["activation_height"] == MAINNET_PQ_HEIGHT,
+              "mainnet: PQ pool waiting for the activation height %d" % MAINNET_PQ_HEIGHT)
         for label, tx_hex in (("payment", payment_hex), ("second spend", respend_hex), ("withdrawal", withdraw_hex)):
             r = submit(tx_hex, MAIN_RPC)
-            check(r["status"] == "Failed" and r["reason"] == "Sanity check failed", "mainnet refuses the PQ %s at the first check" % label)
+            check(r["status"] == "Failed" and r["invalid_input"], "mainnet refuses the PQ %s before activation" % label)
             r = post(MAIN_RPC, "/send_raw_transaction", {"tx_as_hex": tx_hex, "do_not_relay": False, "do_sanity_checks": False})
-            check(r["status"] == "Failed" and r["reason"] == "Failed to parse tx", "mainnet refuses the PQ %s: it does not parse" % label)
+            check(r["status"] == "Failed" and r["invalid_input"], "mainnet refuses the PQ %s before activation, without sanity checks" % label)
         r = submit(deposit_hex, MAIN_RPC)
         check(r["status"] == "Failed" and r["invalid_input"], "mainnet refuses the deposit transaction")
         check(post(MAIN_RPC, "/get_transaction_pool_hashes", {}).get("tx_hashes", []) == [], "mainnet transaction pool is empty")
         post(MAIN_RPC, "/stop_daemon", {})
         wait_down(main_node)
         log = open(main_log, errors="replace").read()
-        check("refused by the PQ rules: PQ payments are not available on this network" in log,
-              "mainnet log: the deposit was refused by the network rule")
-        check(not os.path.exists(os.path.join(main_dir, "lmdb", "pq")) and b"pq_blocks" not in open(os.path.join(main_dir, "lmdb", "data.mdb"), "rb").read(),
-              "the mainnet database has no PQ table")
+        check("refused by the PQ rules: PQ payments are not active yet" in log
+              and "PQ payments are not available on this network" not in log,
+              "mainnet log: payments and the deposit were refused by the fork rule")
+        check(info["root"] != "" and not os.path.exists(os.path.join(main_dir, "lmdb", "pq")),
+              "the mainnet PQ pool is empty (its table lives in data.mdb)")
     finally:
         if main_node.poll() is None:
             main_node.kill()

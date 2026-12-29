@@ -31,9 +31,12 @@
 // tests/unit_tests/pq_payment.cpp tests the rules of the PQ module on their own. This file
 // tests how the node carries them: the transaction parser and its gate, the fork tables,
 // the database table, the transaction pool and the block-level entry points, each on a
-// real mainnet and stagenet chain object as well as on a regtest one. The aim of most of
-// it is one statement: a mainnet node refuses PQ payments and deposits on every path.
+// real mainnet and stagenet chain object as well as on a regtest one. Two statements:
+// a stagenet node refuses PQ payments and deposits on every path, and a mainnet node
+// refuses them below MAINNET_PQ_ACTIVATION_HEIGHT and applies the test-network rules
+// from it on, with its own network tag.
 
+#include <array>
 #include <cstring>
 #include <fstream>
 #include <iterator>
@@ -85,16 +88,16 @@ namespace
     return blob;
   }
 
-  // Opens the parse gate for the lifetime of the object, as a testnet or regtest process
-  // does when it starts, and closes it again so the next test starts as a mainnet process.
+  // Opens the parse gate for the lifetime of the object, as a mainnet, testnet or regtest
+  // process does when it starts, and closes it again so the next test starts with it closed.
   struct open_gate
   {
     open_gate() { EXPECT_TRUE(pq::enable_tx_parsing(pq::network::FAKECHAIN)); }
     ~open_gate() { pq::testing_close_tx_parsing(); }
   };
 
-  // A PQ payment as a transaction object. A mainnet process can never obtain one from a
-  // blob; the tests that need one on mainnet build it while the gate is open.
+  // A PQ payment as a transaction object. A stagenet process can never obtain one from a
+  // blob; the tests that need one there build it while the gate is open.
   transaction parsed_pq_payment(const blobdata &blob)
   {
     open_gate gate;
@@ -105,7 +108,7 @@ namespace
 
   // An ordinary-looking version 2 transaction that carries a deposit marker. It is not a
   // valid spend; the tests only look at what happens to it before its proofs matter.
-  transaction marked_transaction(uint64_t fee, uint64_t deposit_amount, bool with_marker = true)
+  transaction marked_transaction(uint64_t fee, uint64_t deposit_amount, bool with_marker = true, const pq::digest *opening = nullptr)
   {
     transaction tx;
     tx.version = 2;
@@ -121,6 +124,8 @@ namespace
     {
       pq::deposit d{};
       d.opening[0] = 7;
+      if (opening)
+        d.opening = *opening;
       d.amount = deposit_amount;
       pq::append_deposit(tx.extra, d);
     }
@@ -173,19 +178,63 @@ namespace
     return false;
   }
 
-  const network_type FORBIDDEN_NETWORKS[] = {cryptonote::MAINNET, cryptonote::STAGENET};
+  const network_type FORBIDDEN_NETWORKS[] = {cryptonote::STAGENET};
+
+  pq::digest hex32(const char *hex)
+  {
+    pq::digest d{};
+    for (size_t i = 0; i < 32; ++i)
+      d[i] = uint8_t(std::stoul(std::string(hex + 2 * i, 2), nullptr, 16));
+    return d;
+  }
+
+  // tests/data/pq/mainnet.json: the two deposits that fund mainnet.a8 and mainnet-respend.a8
+  const char *const MAINNET_OPENINGS[2] = {"bc3b432db96b9c01696e64454bccb77bb4e95dfc4d1f3abcfc25777fbc612666",
+                                           "1faf593f88e8c185061beda2392120bfe2e5996a5dd53a6f4e5e73e389f35413"};
+  const uint64_t MAINNET_AMOUNTS[2] = {61, 47};
+  constexpr uint64_t H = pq::MAINNET_PQ_ACTIVATION_HEIGHT;
 }
 
 // ---------------------------------------------------------------------------------------
 // fork tables
 // ---------------------------------------------------------------------------------------
 
-TEST(pq_node, mainnet_and_stagenet_fork_tables_have_no_pq_entry)
+TEST(pq_node, stagenet_fork_table_has_no_pq_entry)
 {
-  EXPECT_FALSE(table_has_version(mainnet_hard_forks, num_mainnet_hard_forks, pq::HF_VERSION_PQ_PAYMENT));
   EXPECT_FALSE(table_has_version(stagenet_hard_forks, num_stagenet_hard_forks, pq::HF_VERSION_PQ_PAYMENT));
-  EXPECT_EQ(mainnet_hard_forks[num_mainnet_hard_forks - 1].version, 18);
-  EXPECT_LT(MAX_HF_VERSION, pq::HF_VERSION_PQ_PAYMENT);
+}
+
+TEST(pq_node, mainnet_fork_table_ends_with_the_pq_entry)
+{
+  ASSERT_EQ(num_mainnet_hard_forks, 19u);
+  const hardfork_t &last = mainnet_hard_forks[num_mainnet_hard_forks - 1];
+  EXPECT_EQ(last.version, pq::HF_VERSION_PQ_PAYMENT);
+  EXPECT_EQ(last.height, H);
+  EXPECT_EQ(last.threshold, 0);
+  EXPECT_EQ(last.time, pq::MAINNET_PQ_ACTIVATION_TIME);
+  EXPECT_EQ(mainnet_hard_forks[num_mainnet_hard_forks - 2].version, 18);
+  EXPECT_GT(last.height, mainnet_hard_forks[num_mainnet_hard_forks - 2].height);
+  EXPECT_EQ(MAX_HF_VERSION, pq::HF_VERSION_PQ_PAYMENT);
+  // expected around 00:00-02:00 UTC on 1 January 2027 (status messages only)
+  EXPECT_GE(pq::MAINNET_PQ_ACTIVATION_TIME, 1798761600);
+  EXPECT_LT(pq::MAINNET_PQ_ACTIVATION_TIME, 1798761600 + 3 * 3600);
+}
+
+// The version each mainnet height runs at, as the node's own fork object sees it.
+TEST(pq_node, mainnet_heights_map_to_fork_versions)
+{
+  chain c(cryptonote::MAINNET);
+  ASSERT_TRUE(c.ok);
+  EXPECT_EQ(c.bc().get_ideal_hard_fork_version(1), 1);
+  EXPECT_EQ(c.bc().get_ideal_hard_fork_version(H - 1), 18);
+  EXPECT_EQ(c.bc().get_ideal_hard_fork_version(H), pq::HF_VERSION_PQ_PAYMENT);
+  EXPECT_EQ(c.bc().get_ideal_hard_fork_version(H + 1), pq::HF_VERSION_PQ_PAYMENT);
+  EXPECT_FALSE(c.bc().pq_active(c.bc().get_ideal_hard_fork_version(H - 1)));
+  EXPECT_TRUE(c.bc().pq_active(c.bc().get_ideal_hard_fork_version(H)));
+  // the existing schedule below is unchanged
+  EXPECT_EQ(c.bc().get_ideal_hard_fork_version(24000 - 1), 16);
+  EXPECT_EQ(c.bc().get_ideal_hard_fork_version(24000), 17);
+  EXPECT_EQ(c.bc().get_ideal_hard_fork_version(24720), 18);
 }
 
 TEST(pq_node, testnet_fork_table_ends_with_the_pq_entry)
@@ -202,11 +251,9 @@ TEST(pq_node, testnet_fork_table_ends_with_the_pq_entry)
 // the parse gate and the transaction parser
 // ---------------------------------------------------------------------------------------
 
-TEST(pq_node, gate_cannot_be_opened_for_mainnet_or_stagenet)
+TEST(pq_node, gate_cannot_be_opened_for_stagenet)
 {
   pq::testing_close_tx_parsing();
-  EXPECT_FALSE(pq::enable_tx_parsing(pq::network::MAINNET));
-  EXPECT_FALSE(pq::tx_parsing_enabled());
   EXPECT_FALSE(pq::enable_tx_parsing(pq::network::STAGENET));
   EXPECT_FALSE(pq::tx_parsing_enabled());
   EXPECT_FALSE(pq::enable_tx_parsing(pq::network::UNDEFINED));
@@ -215,12 +262,17 @@ TEST(pq_node, gate_cannot_be_opened_for_mainnet_or_stagenet)
   EXPECT_TRUE(pq::tx_parsing_enabled());
   pq::testing_close_tx_parsing();
   EXPECT_FALSE(pq::tx_parsing_enabled());
+  EXPECT_TRUE(pq::enable_tx_parsing(pq::network::MAINNET));
+  EXPECT_TRUE(pq::tx_parsing_enabled());
+  pq::testing_close_tx_parsing();
+  EXPECT_FALSE(pq::tx_parsing_enabled());
 }
 
-TEST(pq_node, mainnet_parser_refuses_pq_payments)
+// What a stagenet process (and every release before this one) does with a PQ payment.
+TEST(pq_node, closed_gate_parser_refuses_pq_payments)
 {
   pq::testing_close_tx_parsing();
-  for (const char *name : {"chain.a8", "testnet.a8", "two.a8", "pilot.a8"})
+  for (const char *name : {"chain.a8", "testnet.a8", "mainnet.a8", "two.a8", "pilot.a8"})
   {
     const blobdata blob = pq_tx_blob(pq::PROFILE_A8, read_file(name));
     transaction tx;
@@ -376,10 +428,10 @@ TEST(pq_node, deposit_marker_round_trip)
 }
 
 // ---------------------------------------------------------------------------------------
-// a mainnet node, and a stagenet node
+// a stagenet node
 // ---------------------------------------------------------------------------------------
 
-TEST(pq_node, mainnet_node_has_no_pq_pool_and_no_pq_table)
+TEST(pq_node, stagenet_node_has_no_pq_pool_and_no_pq_table)
 {
   for (network_type nettype : FORBIDDEN_NETWORKS)
   {
@@ -408,10 +460,10 @@ TEST(pq_node, mainnet_node_has_no_pq_pool_and_no_pq_table)
   }
 }
 
-TEST(pq_node, mainnet_node_rejects_pq_payments_on_every_path)
+TEST(pq_node, stagenet_node_rejects_pq_payments_on_every_path)
 {
-  // payments that are fully valid on regtest and on the test network
-  for (const char *name : {"chain.a8", "testnet.a8"})
+  // payments that are fully valid on regtest, the test network and mainnet
+  for (const char *name : {"chain.a8", "testnet.a8", "mainnet.a8"})
   {
     const blobdata blob = pq_tx_blob(pq::PROFILE_A8, read_file(name));
     const transaction tx_template = parsed_pq_payment(blob);
@@ -424,7 +476,7 @@ TEST(pq_node, mainnet_node_rejects_pq_payments_on_every_path)
       ASSERT_TRUE(c.ok);
       ASSERT_FALSE(pq::tx_parsing_enabled());
 
-      // 1. the parser, which is where a mainnet node stops in practice
+      // 1. the parser, which is where a stagenet node stops in practice
       transaction parsed;
       EXPECT_FALSE(cryptonote::parse_and_validate_tx_from_blob(blob, parsed));
 
@@ -464,7 +516,7 @@ TEST(pq_node, mainnet_node_rejects_pq_payments_on_every_path)
   }
 }
 
-TEST(pq_node, mainnet_node_refuses_to_take_or_relay_deposits)
+TEST(pq_node, stagenet_node_refuses_to_take_or_relay_deposits)
 {
   for (network_type nettype : FORBIDDEN_NETWORKS)
   {
@@ -498,11 +550,10 @@ TEST(pq_node, mainnet_node_refuses_to_take_or_relay_deposits)
   }
 }
 
-TEST(pq_node, mainnet_consensus_gives_a_deposit_marker_no_meaning)
+TEST(pq_node, stagenet_consensus_gives_a_deposit_marker_no_meaning)
 {
-  // In a mainnet block the marker is inert: no pool is credited, because there is none,
-  // and the miner may claim the whole declared fee exactly as before. Mainnet consensus
-  // is unchanged by the marker's existence.
+  // In a stagenet block the marker is inert: no pool is credited, because there is none,
+  // and the miner may claim the whole declared fee exactly as before.
   for (network_type nettype : FORBIDDEN_NETWORKS)
   {
     chain c(nettype);
@@ -524,7 +575,7 @@ TEST(pq_node, mainnet_consensus_gives_a_deposit_marker_no_meaning)
   }
 }
 
-TEST(pq_node, mainnet_wallet_refuses_to_build_a_deposit)
+TEST(pq_node, stagenet_wallet_refuses_to_build_a_deposit)
 {
   for (network_type nettype : FORBIDDEN_NETWORKS)
   {
@@ -534,7 +585,187 @@ TEST(pq_node, mainnet_wallet_refuses_to_build_a_deposit)
     std::array<uint8_t, 32> opening{};
     opening[0] = 1;
     EXPECT_ANY_THROW(wallet.create_pq_deposit_transaction(1000000, opening, tools::fee_priority::Default, 0));
+    EXPECT_ANY_THROW(wallet.pq_create_keys());
+    EXPECT_FALSE(wallet.pq_has_keys());
   }
+}
+
+// ---------------------------------------------------------------------------------------
+// a mainnet node: inert below MAINNET_PQ_ACTIVATION_HEIGHT, the PQ rules from it on
+// ---------------------------------------------------------------------------------------
+
+TEST(pq_node, mainnet_node_keeps_a_pq_pool_for_the_fork)
+{
+  chain c(cryptonote::MAINNET);
+  ASSERT_TRUE(c.ok);
+  // starting the chain opened the parse gate, as on the test network
+  EXPECT_TRUE(pq::tx_parsing_enabled());
+  EXPECT_TRUE(c.bc().pq_permitted());
+  EXPECT_TRUE(c.bc().get_db().pq_table_available());
+  for (unsigned hf = 0; hf < 256; ++hf)
+    EXPECT_EQ(c.bc().pq_active(uint8_t(hf)), hf >= pq::HF_VERSION_PQ_PAYMENT) << hf;
+  cryptonote::Blockchain::pq_info info;
+  ASSERT_TRUE(c.bc().get_pq_info(info));
+  EXPECT_TRUE(info.permitted);
+  EXPECT_FALSE(info.active); // only the genesis block exists
+  EXPECT_EQ(info.activation_height, H);
+  EXPECT_EQ(info.balance, 0u);
+  EXPECT_EQ(info.notes, 0u);
+  EXPECT_EQ(info.blocks, 0u);
+}
+
+// Height H - 1 runs at fork version 18. A valid mainnet payment, and a deposit, are
+// refused there on every path, with nothing changed.
+TEST(pq_node, mainnet_refuses_pq_payments_and_deposits_before_the_activation_height)
+{
+  chain c(cryptonote::MAINNET);
+  ASSERT_TRUE(c.ok);
+  const uint8_t hf = c.bc().get_ideal_hard_fork_version(H - 1);
+  ASSERT_EQ(hf, 18);
+  ASSERT_EQ(c.bc().get_current_hard_fork_version(), 1); // the chain itself is at genesis
+
+  for (const char *name : {"mainnet.a8", "testnet.a8", "chain.a8"})
+  {
+    const blobdata blob = pq_tx_blob(pq::PROFILE_A8, read_file(name));
+    transaction tx;
+    crypto::hash txid;
+    ASSERT_TRUE(cryptonote::parse_and_validate_tx_from_blob(blob, tx, txid)) << name;
+    ASSERT_TRUE(tx.is_pq_payment());
+
+    // the transaction pool, by every way a transaction can arrive
+    for (cryptonote::relay_method method : {cryptonote::relay_method::none, cryptonote::relay_method::local,
+        cryptonote::relay_method::forward, cryptonote::relay_method::stem, cryptonote::relay_method::fluff})
+    {
+      transaction copy = tx;
+      cryptonote::tx_verification_context tvc{};
+      EXPECT_FALSE(c.pool().add_tx(copy, txid, blob, blob.size(), tvc, method, false, hf)) << name;
+      EXPECT_TRUE(tvc.m_verifivation_failed);
+      EXPECT_FALSE(tvc.m_added_to_pool);
+    }
+    // the block-level entry points: not active, and no PQ block can be opened, so a
+    // block at this height holding it is invalid
+    uint64_t miner_fee = 0;
+    EXPECT_EQ(c.bc().pq_check_tx(tx, hf, miner_fee), pq::verdict::NOT_ACTIVE) << name;
+    EXPECT_EQ(c.bc().pq_apply_tx(tx, hf, 0, miner_fee), pq::verdict::NO_BLOCK) << name;
+    pq::payment p;
+    blobdata storage;
+    EXPECT_EQ(c.bc().pq_parse_payment(tx, hf, p, storage), pq::verdict::NOT_ACTIVE) << name;
+    for (unsigned v = 0; v < pq::HF_VERSION_PQ_PAYMENT; ++v)
+      EXPECT_EQ(c.bc().pq_check_tx(tx, uint8_t(v), miner_fee), pq::verdict::NOT_ACTIVE) << v;
+  }
+  EXPECT_FALSE(c.bc().pq_begin_block(hf));
+
+  // A deposit is not taken into the pool or relayed (policy), and in a block before
+  // activation the marker means nothing: the miner may claim the whole declared fee,
+  // exactly as in every mainnet block so far.
+  transaction deposit = marked_transaction(5000000, 1000000);
+  cryptonote::tx_verification_context deposit_tvc{};
+  EXPECT_FALSE(c.pool().add_tx(deposit, deposit_tvc, cryptonote::relay_method::local, false, hf));
+  EXPECT_TRUE(deposit_tvc.m_invalid_input);
+  for (unsigned v = 0; v < pq::HF_VERSION_PQ_PAYMENT; ++v)
+  {
+    uint64_t miner_fee = 0;
+    EXPECT_EQ(c.bc().pq_apply_tx(deposit, uint8_t(v), 5000000, miner_fee), pq::verdict::OK) << v;
+    EXPECT_EQ(miner_fee, 5000000u) << v;
+    miner_fee = 0;
+    EXPECT_EQ(c.bc().pq_check_tx(deposit, uint8_t(v), miner_fee), pq::verdict::OK) << v;
+    EXPECT_EQ(miner_fee, 5000000u) << v;
+  }
+
+  EXPECT_EQ(c.pool().get_transactions_count(true), 0u);
+  cryptonote::Blockchain::pq_info info;
+  ASSERT_TRUE(c.bc().get_pq_info(info));
+  EXPECT_EQ(info.balance, 0u);
+  EXPECT_EQ(info.notes, 0u);
+  EXPECT_EQ(info.blocks, 0u);
+}
+
+// Height H runs at fork version 19: deposits credit the pool and a mainnet payment goes
+// through every PQ rule, which frames of the test network and regtest fail by their tag.
+// (The whole path of a mainnet payment, proof included, on the pool object the node
+// uses: pq_chain.deposit_pay_and_double_spend/2 in pq_payment.cpp.)
+TEST(pq_node, mainnet_applies_the_pq_rules_from_the_activation_height)
+{
+  chain c(cryptonote::MAINNET);
+  ASSERT_TRUE(c.ok);
+  const uint8_t hf = c.bc().get_ideal_hard_fork_version(H);
+  ASSERT_EQ(hf, pq::HF_VERSION_PQ_PAYMENT);
+  cryptonote::Blockchain::pq_info info;
+
+  const blobdata pay_blob = pq_tx_blob(pq::PROFILE_A8, read_file("mainnet.a8"));
+  const blobdata testnet_blob = pq_tx_blob(pq::PROFILE_A8, read_file("testnet.a8"));
+  const blobdata regtest_blob = pq_tx_blob(pq::PROFILE_A8, read_file("chain.a8"));
+  transaction pay, testnet, regtest;
+  crypto::hash pay_id, testnet_id;
+  ASSERT_TRUE(cryptonote::parse_and_validate_tx_from_blob(pay_blob, pay, pay_id));
+  ASSERT_TRUE(cryptonote::parse_and_validate_tx_from_blob(testnet_blob, testnet, testnet_id));
+  ASSERT_TRUE(cryptonote::parse_and_validate_tx_from_blob(regtest_blob, regtest));
+
+  // Past the network, fork, version, profile, length and header rules: the mainnet frame
+  // stops only because its root is not on this chain; the others at their tag.
+  uint64_t miner_fee = 0;
+  EXPECT_EQ(c.bc().pq_check_tx(pay, hf, miner_fee), pq::verdict::UNKNOWN_ANCHOR);
+  EXPECT_EQ(c.bc().pq_check_tx(testnet, hf, miner_fee), pq::verdict::BAD_HEADER);
+  EXPECT_EQ(c.bc().pq_check_tx(regtest, hf, miner_fee), pq::verdict::BAD_HEADER);
+  {
+    transaction copy = pay;
+    cryptonote::tx_verification_context tvc{};
+    EXPECT_FALSE(c.pool().add_tx(copy, pay_id, pay_blob, pay_blob.size(), tvc, cryptonote::relay_method::local, false, hf));
+    EXPECT_TRUE(tvc.m_verifivation_failed);
+    EXPECT_TRUE(tvc.m_no_drop_offense); // an unknown root happens in normal operation
+  }
+  {
+    transaction copy = testnet;
+    cryptonote::tx_verification_context tvc{};
+    EXPECT_FALSE(c.pool().add_tx(copy, testnet_id, testnet_blob, testnet_blob.size(), tvc, cryptonote::relay_method::local, false, hf));
+    EXPECT_TRUE(tvc.m_invalid_input);
+    EXPECT_FALSE(tvc.m_no_drop_offense);
+  }
+
+  // Block H: a PQ block opens; the two deposits that fund mainnet.a8 credit the pool and
+  // leave the miner only the rest of the fee; the note tree reaches the root the
+  // payment was proven against.
+  ASSERT_TRUE(c.bc().pq_begin_block(hf));
+  for (size_t i = 0; i < 2; ++i)
+  {
+    const pq::digest opening = hex32(MAINNET_OPENINGS[i]);
+    const uint64_t fee = MAINNET_AMOUNTS[i] + 700;
+    EXPECT_EQ(c.bc().pq_apply_tx(marked_transaction(fee, MAINNET_AMOUNTS[i], true, &opening), hf, fee, miner_fee), pq::verdict::OK);
+    EXPECT_EQ(miner_fee, 700u);
+  }
+  ASSERT_TRUE(c.bc().get_pq_info(info));
+  EXPECT_EQ(info.balance, 108u);
+  EXPECT_EQ(info.notes, 2u);
+  // inside the block that creates its root the payment cannot ride yet (as on testnet)
+  EXPECT_EQ(c.bc().pq_apply_tx(pay, hf, 0, miner_fee), pq::verdict::UNKNOWN_ANCHOR);
+  EXPECT_EQ(c.bc().pq_apply_tx(testnet, hf, 0, miner_fee), pq::verdict::BAD_HEADER);
+  // a deposit the fee does not cover makes the block invalid
+  {
+    const pq::digest opening = hex32(MAINNET_OPENINGS[0]);
+    EXPECT_EQ(c.bc().pq_apply_tx(marked_transaction(10, 61, true, &opening), hf, 10, miner_fee), pq::verdict::BAD_AMOUNT);
+  }
+  c.bc().pq_abort_block();
+  ASSERT_TRUE(c.bc().get_pq_info(info));
+  EXPECT_EQ(info.balance, 0u);
+  EXPECT_EQ(info.notes, 0u);
+}
+
+TEST(pq_node, mainnet_wallet_has_no_pq_functions_before_activation)
+{
+  {
+    // offline, so the wallet cannot see the fork: every PQ function is refused
+    tools::wallet2 wallet(cryptonote::MAINNET);
+    // a mainnet wallet must be able to step over PQ payments in blocks after activation
+    EXPECT_TRUE(pq::tx_parsing_enabled());
+    std::array<uint8_t, 32> opening{};
+    opening[0] = 1;
+    EXPECT_ANY_THROW(wallet.create_pq_deposit_transaction(1000000, opening, tools::fee_priority::Default, 0));
+    EXPECT_ANY_THROW(wallet.pq_create_keys());
+    EXPECT_ANY_THROW(wallet.pq_restore_keys(std::string(64, '1')));
+    EXPECT_FALSE(wallet.pq_has_keys());
+    EXPECT_ANY_THROW(wallet.pq_scan());
+  }
+  pq::testing_close_tx_parsing();
 }
 
 // ---------------------------------------------------------------------------------------

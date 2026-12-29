@@ -1,6 +1,6 @@
 # PQ payment test frames
 
-Public test vectors for the post-quantum (experimental, testnet only) payment verifier.
+Public test vectors for the post-quantum (experimental) payment verifier.
 They contain synthetic notes only: no real key, address or value.
 
 | File | Origin | Network tag |
@@ -9,6 +9,7 @@ They contain synthetic notes only: no real key, address or value.
 | `standalone.a9` | VEY Lab 06 R5 `evidence/`, unchanged; experimental profile | `SYNTH001` |
 | `chain.a8`, `chain-respend.a8`, `chain-dupout.a8`, `chain.json` | `tools/pq-fixtures/generate.py --duplicate-output` | `SYNTH001` |
 | `testnet.a8`, `testnet-respend.a8`, `testnet.json` | `tools/pq-fixtures/generate.py --name testnet --network VEYTEST1` | `VEYTEST1` (test network) |
+| `mainnet.a8`, `mainnet-respend.a8`, `mainnet.json` | `tools/pq-fixtures/generate.py --name mainnet --network VEYMAIN1` | `VEYMAIN1` (mainnet; synthetic notes, worth nothing) |
 
 The `.json` files list the deposits that fund a generated payment and the values a chain
 should end up with. `SHA256SUMS` covers every frame; the five lab frames have the same

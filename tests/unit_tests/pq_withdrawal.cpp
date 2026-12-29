@@ -269,8 +269,17 @@ TEST(pq_withdrawal, the_proof_binds_the_descriptor)
     EXPECT_EQ(memcmp(here.data(), bytes(m.blob) + pq::TX_PREFIX_LEN + pq::CONTEXT_AT, here.size()), 0);
     EXPECT_NE(here, testnet);
     EXPECT_NE(here, a9);
-    EXPECT_FALSE(pq::withdrawal_context(pq::network::MAINNET, pq::PROFILE_A8, m.descriptor.data(), here));
+    // mainnet has its own tag, so its own context for the same descriptor
+    std::array<uint8_t, pq::CONTEXT_LEN> mainnet, mainnet_a9;
+    ASSERT_TRUE(pq::withdrawal_context(pq::network::MAINNET, pq::PROFILE_A8, m.descriptor.data(), mainnet));
+    ASSERT_TRUE(pq::withdrawal_context(pq::network::MAINNET, pq::PROFILE_A9, m.descriptor.data(), mainnet_a9));
+    EXPECT_EQ(mainnet[0], pq::CONTEXT_WITHDRAWAL);
+    EXPECT_NE(mainnet, here);
+    EXPECT_NE(mainnet, testnet);
+    EXPECT_NE(mainnet, a9);
+    EXPECT_NE(mainnet, mainnet_a9);
     EXPECT_FALSE(pq::withdrawal_context(pq::network::STAGENET, pq::PROFILE_A8, m.descriptor.data(), here));
+    EXPECT_FALSE(pq::withdrawal_context(pq::network::UNDEFINED, pq::PROFILE_A8, m.descriptor.data(), here));
   }
   // nothing above changed the pool
   EXPECT_EQ(f.pool.balance(), DEPOSIT);
@@ -279,11 +288,24 @@ TEST(pq_withdrawal, the_proof_binds_the_descriptor)
   EXPECT_EQ(f.pool.check_payment(HF, bytes(m.blob), m.blob.size()), pq::verdict::OK);
 
   // Forbidden networks, whatever the fork version.
-  for (pq::network n : {pq::network::MAINNET, pq::network::STAGENET, pq::network::UNDEFINED})
+  for (pq::network n : {pq::network::STAGENET, pq::network::UNDEFINED})
   {
     pq::payment p;
     for (unsigned hf = 0; hf < 256; ++hf)
       EXPECT_EQ(pq::parse_payment(n, uint8_t(hf), bytes(m.blob), m.blob.size(), p), pq::verdict::NETWORK_FORBIDDEN);
+  }
+  // On mainnet this regtest withdrawal is not active before fork version 19 and has the
+  // wrong network tag from it on.
+  {
+    pq::payment p;
+    for (unsigned hf = 0; hf < 256; ++hf)
+    {
+      const pq::verdict v = pq::parse_payment(pq::network::MAINNET, uint8_t(hf), bytes(m.blob), m.blob.size(), p);
+      if (hf < HF)
+        EXPECT_EQ(v, pq::verdict::NOT_ACTIVE) << hf;
+      else
+        EXPECT_EQ(v, pq::verdict::BAD_HEADER) << hf;
+    }
   }
   pq::payment p;
   EXPECT_EQ(pq::parse_payment(pq::network::FAKECHAIN, HF - 1, bytes(m.blob), m.blob.size(), p), pq::verdict::NOT_ACTIVE);
@@ -322,7 +344,7 @@ TEST(pq_withdrawal, the_transaction_object_shows_the_output)
   cryptonote::get_blob_hash(m.blob, blob_hash);
 
   {
-    // gate closed (mainnet, stagenet): not a transaction
+    // gate closed (stagenet, or a process before it opens the gate): not a transaction
     transaction tx;
     EXPECT_FALSE(cryptonote::parse_and_validate_tx_from_blob(m.blob, tx));
     cryptonote::unprunable_summary_t summary;
@@ -444,13 +466,13 @@ TEST(pq_withdrawal, the_node_checks_the_output)
   EXPECT_EQ(c.bap.tx_pool.get_transactions_count(true), 0u);
 }
 
-TEST(pq_withdrawal, mainnet_node_refuses_withdrawals)
+TEST(pq_withdrawal, mainnet_and_stagenet_nodes_refuse_this_withdrawal)
 {
   const made &m = good();
   ASSERT_TRUE(m.ok);
   transaction tx;
   {
-    open_gate gate; // only to build the object; a mainnet process could not even parse it
+    open_gate gate; // only to build the object; a stagenet process could not even parse it
     ASSERT_TRUE(cryptonote::parse_and_validate_tx_from_blob(m.blob, tx));
   }
   for (cryptonote::network_type nettype : {cryptonote::MAINNET, cryptonote::STAGENET})
@@ -463,19 +485,38 @@ TEST(pq_withdrawal, mainnet_node_refuses_withdrawals)
       db->open(dir.string());
       ASSERT_TRUE(bap.blockchain.init(db, nettype, /*offline=*/true, nullptr, 0, nullptr));
       ASSERT_TRUE(bap.tx_pool.init());
-      EXPECT_FALSE(pq::tx_parsing_enabled());
+      const bool mainnet = nettype == cryptonote::MAINNET;
+      // a mainnet node opens the gate (PQ payments activate there); a stagenet node never
+      EXPECT_EQ(pq::tx_parsing_enabled(), mainnet);
       for (unsigned hf = 0; hf < 256; ++hf)
       {
         uint64_t miner_fee = 0;
-        EXPECT_EQ(bap.blockchain.pq_check_tx(tx, uint8_t(hf), miner_fee), pq::verdict::NETWORK_FORBIDDEN) << hf;
-        EXPECT_EQ(bap.blockchain.pq_apply_tx(tx, uint8_t(hf), 0, miner_fee), pq::verdict::NETWORK_FORBIDDEN) << hf;
+        const pq::verdict checked = bap.blockchain.pq_check_tx(tx, uint8_t(hf), miner_fee);
+        const pq::verdict applied = bap.blockchain.pq_apply_tx(tx, uint8_t(hf), 0, miner_fee);
+        if (!mainnet)
+        {
+          EXPECT_EQ(checked, pq::verdict::NETWORK_FORBIDDEN) << hf;
+          EXPECT_EQ(applied, pq::verdict::NETWORK_FORBIDDEN) << hf;
+        }
+        else
+        {
+          // before activation: not active; after: a regtest frame has the wrong tag
+          EXPECT_EQ(checked, hf < HF ? pq::verdict::NOT_ACTIVE : pq::verdict::BAD_HEADER) << hf;
+          // no PQ block is open, so nothing can be applied
+          EXPECT_EQ(applied, pq::verdict::NO_BLOCK) << hf;
+        }
       }
-      transaction copy = tx;
-      cryptonote::tx_verification_context tvc{};
-      EXPECT_FALSE(bap.tx_pool.add_tx(copy, tvc, cryptonote::relay_method::local, false, 19));
-      EXPECT_TRUE(tvc.m_verifivation_failed);
+      for (uint8_t hf : {uint8_t(HF - 1), uint8_t(HF)})
+      {
+        transaction copy = tx;
+        cryptonote::tx_verification_context tvc{};
+        EXPECT_FALSE(bap.tx_pool.add_tx(copy, tvc, cryptonote::relay_method::local, false, hf));
+        EXPECT_TRUE(tvc.m_verifivation_failed);
+      }
+      EXPECT_EQ(bap.tx_pool.get_transactions_count(true), 0u);
       bap.tx_pool.deinit();
       bap.blockchain.deinit();
+      pq::testing_close_tx_parsing();
     }
     boost::system::error_code ec;
     boost::filesystem::remove_all(dir, ec);

@@ -26,17 +26,19 @@
 // STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF
 // THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
-// Tests for the post-quantum (experimental, testnet only) payment rules.
+// Tests for the post-quantum (experimental) payment rules.
 //
 // The frames under tests/data/pq are public test vectors:
 //   pilot.a8, two.a8, padded.a8, capacity.a8, standalone.a9
 //       saved by VEY Lab 06 R5, proven against synthetic trees (regtest network tag);
 //   chain.a8, chain-respend.a8, chain-dupout.a8 (regtest tag),
-//   testnet.a8, testnet-respend.a8 (testnet tag)
+//   testnet.a8, testnet-respend.a8 (testnet tag),
+//   mainnet.a8, mainnet-respend.a8 (mainnet tag)
 //       made with tools/pq-fixtures/generate.py: a payment whose two input notes are
 //       public deposits, a second valid payment spending the same two notes, and a
 //       third valid payment creating the same two output commitments as the first.
 
+#include <algorithm>
 #include <cstdio>
 #include <fstream>
 #include <iterator>
@@ -144,6 +146,16 @@ namespace
     {{"bbc62f03ed810b62a418a411ae07efb8a27d8031ddd7cd929eda2d1021126fdd", "78494835894d436870ae4bb4dd66359b6ecb8a2ee257332711041fc5e9755ced"}},
     7
   };
+  // tests/data/pq/mainnet.json
+  const scenario MAINNET = {
+    "mainnet.a8", "mainnet-respend.a8",
+    {{ {"bc3b432db96b9c01696e64454bccb77bb4e95dfc4d1f3abcfc25777fbc612666", 61},
+       {"1faf593f88e8c185061beda2392120bfe2e5996a5dd53a6f4e5e73e389f35413", 47} }},
+    "2f7ba49c9d032a12fc125476d1a92761fece12e918f8dfb42bdb300f37159750",
+    {{"d73c0ee559d4fa72ebb1ae069a0bd7625d74f9fc4a8595efbabfd98beb9eaf63", "8abc82b6f107255b781bb8f960cef092197a4dd4903229a2971a15ae1ec7b4fe"}},
+    {{"3c48a947472eeb0a879efe1b64763e9edfec74e838b2097fbd4011eba8180ff2", "64c5b693cde1df395bfb2275bcd5851c5490e4ba20220c7832e86a019d8039ee"}},
+    7
+  };
 
   // One block holding the scenario's two deposits.
   void fund(pool_state &pool, const scenario &s)
@@ -168,24 +180,24 @@ namespace
 }
 
 // ---------------------------------------------------------------------------------
-// Mainnet
+// Stagenet: never
 // ---------------------------------------------------------------------------------
 
-TEST(pq_payment, mainnet_has_no_activation)
+TEST(pq_payment, stagenet_has_no_activation)
 {
-  EXPECT_FALSE(pq::activation(network::MAINNET).has_value());
   EXPECT_FALSE(pq::activation(network::STAGENET).has_value());
   EXPECT_FALSE(pq::activation(network::UNDEFINED).has_value());
-  EXPECT_FALSE(pq::network_permitted(network::MAINNET));
-  EXPECT_EQ(pq::network_tag(network::MAINNET), nullptr);
+  EXPECT_FALSE(pq::network_permitted(network::STAGENET));
+  EXPECT_FALSE(pq::network_permitted(network::UNDEFINED));
+  EXPECT_EQ(pq::network_tag(network::STAGENET), nullptr);
+  EXPECT_EQ(pq::network_tag(network::UNDEFINED), nullptr);
   for (unsigned hf = 0; hf <= 255; ++hf)
   {
-    EXPECT_FALSE(pq::is_active(network::MAINNET, static_cast<uint8_t>(hf)));
     EXPECT_FALSE(pq::is_active(network::STAGENET, static_cast<uint8_t>(hf)));
     EXPECT_FALSE(pq::is_active(network::UNDEFINED, static_cast<uint8_t>(hf)));
   }
-  EXPECT_FALSE(pq::profile_enabled(network::MAINNET, pq::PROFILE_A8));
-  EXPECT_FALSE(pq::profile_enabled(network::MAINNET, pq::PROFILE_A9));
+  EXPECT_FALSE(pq::profile_enabled(network::STAGENET, pq::PROFILE_A8));
+  EXPECT_FALSE(pq::profile_enabled(network::STAGENET, pq::PROFILE_A9));
   // cryptonote::network_type values as the node passes them
   EXPECT_EQ(pq::network_from_node(0), network::MAINNET);
   EXPECT_EQ(pq::network_from_node(1), network::TESTNET);
@@ -195,15 +207,16 @@ TEST(pq_payment, mainnet_has_no_activation)
     EXPECT_EQ(pq::network_from_node(static_cast<uint8_t>(raw)), network::UNDEFINED);
 }
 
-// Frames that are fully valid on a test network are refused on mainnet at every fork
-// version, by every entry point, and leave a mainnet pool untouched.
-TEST(pq_payment, mainnet_rejects_valid_payments)
+// Frames that are fully valid on their own network are refused on stagenet at every fork
+// version, by every entry point, and leave a stagenet pool untouched.
+TEST(pq_payment, stagenet_rejects_valid_payments)
 {
-  const std::vector<std::string> frames = {"pilot.a8", "two.a8", "padded.a8", "capacity.a8", "standalone.a9", "chain.a8", "testnet.a8"};
+  const std::vector<std::string> frames = {"pilot.a8", "two.a8", "padded.a8", "capacity.a8", "standalone.a9", "chain.a8", "testnet.a8", "mainnet.a8"};
   ASSERT_EQ(stateless(network::FAKECHAIN, HF, tx_from_file("chain.a8")), verdict::OK);
   ASSERT_EQ(stateless(network::TESTNET, HF, tx_from_file("testnet.a8")), verdict::OK);
+  ASSERT_EQ(stateless(network::MAINNET, HF, tx_from_file("mainnet.a8")), verdict::OK);
 
-  for (network net : {network::MAINNET, network::STAGENET, network::UNDEFINED})
+  for (network net : {network::STAGENET, network::UNDEFINED})
   {
     pool_state pool(net);
     const digest empty_root = pool.root();
@@ -219,9 +232,9 @@ TEST(pq_payment, mainnet_rejects_valid_payments)
         EXPECT_EQ(pool.begin_block(v), verdict::NETWORK_FORBIDDEN);
         EXPECT_EQ(add(pool, blob), verdict::NETWORK_FORBIDDEN);
       }
-      // A payment parsed on a test network cannot be handed to mainnet for the proof step.
+      // A payment parsed on another network cannot be handed to stagenet for the proof step.
       pq::payment p;
-      const network home = name == "testnet.a8" ? network::TESTNET : network::FAKECHAIN;
+      const network home = name == "testnet.a8" ? network::TESTNET : name == "mainnet.a8" ? network::MAINNET : network::FAKECHAIN;
       ASSERT_EQ(pq::parse_payment(home, HF, blob.data(), blob.size(), p), verdict::OK) << name;
       EXPECT_EQ(pq::verify_payment_proof(net, p), verdict::NETWORK_FORBIDDEN) << name;
       EXPECT_FALSE(pool.regtest_seed_anchor(p.anchor, 1000));
@@ -237,6 +250,86 @@ TEST(pq_payment, mainnet_rejects_valid_payments)
     EXPECT_EQ(pool.root(), empty_root);
     EXPECT_FALSE(pool.is_anchor(empty_root));
   }
+}
+
+// ---------------------------------------------------------------------------------
+// Mainnet: from MAINNET_PQ_ACTIVATION_HEIGHT (fork version 19), A8 only, its own tag
+// ---------------------------------------------------------------------------------
+
+TEST(pq_payment, mainnet_activation_entry)
+{
+  const auto mainnet = pq::activation(network::MAINNET);
+  ASSERT_TRUE(mainnet.has_value());
+  EXPECT_EQ(mainnet->version, 19);
+  EXPECT_EQ(mainnet->height, pq::MAINNET_PQ_ACTIVATION_HEIGHT);
+  EXPECT_EQ(mainnet->threshold, 0);
+  EXPECT_TRUE(pq::network_permitted(network::MAINNET));
+  for (unsigned hf = 0; hf <= 255; ++hf)
+    EXPECT_EQ(pq::is_active(network::MAINNET, static_cast<uint8_t>(hf)), hf >= 19) << hf;
+  EXPECT_TRUE(pq::profile_enabled(network::MAINNET, pq::PROFILE_A8));
+  EXPECT_FALSE(pq::profile_enabled(network::MAINNET, pq::PROFILE_A9));
+  EXPECT_FALSE(pq::profile_enabled(network::MAINNET, 7));
+  ASSERT_NE(pq::network_tag(network::MAINNET), nullptr);
+  EXPECT_EQ(std::string(pq::network_tag(network::MAINNET)), "VEYMAIN1");
+  // one tag per network, never shared
+  EXPECT_NE(std::string(pq::network_tag(network::MAINNET)), std::string(pq::network_tag(network::TESTNET)));
+  EXPECT_NE(std::string(pq::network_tag(network::MAINNET)), std::string(pq::network_tag(network::FAKECHAIN)));
+  EXPECT_NE(std::string(pq::network_tag(network::TESTNET)), std::string(pq::network_tag(network::FAKECHAIN)));
+}
+
+// Before fork version 19 a mainnet frame is refused exactly as a test-network frame is
+// before its fork: NOT_ACTIVE, before the header or the proof is looked at, and the pool
+// takes no state change.
+TEST(pq_payment, mainnet_inactive_before_the_fork)
+{
+  const std::vector<uint8_t> blob = tx_from_file(MAINNET.frame);
+  for (unsigned hf = 0; hf < HF; ++hf)
+    EXPECT_EQ(parse(network::MAINNET, static_cast<uint8_t>(hf), blob), verdict::NOT_ACTIVE) << hf;
+  EXPECT_EQ(parse(network::MAINNET, HF, blob), verdict::OK);
+  EXPECT_EQ(stateless(network::MAINNET, HF, blob), verdict::OK);
+  pool_state pool(network::MAINNET);
+  EXPECT_EQ(check(pool, blob, HF - 1), verdict::NOT_ACTIVE);
+  EXPECT_EQ(pool.begin_block(HF - 1), verdict::NOT_ACTIVE);
+  EXPECT_EQ(pool.add_deposit(from_hex(MAINNET.deposits[0].opening), 61), verdict::NO_BLOCK);
+  EXPECT_EQ(pool.balance(), 0u);
+  EXPECT_EQ(pool.note_count(), 0u);
+}
+
+// A frame made for one network is refused on every other one, mainnet included, and
+// moving a frame by rewriting its tag breaks the proof.
+TEST(pq_payment, mainnet_and_other_networks_refuse_each_others_frames)
+{
+  const std::vector<uint8_t> mainnet = tx_from_file("mainnet.a8");
+  const std::vector<uint8_t> testnet = tx_from_file("testnet.a8");
+  const std::vector<uint8_t> regtest = tx_from_file("chain.a8");
+  EXPECT_EQ(stateless(network::MAINNET, HF, mainnet), verdict::OK);
+  EXPECT_EQ(stateless(network::TESTNET, HF, mainnet), verdict::BAD_HEADER);
+  EXPECT_EQ(stateless(network::FAKECHAIN, HF, mainnet), verdict::BAD_HEADER);
+  EXPECT_EQ(stateless(network::MAINNET, HF, testnet), verdict::BAD_HEADER);
+  EXPECT_EQ(stateless(network::MAINNET, HF, regtest), verdict::BAD_HEADER);
+  for (const char *name : LAB_A8)
+    EXPECT_EQ(stateless(network::MAINNET, HF, tx_from_file(name)), verdict::BAD_HEADER) << name;
+  // the experimental profile is refused on mainnet before its header is read
+  EXPECT_EQ(parse(network::MAINNET, HF, tx_from_file(LAB_A9)), verdict::PROFILE_DISABLED);
+
+  // A test-network frame relabelled for mainnet: the header now parses, the proof fails.
+  std::vector<uint8_t> to_mainnet = testnet;
+  std::copy_n("VEYMAIN1", 8, to_mainnet.begin() + pq::TX_PREFIX_LEN + 8);
+  EXPECT_EQ(parse(network::MAINNET, HF, to_mainnet), verdict::OK);
+  EXPECT_EQ(stateless(network::MAINNET, HF, to_mainnet), verdict::BAD_PROOF);
+  // And the other way round.
+  std::vector<uint8_t> to_testnet = mainnet;
+  std::copy_n("VEYTEST1", 8, to_testnet.begin() + pq::TX_PREFIX_LEN + 8);
+  EXPECT_EQ(parse(network::TESTNET, HF, to_testnet), verdict::OK);
+  EXPECT_EQ(stateless(network::TESTNET, HF, to_testnet), verdict::BAD_PROOF);
+  std::vector<uint8_t> to_regtest = mainnet;
+  std::copy_n("SYNTH001", 8, to_regtest.begin() + pq::TX_PREFIX_LEN + 8);
+  EXPECT_EQ(stateless(network::FAKECHAIN, HF, to_regtest), verdict::BAD_PROOF);
+
+  // A mainnet pool funded exactly like the test network's refuses the testnet payment.
+  pool_state pool(network::MAINNET);
+  fund(pool, TESTNET);
+  EXPECT_EQ(check(pool, testnet), verdict::BAD_HEADER);
 }
 
 // ---------------------------------------------------------------------------------
@@ -483,9 +576,9 @@ class pq_chain : public ::testing::TestWithParam<int> {};
 
 TEST_P(pq_chain, deposit_pay_and_double_spend)
 {
-  const bool testnet = GetParam() == 1;
-  const scenario &s = testnet ? TESTNET : CHAIN;
-  const network net = testnet ? network::TESTNET : network::FAKECHAIN;
+  const bool testnet = GetParam() != 0; // a network without the regtest seed anchor
+  const scenario &s = GetParam() == 2 ? MAINNET : GetParam() == 1 ? TESTNET : CHAIN;
+  const network net = GetParam() == 2 ? network::MAINNET : GetParam() == 1 ? network::TESTNET : network::FAKECHAIN;
   const std::vector<uint8_t> pay = tx_from_file(s.frame);
   const std::vector<uint8_t> respend = tx_from_file(s.respend);
 
@@ -567,7 +660,7 @@ TEST_P(pq_chain, deposit_pay_and_double_spend)
   EXPECT_EQ(check(pool, pay), verdict::UNKNOWN_ANCHOR);
 }
 
-INSTANTIATE_TEST_SUITE_P(networks, pq_chain, ::testing::Values(0, 1));
+INSTANTIATE_TEST_SUITE_P(networks, pq_chain, ::testing::Values(0, 1, 2));
 
 TEST(pq_pool, abort_block_changes_nothing)
 {
