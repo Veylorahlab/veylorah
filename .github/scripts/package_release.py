@@ -2,8 +2,8 @@
 """Finish a staged release directory on its native runner: sign (macOS), checksum, archive.
 
 usage: package_release.py --stage DIR --platform NAME --out DIR
-  DIR is the staged directory veylorah-v17-24000-<platform>/ produced by stage_release.sh.
-Writes <out>/veylorah-v17-24000-<platform>.{zip|tar.gz} and a matching .sha256 file.
+  DIR is the staged directory veylorah-v0.20.0.0-<platform>/ produced by stage_release.sh.
+Writes <out>/veylorah-v0.20.0.0-<platform>.{zip|tar.gz} and a matching .sha256 file.
 """
 import argparse, hashlib, os, pathlib, subprocess, sys, tarfile, zipfile
 
@@ -18,7 +18,7 @@ Contents
   SOURCE-HASH.txt, BUILD-INFO.txt   exact source commit and build record
 
 Everything is statically linked; there is nothing to install.
-Verify:   bin/veylorahd --version      (expect v0.19.0.0-beta.3.1-481e65997)
+Verify:   bin/veylorahd --version      (expect v0.20.0.0)
           python3 tools/release-check.py --bin bin
 Always create a fresh Veylorah wallet; do not reuse a seed from another chain.
 {extra}"""

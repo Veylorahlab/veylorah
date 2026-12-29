@@ -4,7 +4,7 @@
 # Runs inside the build container; the native job later signs (macOS), checksums and archives.
 set -euo pipefail
 HOST=$1; PLAT=$2; SRC=$(cd "$3" && pwd); OUT=$4
-NAME="veylorah-v17-24000-$PLAT"
+NAME="veylorah-v0.20.0.0-$PLAT"
 B="$SRC/build/$HOST/release"
 EXT=""; [[ $HOST == *mingw32 ]] && EXT=".exe"
 EXES=(veylorahd veylorah-wallet-cli veylorah-wallet-rpc veylorah_release_check veylorah-blockchain-import veylorah-blockchain-export)
@@ -43,7 +43,7 @@ COMMIT=$(git -C "$SRC" rev-parse HEAD)
   echo "Veylorah FCMP++ mainnet release, v17 at block 24000, v18 at 24720 -- $PLAT build"
   echo
   echo "source-commit: $COMMIT"
-  echo "source-tag:    v0.19.0.0-fcmp24000"
+  echo "source-tag:    v0.20.0.0"
   echo "git tree:      $(git -C "$SRC" rev-parse 'HEAD^{tree}')"
   echo "src/ tree:     $(git -C "$SRC" rev-parse HEAD:src)"
   echo "launch manifest sha256: $(sha256sum "$SRC/mainnet/launch-manifest.json" | cut -c1-64)"

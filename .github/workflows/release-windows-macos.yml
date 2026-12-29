@@ -1,7 +1,7 @@
 name: release/windows-macos
 
 # Builds the Windows (x86_64) and macOS (arm64, x86_64) packages of the FCMP++ release
-# (tag v0.19.0.0-fcmp24000) from exactly that source commit, tests them on native runners and
+# (tag v0.20.0.0) from exactly that source commit, tests them on native runners and
 # uploads them as workflow artifacts. It never publishes a release and never creates a tag.
 
 on:
@@ -16,9 +16,9 @@ permissions:
   contents: read
 
 env:
-  SOURCE_COMMIT: 481e65997824ec7e0fb57c4827b96cb76b599e35
-  SOURCE_TAG: v0.19.0.0-fcmp24000
-  EXPECTED_VERSION: v0.19.0.0-beta.3.1-481e65997
+  SOURCE_COMMIT: 36b31aa7284aaef3a801e8ef152124c3375dfd98
+  SOURCE_TAG: v0.20.0.0
+  EXPECTED_VERSION: v0.20.0.0
   APT_SET_CONF: |
     tee -a /etc/apt/apt.conf.d/80-custom << EOF
     Acquire::Retries "3";
@@ -192,7 +192,7 @@ jobs:
           name: staged-${{ matrix.platform }}
           path: staged
       - name: sign (macOS), checksum and archive
-        run: ${{ matrix.py }} -I .github/scripts/package_release.py --stage staged/veylorah-v17-24000-${{ matrix.platform }} --platform ${{ matrix.platform }} --out dist
+        run: ${{ matrix.py }} -I .github/scripts/package_release.py --stage staged/veylorah-v0.20.0.0-${{ matrix.platform }} --platform ${{ matrix.platform }} --out dist
       - name: extract the archive and verify SHA256SUMS
         run: |
           set -e
@@ -227,6 +227,6 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: veylorah-v17-24000-${{ matrix.platform }}
+          name: veylorah-v0.20.0.0-${{ matrix.platform }}
           path: dist
           if-no-files-found: error
