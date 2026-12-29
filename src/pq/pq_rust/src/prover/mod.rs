@@ -36,6 +36,11 @@ pub mod ffi;
 mod joint;
 #[cfg(test)]
 mod tests;
+// The post-quantum soundness kit (docs/pq-soundness-kit.md): tests only, all #[ignore]d,
+// run by contrib/pq-soundness/run-all.sh.
+#[cfg(test)]
+#[path = "../../../../../contrib/pq-soundness/kit/mod.rs"]
+mod soundness_kit;
 
 type ProverConfig = StarkConfig<joint::Joint, E, C>;
 
