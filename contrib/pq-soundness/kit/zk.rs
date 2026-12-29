@@ -66,7 +66,8 @@ fn kit_zk_sanity() {
     //    but the test checks the top bit and the low byte for gross bias only.
     let mut worst: f64 = 0.0;
     for (k, proof) in p.iter().enumerate() {
-        let rows: Vec<&Vec<F>> = proof.opening_proof.1.input_openings.iter().map(|o| &o.opened_values[1][0]).collect();
+        // input opening 1 is the trace batch; one opened row (40 values) per query
+        let rows: Vec<&Vec<F>> = proof.opening_proof.1.input_openings[1].opened_values.iter().map(|q| &q[0]).collect();
         for col in 0..40 {
             let vals: Vec<u64> = rows.iter().map(|r| r[col].as_canonical_u64()).collect();
             let top = vals.iter().filter(|v| **v > F::ORDER_U64 / 2).count() as f64 / vals.len() as f64;
