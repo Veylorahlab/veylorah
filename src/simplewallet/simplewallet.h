@@ -178,6 +178,7 @@ namespace cryptonote
     bool sweep_single(const std::vector<std::string> &args);
     bool sweep_unmixable(const std::vector<std::string> &args);
     bool pq_deposit(const std::vector<std::string> &args);
+    bool pq_available();
     bool pq_ensure_keys();
     bool pq_address(const std::vector<std::string> &args);
     bool pq_seed(const std::vector<std::string> &args);

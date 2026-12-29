@@ -984,8 +984,8 @@ namespace tools
     return true;
   }
   //------------------------------------------------------------------------------------------------------------------------------
-  // Post-quantum (experimental, testnet only) notes. wallet2 refuses all of it on mainnet
-  // and stagenet.
+  // Post-quantum (experimental) notes. wallet2 refuses all of it on stagenet, and on
+  // mainnet before the PQ activation height.
   bool wallet_rpc_server::on_pq_create_keys(const wallet_rpc::COMMAND_RPC_PQ_CREATE_KEYS::request& req, wallet_rpc::COMMAND_RPC_PQ_CREATE_KEYS::response& res, epee::json_rpc::error& er, const connection_context *ctx)
   {
     CHECK_IF_RESTRICTED_BACKGROUND_SYNCING();

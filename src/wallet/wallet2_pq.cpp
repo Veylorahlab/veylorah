@@ -98,11 +98,22 @@ namespace
   }
 }
 //----------------------------------------------------------------------------------------------------
-pq::network wallet2::pq_require_network() const
+pq::network wallet2::pq_require_network()
 {
   const pq::network net = pq::network_from_node(static_cast<uint8_t>(m_nettype));
   THROW_WALLET_EXCEPTION_IF(!pq::network_permitted(net), error::wallet_internal_error,
-    "Post-quantum payments exist on the test network and regtest only");
+    "Post-quantum payments (experimental) do not exist on this network");
+  // On mainnet every PQ function waits for the fork: no keys, deposits, scans or
+  // payments before the daemon's chain has reached the PQ activation height.
+  if (net == pq::network::MAINNET)
+  {
+    bool active = false;
+    try { active = use_fork_rules(pq::HF_VERSION_PQ_PAYMENT, 0); }
+    catch (...) { active = false; }
+    THROW_WALLET_EXCEPTION_IF(!active, error::wallet_internal_error,
+      "Post-quantum payments (experimental) are not active on mainnet yet: they start at block "
+      + std::to_string(pq::MAINNET_PQ_ACTIVATION_HEIGHT) + " (needs a connected, synchronised daemon)");
+  }
   return net;
 }
 //----------------------------------------------------------------------------------------------------

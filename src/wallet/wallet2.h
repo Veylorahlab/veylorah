@@ -1873,7 +1873,7 @@ private:
     bool m_hash_rooted;
     crypto::secret_key m_carrot_master_secret;
     crypto::secret_key m_carrot_prove_spend_key;
-    pq::network pq_require_network() const;
+    pq::network pq_require_network();
     crypto::hash pq_build_and_send(const pq_state &state, const std::string &recipient_hex, uint64_t pay, uint64_t out_of_pool,
       const std::function<std::vector<uint8_t>(const std::array<uint8_t, 32> &first_tag)> &make_descriptor, pq_sent *sent);
 
