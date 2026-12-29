@@ -192,7 +192,29 @@ run of that step (with the cross check of section 11).
 
 ### 5.2 Complete run on GitHub
 
-<<FULL>>
+Workflow run [52576622431](https://github.com/Veylorahlab/veylorah/actions/runs/52576622431)
+(full mode, commit e54dd0b, 4-core `ubuntu-24.04` runners), and fuzz-only run
+[52591740584](https://github.com/Veylorahlab/veylorah/actions/runs/52591740584) for
+`verify_mutated` after the harness fix below.
+
+| Job | Result | Numbers |
+|---|---|---|
+| core | PASS | crate tests and every bit of one A8 frame (393,216 verifications); 12 honest proofs (both profiles, both networks); 442,368 cell mutations, 0 outside the reviewed list; 2,856 pairs in 216 groups, 0 second witnesses; constraint removal 43 of 43 variants caught, F06 forgery under a variant refused by the real verifier; 33 frame forgeries; withdrawal; 67,252 proof words re-encoded, 0 accepted; 42 splices; 96 cross checks; 126 wrong shapes, 0 panic paths; ZK structure and sanity; security bits as in section 7; Plonky3 pin and 0.8.0 cross check |
+| binding-bytes | PASS | 1,755,648 byte changes (every byte of all 12 saved frames, three changes each): all refused |
+| local-uniqueness (2 shards) | PASS | 3,327 blocks of 2 and 12 rows (291,738 constrained cells): 28 first-order directions (the output-note hashes, section 13 item 2), 0 exact second witnesses |
+| mutated-proofs (4 shards) | PASS | 176 changed witnesses really proven (A8: every column, every kind of row; A9: every column): 116 refused, 0 accepted; 60 changes of free cells give valid proofs of the same statement |
+| forgery-proofs 0/2 (A8) | PASS | 18 of 18 forged A8 payments refused |
+| forgery-proofs 1/2 (A9) | PASS | 18 of 18 forged A9 payments refused; every one breaks a constraint |
+| fuzz (6 jobs, 4 h each) | running at the time of writing | frame_decode and verify_arbitrary in run 52576622431; verify_mutated in run 52591740584 |
+| determinism | runs after the fuzzing | replays every corpus of the run |
+
+**The first complete run found a bug in the kit, not in the verifier.** `verify_mutated` run 2
+stopped after 56,061 executions on a panic in the kit's input decoder (`harness/src/lib.rs`,
+`from_edits`): an edit that set a byte of the length prefix followed by a delete made the
+decoder index past the frame before the verifier was called. The verifier refuses that frame
+normally (Encoding). The decoder now clamps positions to the frame, the input is a seed of
+the target, and `verify_mutated` was run again in full.
+
 
 ## 6. Forgery cases
 
