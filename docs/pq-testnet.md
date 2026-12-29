@@ -1,5 +1,10 @@
 # Post-quantum payments (experimental, testnet only)
 
+> On the branch `mainnet/pq-activation` mainnet gets these payments at
+> `pq::MAINNET_PQ_ACTIVATION_HEIGHT` (network tag `VEYMAIN1`, A8 only); the "Mainnet"
+> section below describes `testnet-unified`. See
+> [mainnet-pq-activation.md](mainnet-pq-activation.md).
+
 Status: the verifier and its consensus rules (phase 1, described here) are wired into the
 node on the branch `testnet-unified`, with deposits, withdrawals and a wallet for PQ notes
 (phase 2); see [testnet-unified.md](testnet-unified.md) for the node side, how to build,

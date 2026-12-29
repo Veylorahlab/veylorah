@@ -124,6 +124,11 @@ ordinary Rust libraries joined in `src/veylorah_rust`, which is the only static 
 
 ## Mainnet cannot have it
 
+> **On the branch `mainnet/pq-activation` this section no longer applies.** There mainnet
+> gets fork version 19 at `pq::MAINNET_PQ_ACTIVATION_HEIGHT` with its own network tag,
+> and only stagenet keeps the guarantees below. See
+> [mainnet-pq-activation.md](mainnet-pq-activation.md).
+
 Each of these holds on its own.
 
 1. **No fork entry.** The mainnet and stagenet tables end at version 18. `hardforks.cpp`
