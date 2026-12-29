@@ -7656,6 +7656,32 @@ bool simple_wallet::pq_deposit(const std::vector<std::string> &args_)
 }
 //----------------------------------------------------------------------------------------------------
 // Post-quantum (experimental) notes.
+bool simple_wallet::pq_available()
+{
+  // The test network and regtest, and mainnet from the PQ activation height on. Never
+  // stagenet.
+  const cryptonote::network_type nettype = m_wallet->nettype();
+  if (nettype == cryptonote::TESTNET || nettype == cryptonote::FAKECHAIN)
+    return true;
+  if (nettype != cryptonote::MAINNET)
+  {
+    fail_msg_writer() << tr("Post-quantum payments (experimental) do not exist on this network.");
+    return false;
+  }
+  bool active = false;
+  try { active = try_connect_to_daemon(true) && m_wallet->use_fork_rules(pq::HF_VERSION_PQ_PAYMENT, 0); }
+  catch (...) { active = false; }
+  if (!active)
+  {
+    fail_msg_writer() << boost::format(tr("Post-quantum payments (experimental) are not active on mainnet yet. They start at block %u; "
+      "this needs a connected, synchronised daemon.")) % pq::MAINNET_PQ_ACTIVATION_HEIGHT;
+    return false;
+  }
+  message_writer(console_color_yellow, false) << tr("Post-quantum payments are experimental. They have not had an independent "
+    "review; do not put more into the PQ pool than you can afford to lose.");
+  return true;
+}
+//----------------------------------------------------------------------------------------------------
 bool simple_wallet::pq_ensure_keys()
 {
   if (!pq_available())
