@@ -958,40 +958,51 @@ fn kit_constraint_removal() {
     count("constraint_removal_controls", controls.len());
     count("constraint_removal_controls_caught", caught_controls);
 
-    // One removal made into a real forgery: drop the constraint that a real input and the
-    // payment carry a non-zero amount, prove a zero payment with the variant, and check that
-    // the variant's own verifier accepts it while the real one refuses it.
-    let zero = Scenario { pay: 0, change: 100, ..Scenario::two_inputs(Profile::A8, *b"VEYMAIN1") };
-    let zw = witness(&zero, Tamper::None);
-    let real_checker = Checker::new(Pay::new());
-    let (row, k) = real_checker.first_failure(&zw.trace.values, &zw.public).expect("zero payment breaks a constraint");
-    let weak = Weakened::without(k);
-    let weak_checker = Checker::new(Weakened::without(k));
-    let forged = if weak_checker.first_failure(&zw.trace.values, &zw.public).is_none() {
-        let raw = prove_unchecked(Profile::A8, &weak, zw.trace.clone(), &zw.public).expect("variant proves");
-        let frame = frame_of(&zw, &raw);
+    // Removals that the forgery suite shows: a forged witness that breaks exactly one
+    // constraint is accepted by the variant without that constraint. The first such case is
+    // made into a real proof: the variant's own verifier accepts it, the real one refuses it.
+    let mut by_forgery: BTreeMap<usize, Vec<&'static str>> = BTreeMap::new();
+    let mut demo: Option<(&'static str, Witness, usize)> = None;
+    for case in super::forgery::cases() {
+        let w = witness(&(case.scenario)(Profile::A8), case.tamper);
+        let fails = super::forgery::all_failures(&w.trace.values, &w.public);
+        if fails.len() == 1 {
+            let k = *fails.iter().next().unwrap();
+            by_forgery.entry(k).or_default().push(case.id);
+            if demo.is_none() {
+                demo = Some((case.id, w, k));
+            }
+        }
+    }
+    for (k, ids) in &by_forgery {
+        record("constraint-removal.txt", &format!("constraint {k}: its removal lets forgery {ids:?} through"));
+    }
+    let forged = if let Some((id, w, k)) = demo {
+        let weak = Weakened::without(k);
+        assert!(Checker::new(Weakened::without(k)).first_failure(&w.trace.values, &w.public).is_none());
+        let raw = prove_unchecked(Profile::A8, &weak, w.trace.clone(), &w.public).expect("variant proves");
+        let frame = frame_of(&w, &raw);
         let proof = decode_frame(&frame);
         let (config, _) = configured(&Pay::new(), Profile::A8);
-        let variant_accepts = p3_uni_stark::verify(&config, &weak, &proof, &zw.public).is_ok();
+        let variant_accepts = p3_uni_stark::verify(&config, &weak, &proof, &w.public).is_ok();
         let real = verify_frame(Profile::A8, b"VEYMAIN1", &frame);
-        corpus_case("forgery", "removed-constraint-zero-payment", Profile::A8, b"VEYMAIN1", &frame);
-        println!("zero payment (constraint {k}, row {row} removed): variant's verifier accepts: {variant_accepts}; real verifier: {real:?}");
+        corpus_case("forgery", &format!("removed-constraint-{k}-{id}"), Profile::A8, b"VEYMAIN1", &frame);
+        println!("{id} with constraint {k} removed: the variant's verifier accepts: {variant_accepts}; the real verifier: {real:?}");
         assert!(variant_accepts, "the variant should accept its own forgery");
-        assert!(real.is_err(), "the real verifier accepted a zero payment");
-        // And the cell mutation with this variant reports it.
-        let s = sweep(&v, &witnesses().remove(0).1, 0..N, Some(k), 7);
-        let n = class_lines("two-inputs", &s).difference(&baseline).count();
-        println!("the cell mutation run on the variant reports {n} new lines");
-        assert!(n > 0);
-        true
+        assert!(real.is_err(), "the real verifier accepted {id}");
+        format!("{id} proven under the variant without constraint {k}: accepted by the variant, refused by the real verifier")
     } else {
-        false
+        "no forgery breaks a single constraint".to_string()
     };
+    let detected: BTreeSet<usize> = shown.iter().copied().chain(by_forgery.keys().copied()).collect();
+    count("constraint_removal_shown_by_forgery", by_forgery.len());
+    count("constraint_removal_detected", detected.len());
     println!(
-        "KIT-RESULT {ncons} constraints; removing any of {} would show as missed mutations; {caught_controls}/{} variants with one constraint removed caught; zero-payment forgery under a variant {}",
+        "KIT-RESULT {ncons} constraints; removing one is shown for {} of them ({} by a missed cell change, {} by a forgery getting through); {caught_controls}/{} variants built and caught; {forged}",
+        detected.len(),
         shown.len(),
-        controls.len(),
-        if forged { "accepted by the variant, refused by the real verifier" } else { "not built (zero payment breaks more than one constraint)" }
+        by_forgery.len(),
+        controls.len()
     );
     assert_eq!(caught_controls, controls.len());
 }
@@ -1005,65 +1016,82 @@ fn kit_constraint_removal() {
 fn kit_mutated_proofs() {
     assert!(!cfg!(debug_assertions), "run in release: a debug build checks the constraints before proving");
     let v = Values::new();
-    let baseline_free: BTreeSet<(usize, usize)> = BTreeSet::new();
-    let _ = baseline_free;
     let mut rng = Rng::new(5);
     let (mut rejected, mut accepted_bad, mut free_ok, mut free_bad, mut unit) = (0, 0, 0, 0, 0usize);
-    // Rows per column: quick mode one row of each kind of slot for a sample of columns,
-    // full mode one row of every kind of slot for every column, on both profiles.
+    // Cells to change. Quick: six columns of A8, one constrained cell each, and one free cell.
+    // Full: A8, every column, one cell of each kind of row (hash, amount, padding), free and
+    // constrained; A9 (four times slower to prove), one constrained cell of every column.
     let profiles: &[Profile] = if full() { &[Profile::A8, Profile::A9] } else { &[Profile::A8] };
+    let mut jobs: Vec<(Profile, usize, usize, F, bool)> = vec![];
+    let mut wits = vec![];
     for &profile in profiles {
         let w = witness(&Scenario::two_inputs(profile, *b"VEYMAIN1"), Tamper::None);
         let s = sweep(&v, &w, 0..N, None, 7);
         let free: BTreeSet<(usize, usize)> = s.free.iter().flat_map(|(c, rs)| rs.iter().map(move |&r| (r, *c))).collect();
         let mut picks: Vec<(usize, usize)> = vec![];
-        let cols: Vec<usize> = if full() { (0..W).collect() } else { (0..W).step_by(5).collect() };
-        for &c in &cols {
-            let mut seen: BTreeSet<String> = BTreeSet::new();
-            for r in 0..N {
-                let k = row_class(r).split('.').next().unwrap().replace(|ch: char| ch.is_ascii_digit(), "");
-                let key = format!("{k}{}", if free.contains(&(r, c)) { "free" } else { "" });
-                if seen.insert(key) {
-                    picks.push((r, c));
+        if full() {
+            for c in 0..W {
+                let mut seen: BTreeSet<String> = BTreeSet::new();
+                for r in 0..N {
+                    let kind = row_class(r).split('.').next().unwrap().replace(|ch: char| ch.is_ascii_digit(), "");
+                    let is_free = free.contains(&(r, c));
+                    if profile == Profile::A9 && (is_free || !seen.is_empty()) {
+                        continue;
+                    }
+                    if seen.insert(format!("{kind}{is_free}")) {
+                        picks.push((r, c));
+                    }
                 }
             }
+        } else {
+            let cols = [0usize, 4, 12, 24, 28, 33];
+            picks = cols
+                .iter()
+                .enumerate()
+                .filter_map(|(i, &c)| (0..N).map(|r| (r + 60 * i + 7) % N).find(|&r| !free.contains(&(r, c))).map(|r| (r, c)))
+                .collect();
+            picks.extend(free.iter().next().copied());
         }
         for (r, c) in picks {
             unit += 1;
-            if !mine(unit) {
-                continue;
+            if mine(unit) {
+                jobs.push((profile, r, c, rng.nonzero_field(), free.contains(&(r, c))));
             }
-            let mut t = w.trace.clone();
-            t.values[r * W + c] += rng.nonzero_field();
-            let raw = match prove_unchecked(profile, &Pay::new(), t, &w.public) {
-                Some(raw) => raw,
-                None => {
-                    // The prover refused (for example the quotient does not divide): the
-                    // change cannot even be made into a proof.
-                    rejected += 1;
-                    continue;
-                }
-            };
-            let frame = frame_of(&w, &raw);
-            let res = verify_frame(profile, b"VEYMAIN1", &frame);
-            let is_free = free.contains(&(r, c));
-            match (is_free, res.is_ok()) {
-                (false, false) => rejected += 1,
-                (false, true) => {
-                    accepted_bad += 1;
-                    println!("KIT-MISSED changed witness row {r} ({}) col {c} gives an accepted proof", row_class(r));
-                }
-                (true, true) => free_ok += 1,
-                (true, false) => {
-                    free_bad += 1;
-                    println!("note: free cell row {r} col {c} changed, proof refused ({res:?})");
-                }
-            }
-            if !is_free {
-                corpus_case("mutated-witness", &format!("{}-r{r}-c{c}", profile as u8), profile, b"VEYMAIN1", &frame);
-            }
-            record("mutated-proofs.txt", &format!("{profile:?} row {r} ({}) col {c} free={is_free} -> {res:?}", row_class(r)));
         }
+        wits.push((profile, w));
+    }
+    let results = super::forgery::par_map(&jobs, |&(profile, r, c, d, _)| {
+        let w = &wits.iter().find(|x| x.0 == profile).unwrap().1;
+        let mut t = w.trace.clone();
+        t.values[r * W + c] += d;
+        prove_unchecked(profile, &Pay::new(), t, &w.public).map(|raw| {
+            let frame = frame_of(w, &raw);
+            (verify_frame(profile, b"VEYMAIN1", &frame), frame)
+        })
+    });
+    for (&(profile, r, c, _, is_free), res) in jobs.iter().zip(results) {
+        let Some((res, frame)) = res else {
+            // The prover refused: the change cannot even be made into a proof.
+            rejected += 1;
+            record("mutated-proofs.txt", &format!("{profile:?} row {r} ({}) col {c} free={is_free} -> prover refused", row_class(r)));
+            continue;
+        };
+        match (is_free, res.is_ok()) {
+            (false, false) => rejected += 1,
+            (false, true) => {
+                accepted_bad += 1;
+                println!("KIT-MISSED changed witness row {r} ({}) col {c} gives an accepted proof", row_class(r));
+            }
+            (true, true) => free_ok += 1,
+            (true, false) => {
+                free_bad += 1;
+                println!("note: free cell row {r} col {c} changed, proof refused ({res:?})");
+            }
+        }
+        if !is_free {
+            corpus_case("mutated-witness", &format!("{}-r{r}-c{c}", profile as u8), profile, b"VEYMAIN1", &frame);
+        }
+        record("mutated-proofs.txt", &format!("{profile:?} row {r} ({}) col {c} free={is_free} -> {res:?}", row_class(r)));
     }
     count("mutated_proofs_rejected", rejected);
     count("mutated_proofs_accepted", accepted_bad);

@@ -1,0 +1,26 @@
+# Soundness kit (docs/pq-soundness-kit.md): helpers shared by the fuzz targets and the
+# pq-verdict tool, which runs the consensus verifier on corpora for the determinism checks.
+# Not part of the node build. Uses only the verifier's public interface.
+[package]
+name = "pq-kit-harness"
+version = "0.1.0"
+edition = "2024"
+license = "BSD-3-Clause"
+publish = false
+
+[dependencies]
+veylorah_pq = { path = "../../../src/pq/pq_rust" }
+
+# As the verifier crate: unwinding (the verifier catches panics) and overflow checks.
+[profile.release]
+lto = "thin"
+panic = "unwind"
+overflow-checks = true
+codegen-units = 1
+
+# The same with debug assertions on, for the determinism comparison.
+[profile.debugchecks]
+inherits = "release"
+debug-assertions = true
+
+[workspace]

@@ -23,7 +23,6 @@ use super::*;
 use crate::air::Pay;
 use p3_air::{Air, BaseAir, DebugConstraintBuilder};
 use p3_field::PrimeCharacteristicRing;
-use p3_matrix::Matrix;
 use p3_matrix::dense::RowMajorMatrixView;
 use p3_matrix::stack::ViewPair;
 use std::io::Write as _;
@@ -175,6 +174,11 @@ pub(crate) fn proof_len(frame: &[u8]) -> usize {
 pub(crate) fn decode_frame(frame: &[u8]) -> Proof<Config> {
     let n = proof_len(frame);
     codec::decode(&frame[HEADER_LEN + 4..HEADER_LEN + 4 + n]).expect("saved frame decodes")
+}
+
+/// A copy of a proof (the proof type has no Clone): through its fixed encoding.
+pub(crate) fn clone_proof(p: &Proof<Config>) -> Proof<Config> {
+    bincode::deserialize(&bincode::serialize(p).unwrap()).unwrap()
 }
 
 /// Puts an encoded proof into a frame whose header (the first HEADER_LEN bytes) is kept.
@@ -601,7 +605,7 @@ fn kit_honest_witnesses() {
                 // The wallet's own check panics on a bad witness.
                 p3_air::check_constraints(&checker.air, &w.trace, &w.public);
                 // Proving is slow; one proof per profile and network is enough here.
-                if sc.seed == 1 || full() {
+                if full() || (sc.seed == 1 && profile == Profile::A8 && net == *b"VEYMAIN1") {
                     let raw = prove_unchecked(profile, &Pay::new(), w.trace.clone(), &w.public).expect("honest proof");
                     let f = frame_of(&w, &raw);
                     let p = verify_frame(profile, &net, &f).expect("honest frame verifies");

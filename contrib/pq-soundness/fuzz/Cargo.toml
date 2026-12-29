@@ -1,0 +1,41 @@
+# Soundness kit fuzz targets (cargo-fuzz, libFuzzer). See contrib/pq-soundness/fuzz.sh.
+[package]
+name = "veylorah-pq-fuzz"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+libfuzzer-sys = "=0.4.13"
+pq-kit-harness = { path = "../harness" }
+
+[profile.release]
+debug = 1
+panic = "unwind"
+overflow-checks = true
+
+[workspace]
+
+[[bin]]
+name = "frame_decode"
+path = "fuzz_targets/frame_decode.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "verify_arbitrary"
+path = "fuzz_targets/verify_arbitrary.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "verify_mutated"
+path = "fuzz_targets/verify_mutated.rs"
+test = false
+doc = false
+bench = false
