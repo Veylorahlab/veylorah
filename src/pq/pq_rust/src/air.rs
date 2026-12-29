@@ -1,6 +1,6 @@
 // Copyright (c) 2026, The Veylorah Project
 //
-// Payment constraint system for the post-quantum (experimental, testnet only) payment.
+// Payment constraint system for the post-quantum payment.
 // Taken from VEY Lab 06 R5 (src/payment.rs) with the witness generator removed: this crate
 // only verifies. The schedule, selectors and constraints below are consensus-critical and
 // must stay identical to the prover that produced a frame.

@@ -1,6 +1,6 @@
 /* Copyright (c) 2026, The Veylorah Project
  *
- * C interface of the wallet's half of post-quantum (experimental, testnet only) payments:
+ * C interface of the wallet's half of post-quantum payments:
  * keys, encrypted notes and the prover. Implemented in src/prover/ffi.rs, behind the
  * crate's `prover` feature. The node's verifier (veylorah_pq.h) does not use any of it.
  *

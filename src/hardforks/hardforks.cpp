@@ -104,7 +104,7 @@ const hardfork_t testnet_hard_forks[] = {
   { 17, veylorah_upgrade::testnet_v17_height, 0, veylorah_upgrade::testnet_v17_time },
   { 18, veylorah_upgrade::testnet_v18_height, 0, veylorah_upgrade::testnet_v18_time },
 
-  // Post-quantum payments (experimental, testnet only). The entry comes from
+  // Post-quantum payments. The entry comes from
   // src/pq/pq_config.h, which has no mainnet or stagenet counterpart and refuses to
   // compile if one is added. Height: VEYLORAH_TESTNET_PQ_HEIGHT.
   { pq::testnet_pq_hard_fork.version, pq::testnet_pq_hard_fork.height, pq::testnet_pq_hard_fork.threshold, static_cast<time_t>(pq::testnet_pq_hard_fork.time) },

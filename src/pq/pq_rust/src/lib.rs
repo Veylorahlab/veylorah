@@ -24,7 +24,7 @@
 // STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF
 // THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
-//! Verifier for the Veylorah post-quantum (experimental, testnet only) payment frame.
+//! Verifier for the Veylorah post-quantum payment frame.
 //!
 //! One frame is one two-input, two-output payment: a public header, two encrypted notes
 //! and a hash-based proof, zero-padded to a fixed length. Two profiles exist:

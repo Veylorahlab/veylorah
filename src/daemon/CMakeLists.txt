@@ -72,7 +72,7 @@ set_property(TARGET daemon
   PROPERTY
     OUTPUT_NAME "veylorahd")
 # The one Rust library of the tree also holds the wallet's half of post-quantum
-# (experimental, testnet only) payments: keys, note encryption, the prover. The daemon
+# payments: keys, note encryption, the prover. The daemon
 # calls none of it. On ELF targets the linker is told to drop what is not referenced, so
 # that code is not in the daemon at all; tests/pq/daemon-has-no-prover.sh checks it.
 if(CMAKE_SYSTEM_NAME MATCHES "^(Linux|Android|FreeBSD|OpenBSD|DragonFly)$")

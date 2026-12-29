@@ -1621,7 +1621,7 @@ wallet2::wallet2(network_type nettype, uint64_t kdf_rounds, bool unattended, std
 {
   m_http_client->set_max_response_body_size(daemon_max_response_body_size);
   // Blocks of mainnet (from the PQ activation height), the test network and regtest can
-  // hold post-quantum payments (experimental), which the wallet has to be able to step
+  // hold post-quantum payments, which the wallet has to be able to step
   // over while scanning. This does nothing for a stagenet wallet.
   pq::enable_tx_parsing(pq::network_from_node(static_cast<uint8_t>(nettype)));
 }
@@ -5505,7 +5505,7 @@ boost::optional<wallet2::keys_file_data> wallet2::get_keys_file_data(const crypt
   value2.SetInt(m_export_format);
   json.AddMember("export_format", value2, json.GetAllocator());
 
-  // Post-quantum (experimental, testnet only) seed. Never written to a watch-only or
+  // Post-quantum (v19) seed. Never written to a watch-only or
   // background keys file.
   if (m_pq_seed_set && !watch_only && !background_keys_file)
   {
@@ -11247,7 +11247,7 @@ std::vector<wallet2::pending_tx> wallet2::create_pq_deposit_transaction(
   // the amount would be an ordinary fee, so no such transaction is ever built there.
   const pq::network pq_network = pq::network_from_node(static_cast<uint8_t>(m_nettype));
   THROW_WALLET_EXCEPTION_IF(!pq::network_permitted(pq_network), error::wallet_internal_error,
-    "Post-quantum deposits (experimental) do not exist on this network");
+    "Post-quantum deposits do not exist on this network");
   THROW_WALLET_EXCEPTION_IF(!use_fork_rules(pq::HF_VERSION_PQ_PAYMENT, 0), error::wallet_internal_error,
     "Post-quantum payments are not active on this chain yet");
   THROW_WALLET_EXCEPTION_IF(amount == 0, error::wallet_internal_error, "The deposit amount is zero");

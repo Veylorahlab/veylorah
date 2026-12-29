@@ -26,7 +26,7 @@
 // STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF
 // THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
-// Post-quantum (experimental) payments: activation and network rules.
+// Post-quantum payments: activation and network rules.
 //
 // These are COMPILE-TIME consensus constants, in the manner of
 // veylorah_upgrade_heights.h. The feature exists on mainnet from

@@ -26,7 +26,7 @@
 // STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF
 // THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
-// The wallet for post-quantum (experimental, testnet only) notes.
+// The wallet for post-quantum (v19) notes.
 //
 // Keys. Everything comes from one 32-byte seed that is drawn at random and kept in the
 // keys file. It is NOT derived from the wallet's spend or view key: those can be computed
@@ -102,7 +102,7 @@ pq::network wallet2::pq_require_network()
 {
   const pq::network net = pq::network_from_node(static_cast<uint8_t>(m_nettype));
   THROW_WALLET_EXCEPTION_IF(!pq::network_permitted(net), error::wallet_internal_error,
-    "Post-quantum payments (experimental) do not exist on this network");
+    "Post-quantum payments do not exist on this network");
   // On mainnet every PQ function waits for the fork: no keys, deposits, scans or
   // payments before the daemon's chain has reached the PQ activation height.
   if (net == pq::network::MAINNET)
@@ -111,7 +111,7 @@ pq::network wallet2::pq_require_network()
     try { active = use_fork_rules(pq::HF_VERSION_PQ_PAYMENT, 0); }
     catch (...) { active = false; }
     THROW_WALLET_EXCEPTION_IF(!active, error::wallet_internal_error,
-      "Post-quantum payments (experimental) are not active on mainnet yet: they start at block "
+      "Post-quantum payments are not active on mainnet yet: they start at block "
       + std::to_string(pq::MAINNET_PQ_ACTIVATION_HEIGHT) + " (needs a connected, synchronised daemon)");
   }
   return net;

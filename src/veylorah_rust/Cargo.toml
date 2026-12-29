@@ -8,7 +8,7 @@ publish = false
 
 # One static library for every program of the tree. A Rust static library carries its own
 # copy of the Rust standard library, and two of them cannot be linked into one program
-# portably, so the FCMP++ code and the post-quantum (experimental, testnet only) payment
+# portably, so the FCMP++ code and the post-quantum payment
 # code are built as ordinary Rust libraries and joined here. The C interfaces are the two
 # crates' own: fcmp++.h, fcmp_pp_msig.h and veylorah_pq.h.
 [lib]

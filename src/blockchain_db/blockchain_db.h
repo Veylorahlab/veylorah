@@ -1748,7 +1748,7 @@ public:
    */
   virtual void drop_alt_blocks() = 0;
 
-  // Post-quantum payments (experimental, testnet only). One opaque record per block from
+  // Post-quantum payments. One opaque record per block from
   // the block at which PQ payments activate, keyed by block height; see pq::pool_state.
   // A database of a network that does not permit PQ payments has no such table: there
   // pq_table_available() is false, nothing is stored and nothing can be read.

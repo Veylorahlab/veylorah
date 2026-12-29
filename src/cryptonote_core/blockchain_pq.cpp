@@ -26,7 +26,7 @@
 // STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF
 // THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
-// Post-quantum (experimental, testnet only) payments: the part of Blockchain that keeps
+// Post-quantum (v19) payments: the part of Blockchain that keeps
 // the PQ pool in step with the chain. The rules themselves are in src/pq/.
 
 #include "blockchain.h"
@@ -348,7 +348,7 @@ bool Blockchain::pq_load()
     }
   }
 
-  MINFO("PQ pool (experimental): " << m_pq_pool->blocks() << " blocks, " << m_pq_pool->note_count()
+  MINFO("PQ pool: " << m_pq_pool->blocks() << " blocks, " << m_pq_pool->note_count()
     << " notes, balance " << print_money(m_pq_pool->balance()));
   return true;
 }

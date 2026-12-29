@@ -460,7 +460,7 @@ namespace cryptonote
     CHECK_AND_ASSERT_MES(r, false, "Failed to handle command line");
     m_disable_dns_checkpoints |= not allow_dns;
 
-    // Post-quantum payments (experimental). On mainnet, the test network and regtest the
+    // Post-quantum payments. On mainnet, the test network and regtest the
     // verifier library must show, before anything else is done, that it turns an
     // internal failure into a rejection instead of stopping the process; otherwise this
     // node could disagree with the others about a block. Nothing happens here on
@@ -471,7 +471,7 @@ namespace cryptonote
       {
         CHECK_AND_ASSERT_MES(pq::selftest(), false, "The PQ payment verifier failed its start-up self-test");
         const auto pq_fork = pq::activation(pq_network);
-        MGINFO("Post-quantum payments (experimental) are compiled in for this network"
+        MGINFO("Post-quantum payments are compiled in for this network"
           << (pq_network != pq::network::FAKECHAIN && pq_fork ? ", fork height " + std::to_string(pq_fork->height) : std::string()));
       }
     }

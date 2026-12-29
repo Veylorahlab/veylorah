@@ -1,6 +1,6 @@
 # Copyright (c) 2026, The Veylorah Project
 #
-# Post-quantum (experimental, testnet only) payments: verifier library and pool rules.
+# Post-quantum payments: verifier library and pool rules.
 #
 # Used in two ways: from the node's src/CMakeLists.txt (add_subdirectory(pq)), and on its
 # own through tests/pq/CMakeLists.txt, which needs nothing else from the node.

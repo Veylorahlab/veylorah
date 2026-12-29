@@ -3,7 +3,7 @@ name = "veylorah_pq"
 version = "0.1.0"
 edition = "2024"
 license = "BSD-3-Clause"
-description = "Verifier for the Veylorah post-quantum (experimental, testnet only) payment frame"
+description = "Verifier for the Veylorah post-quantum payment frame"
 publish = false
 
 [lib]

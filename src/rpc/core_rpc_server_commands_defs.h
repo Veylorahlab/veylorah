@@ -1748,7 +1748,7 @@ inline const std::string get_rpc_status(const bool trusted_daemon, const std::st
     typedef epee::misc_utils::struct_init<response_t> response;
   };
 
-  // Post-quantum payments (experimental, testnet only): state of the PQ pool.
+  // Post-quantum payments: state of the PQ pool.
   struct COMMAND_RPC_GET_PQ_INFO
   {
     struct request_t: public rpc_access_request_base
@@ -1783,7 +1783,7 @@ inline const std::string get_rpc_status(const bool trusted_daemon, const std::st
     typedef epee::misc_utils::struct_init<response_t> response;
   };
 
-  // Post-quantum payments (experimental, testnet only): what each transaction did to the
+  // Post-quantum payments: what each transaction did to the
   // PQ pool, in chain order, for wallets. Only blocks with at least one entry are listed.
   struct COMMAND_RPC_GET_PQ_BLOCKS
   {

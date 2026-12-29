@@ -1,6 +1,6 @@
 // Copyright (c) 2026, The Veylorah Project
 //
-//! The wallet's half of post-quantum (experimental, testnet only) payments: keys, encrypted
+//! The wallet's half of post-quantum payments: keys, encrypted
 //! notes, witness building and the prover.
 //!
 //! This is the Python model of VEY Lab 06 R5 (model.py) and the prover of its Rust program

@@ -214,7 +214,7 @@ namespace cryptonote
 
     BEGIN_SERIALIZE()
       VARINT_FIELD(version)
-      // Post-quantum payment (experimental, testnet only). The gate is closed in every
+      // Post-quantum payment. The gate is closed in every
       // process that does not run the test network or regtest, so there this line is never
       // taken and version 3 is refused by the check below, as it always was.
       if (version == pq::PQ_TX_VERSION && pq::tx_parsing_enabled())

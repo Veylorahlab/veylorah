@@ -796,7 +796,7 @@ private:
       const unique_index_container& subtract_fee_from_outputs = {},
       const std::size_t max_n_inputs = 0);
     /**
-     * @brief Create a deposit into the post-quantum pool (experimental, testnet only)
+     * @brief Create a deposit into the post-quantum pool
      *
      * A deposit is an ordinary transaction to ourselves whose fee field carries `amount`
      * on top of the real fee, and whose extra field carries a marker naming `amount` and
@@ -816,7 +816,7 @@ private:
       fee_priority priority,
       uint32_t subaddr_account);
 
-    // --- Post-quantum (experimental, testnet only) notes: wallet2_pq.cpp ---------------
+    // --- Post-quantum notes: wallet2_pq.cpp ---------------
     // One note of this wallet in the PQ pool.
     struct pq_note
     {
@@ -1862,7 +1862,7 @@ private:
 
     ExportFormat m_export_format;
 
-    // Post-quantum (experimental, testnet only): the seed of the PQ keys, kept in the keys
+    // Post-quantum: the seed of the PQ keys, kept in the keys
     // file. Random, never derived from the account keys.
     std::array<uint8_t, 32> m_pq_seed;
     bool m_pq_seed_set;

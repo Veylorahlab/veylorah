@@ -1,7 +1,7 @@
 /* Copyright (c) 2026, The Veylorah Project
  *
- * C interface of the veylorah_pq crate: verifier for the post-quantum (experimental,
- * testnet only) payment frame. See src/lib.rs and docs/pq-testnet.md.
+ * C interface of the veylorah_pq crate: verifier for the post-quantum payment
+ * frame. See src/lib.rs and docs/pq-testnet.md.
  *
  * Every function returns VEY_PQ_OK (0) on success and one of the codes below otherwise.
  * None of them aborts or unwinds on malformed input, and none writes to its output

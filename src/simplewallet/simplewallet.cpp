@@ -3205,19 +3205,19 @@ simple_wallet::simple_wallet()
   m_cmd_binder.set_handler("pq_deposit",
                            boost::bind(&simple_wallet::on_command, this, &simple_wallet::pq_deposit, _1),
                            tr(USAGE_PQ_DEPOSIT),
-                           tr("Post-quantum (experimental): move <amount> into the PQ pool as one note. Without an opening the note is this wallet's own; with an opening digest it belongs to whoever holds the note behind it. Not available on mainnet."));
+                           tr("Post-quantum: move <amount> into the PQ pool as one note. Without an opening the note is this wallet's own; with an opening digest it belongs to whoever holds the note behind it."));
   m_cmd_binder.set_handler("pq_address",
                            boost::bind(&simple_wallet::on_command, this, &simple_wallet::pq_address, _1),
                            tr(USAGE_PQ_ADDRESS),
-                           tr("Post-quantum (experimental): show this wallet's PQ address, creating its PQ keys the first time."));
+                           tr("Post-quantum: show this wallet's PQ address, creating its PQ keys the first time."));
   m_cmd_binder.set_handler("pq_seed",
                            boost::bind(&simple_wallet::on_command, this, &simple_wallet::pq_seed, _1),
                            tr(USAGE_PQ_SEED),
-                           tr("Post-quantum (experimental): show the seed of the PQ keys for backup, or restore PQ keys from one. The wallet's mnemonic seed does NOT restore PQ notes."));
+                           tr("Post-quantum: show the seed of the PQ keys for backup, or restore PQ keys from one. The wallet's mnemonic seed does NOT restore PQ notes."));
   m_cmd_binder.set_handler("pq_balance",
                            boost::bind(&simple_wallet::on_command, this, &simple_wallet::pq_balance, _1),
                            tr(USAGE_PQ_BALANCE),
-                           tr("Post-quantum (experimental): scan the PQ pool for this wallet's notes and show the balance."));
+                           tr("Post-quantum: scan the PQ pool for this wallet's notes and show the balance."));
   m_cmd_binder.set_handler("pq_scan",
                            boost::bind(&simple_wallet::on_command, this, &simple_wallet::pq_balance, _1),
                            tr(USAGE_PQ_BALANCE),
@@ -3225,11 +3225,11 @@ simple_wallet::simple_wallet()
   m_cmd_binder.set_handler("pq_send",
                            boost::bind(&simple_wallet::on_command, this, &simple_wallet::pq_send, _1),
                            tr(USAGE_PQ_SEND),
-                           tr("Post-quantum (experimental): pay <amount> from this wallet's PQ notes to a PQ address. Building the proof takes a while and a few gigabytes of memory."));
+                           tr("Post-quantum: pay <amount> from this wallet's PQ notes to a PQ address. Building the proof takes a while and a few gigabytes of memory."));
   m_cmd_binder.set_handler("pq_withdraw",
                            boost::bind(&simple_wallet::on_command, this, &simple_wallet::pq_withdraw, _1),
                            tr(USAGE_PQ_WITHDRAW),
-                           tr("Post-quantum (experimental): pay <amount> out of the PQ pool to an ordinary address (this wallet's by default). The amount and the receiving output are public."));
+                           tr("Post-quantum: pay <amount> out of the PQ pool to an ordinary address (this wallet's by default). The amount and the receiving output are public."));
   m_cmd_binder.set_handler("donate",
                            boost::bind(&simple_wallet::on_command, this, &simple_wallet::donate, _1),
                            tr(USAGE_DONATE),
@@ -7630,7 +7630,7 @@ bool simple_wallet::pq_deposit(const std::vector<std::string> &args_)
     uint64_t total_fee = 0;
     for (const auto &ptx : ptx_vector)
       total_fee += ptx.fee;
-    message_writer() << boost::format(tr("Post-quantum deposit (experimental): %s into the PQ pool, %s network fee."))
+    message_writer() << boost::format(tr("Post-quantum deposit: %s into the PQ pool, %s network fee."))
       % print_money(amount) % print_money(total_fee >= amount ? total_fee - amount : 0);
     if (to_self)
       message_writer() << tr("The note will be this wallet's own (pq_balance). Back up the PQ seed (pq_seed): the mnemonic seed does not restore it.");
@@ -7655,7 +7655,7 @@ bool simple_wallet::pq_deposit(const std::vector<std::string> &args_)
   return true;
 }
 //----------------------------------------------------------------------------------------------------
-// Post-quantum (experimental) notes.
+// Post-quantum notes.
 bool simple_wallet::pq_available()
 {
   // The test network and regtest, and mainnet from the PQ activation height on. Never
@@ -7665,7 +7665,7 @@ bool simple_wallet::pq_available()
     return true;
   if (nettype != cryptonote::MAINNET)
   {
-    fail_msg_writer() << tr("Post-quantum payments (experimental) do not exist on this network.");
+    fail_msg_writer() << tr("Post-quantum payments do not exist on this network.");
     return false;
   }
   bool active = false;
@@ -7673,12 +7673,12 @@ bool simple_wallet::pq_available()
   catch (...) { active = false; }
   if (!active)
   {
-    fail_msg_writer() << boost::format(tr("Post-quantum payments (experimental) are not active on mainnet yet. They start at block %u; "
+    fail_msg_writer() << boost::format(tr("Post-quantum payments are not active on mainnet yet. They start at block %u; "
       "this needs a connected, synchronised daemon.")) % pq::MAINNET_PQ_ACTIVATION_HEIGHT;
     return false;
   }
-  message_writer(console_color_yellow, false) << tr("Post-quantum payments are experimental. They have not had an independent "
-    "review; do not put more into the PQ pool than you can afford to lose.");
+  message_writer(console_color_yellow, false) << tr("Post-quantum payments: back up the PQ seed (pq_seed). The wallet's mnemonic seed does "
+    "NOT restore PQ notes.");
   return true;
 }
 //----------------------------------------------------------------------------------------------------
@@ -7712,7 +7712,7 @@ bool simple_wallet::pq_address(const std::vector<std::string> &args_)
     return true;
   try
   {
-    message_writer() << tr("Post-quantum address (experimental):");
+    message_writer() << tr("Post-quantum address:");
     message_writer() << m_wallet->pq_address();
   }
   catch (const std::exception &e)
@@ -7776,7 +7776,7 @@ bool simple_wallet::pq_balance(const std::vector<std::string> &args_)
     size_t unspent = 0;
     for (const auto &note : state.notes)
       unspent += note.spent ? 0 : 1;
-    message_writer() << boost::format(tr("Post-quantum balance (experimental): %s in %u unspent notes, at height %u"))
+    message_writer() << boost::format(tr("Post-quantum balance: %s in %u unspent notes, at height %u"))
       % print_money(state.balance) % unspent % state.height;
     if (!args_.empty() && args_[0] == "detail")
     {
@@ -7814,7 +7814,7 @@ bool simple_wallet::pq_send(const std::vector<std::string> &args_)
   try
   {
     const uint64_t fee = m_wallet->pq_payment_fee(false);
-    message_writer() << boost::format(tr("Post-quantum payment (experimental): %s, fee %s. Building the proof; this takes a while."))
+    message_writer() << boost::format(tr("Post-quantum payment: %s, fee %s. Building the proof; this takes a while."))
       % print_money(amount) % print_money(fee);
     tools::wallet2::pq_sent sent{};
     m_wallet->pq_send(args_[0], amount, fee, &sent);
@@ -7863,7 +7863,7 @@ bool simple_wallet::pq_withdraw(const std::vector<std::string> &args_)
   try
   {
     const uint64_t fee = m_wallet->pq_payment_fee(true);
-    message_writer() << boost::format(tr("Post-quantum withdrawal (experimental): %s out of the pool, fee %s. The amount and the output are public. Building the proof; this takes a while."))
+    message_writer() << boost::format(tr("Post-quantum withdrawal: %s out of the pool, fee %s. The amount and the output are public. Building the proof; this takes a while."))
       % print_money(amount) % print_money(fee);
     tools::wallet2::pq_sent sent{};
     m_wallet->pq_withdraw(amount, info.address, info.is_subaddress, fee, &sent);

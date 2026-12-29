@@ -642,7 +642,7 @@ private:
     //! container for spent key images from the transactions in the pool
     key_images_container m_spent_key_images;  
 
-    //! spent tags of the PQ payments (experimental, testnet only) in the pool, and who revealed them
+    //! spent tags of the PQ payments in the pool, and who revealed them
     std::map<pq::digest, crypto::hash> m_pq_spent_tags;
 
     //! true if another transaction in the pool already reveals one of this PQ payment's tags

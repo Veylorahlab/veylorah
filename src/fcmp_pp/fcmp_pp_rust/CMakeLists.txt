@@ -185,7 +185,7 @@ if(CMAKE_VERSION VERSION_GREATER_EQUAL "3.28")
 endif()
 
 # What is built is not this crate alone but src/veylorah_rust: this crate and the
-# post-quantum (experimental, testnet only) payment crate (src/pq/pq_rust) as one static
+# post-quantum payment crate (src/pq/pq_rust) as one static
 # library, because a program can hold only one Rust static library on every platform. It
 # is copied to libfcmp_pp_rust.a, the name the rest of the tree and the packaging scripts
 # use, and src/pq links the same file. The build starts from src/veylorah_rust, so that

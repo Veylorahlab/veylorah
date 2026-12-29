@@ -352,7 +352,7 @@ def main():
 
             def pq_balance(args):
                 out = wallet("\n", *args, "pq_balance")
-                m = re.search(r"Post-quantum balance \(experimental\): ([0-9.]+) in (\d+) unspent notes", out)
+                m = re.search(r"Post-quantum balance: ([0-9.]+) in (\d+) unspent notes", out)
                 if not m:
                     raise RuntimeError("no PQ balance in: " + out[-2000:])
                 return money(m.group(1)), int(m.group(2))

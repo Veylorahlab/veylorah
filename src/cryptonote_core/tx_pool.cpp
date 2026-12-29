@@ -202,7 +202,7 @@ namespace cryptonote
 
     // `fee` is what the transaction declares and what is stored with it. `policy_fee` is
     // the part a miner may claim, which is what the fee rules and the pool's ordering use.
-    // The two differ only for a post-quantum deposit (experimental, testnet only).
+    // The two differ only for a post-quantum deposit.
     uint64_t fee = get_tx_fee(tx);
     uint64_t policy_fee = fee;
 
@@ -1826,7 +1826,7 @@ namespace cryptonote
 
     LockedTXN lock(m_blockchain.get_db());
 
-    // Post-quantum payments and deposits (experimental, testnet only) are tried on a
+    // Post-quantum payments and deposits are tried on a
     // scratch PQ block, exactly as block validation will apply them, and the scratch block
     // is thrown away afterwards. Where they are not active this does nothing.
     const bool pq_template = m_blockchain.pq_begin_block(version);

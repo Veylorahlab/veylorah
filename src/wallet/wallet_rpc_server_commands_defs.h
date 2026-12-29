@@ -501,7 +501,7 @@ namespace wallet_rpc
     typedef epee::misc_utils::struct_init<response_t> response;
   };
 
-  // Post-quantum (experimental, testnet only) notes. Test network and regtest only.
+  // Post-quantum notes. Test network and regtest only.
   struct COMMAND_RPC_PQ_CREATE_KEYS
   {
     struct request_t
