@@ -28,6 +28,17 @@ on:
         description: 'Short trial of the jobs (not a result)'
         type: boolean
         default: false
+      parts:
+        description: 'What to run: all, or only fuzzing (with determinism and summary)'
+        type: choice
+        default: all
+        options:
+          - all
+          - fuzz
+      fuzz_targets:
+        description: 'Fuzz targets, as a JSON list'
+        type: string
+        default: '["frame_decode", "verify_arbitrary", "verify_mutated"]'
   push:
     branches:
       - mainnet/pq-activation
@@ -52,6 +63,7 @@ env:
 jobs:
   core:
     name: 'core (run-all.sh without the split steps)'
+    if: ${{ inputs.parts != 'fuzz' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 340
     steps:
@@ -77,6 +89,7 @@ jobs:
 
   split:
     name: '${{ matrix.step }} ${{ matrix.shard }}'
+    if: ${{ inputs.parts != 'fuzz' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 340
     strategy:
@@ -125,7 +138,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        target: [frame_decode, verify_arbitrary, verify_mutated]
+        target: ${{ fromJSON(inputs.fuzz_targets || '["frame_decode", "verify_arbitrary", "verify_mutated"]') }}
         half: [1, 2]
     steps:
       - name: Checkout

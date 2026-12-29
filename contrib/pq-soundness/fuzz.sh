@@ -62,6 +62,9 @@ for t in "${TARGETS[@]}"; do
         verify_mutated)
             printf '\x00\x00\x10\x00\x01' > "$corpus/seed-one-edit"
             printf '\x01\x02\x20\x80\x07' > "$corpus/seed-a9-insert"
+            # regression: a set byte in the length prefix followed by a delete (a kit bug, not
+            # the verifier's, found by the first complete run)
+            printf '\x02\xe0\x79\x0d\x05\x05\x05\x05\x05\x05\x05\x05\x05\x05\x05\xaa\xaa\xaa\xaa\xaa\xaa\xaa\xaa\xaa\xaa\xaa\xaa\xaa\xaa\xff\x05\x41' > "$corpus/seed-regression-prefix-delete"
             maxlen=257 ;;
         frame_decode)
             n=$(od -An -tu4 -j2584 -N4 "$REPO/tests/data/pq/mainnet.a8" | tr -d ' ')

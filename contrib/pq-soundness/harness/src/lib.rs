@@ -95,7 +95,9 @@ pub fn from_edits(d: &[u8]) -> Case {
     for e in d.get(1..).unwrap_or(&[]).chunks_exact(4).take(64) {
         let pos = u16::from_le_bytes([e[1], e[2]]) as usize;
         let at = pos * len >> 16;
-        let n = proof_len(&f);
+        // An earlier edit may have changed the length prefix; positions follow the prefix only
+        // as far as it stays inside the frame.
+        let n = proof_len(&f).min(len - HEADER_LEN - 4);
         let pat = HEADER_LEN + 4 + (pos * n.max(1) >> 16);
         match e[0] % 4 {
             0 => f[at] ^= if e[3] == 0 { 1 } else { e[3] },
