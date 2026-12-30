@@ -205,8 +205,8 @@ Workflow run [52576622431](https://github.com/Veylorahlab/veylorah/actions/runs/
 | mutated-proofs (4 shards) | PASS | 176 changed witnesses really proven (A8: every column, every kind of row; A9: every column): 116 refused, 0 accepted; 60 changes of free cells give valid proofs of the same statement |
 | forgery-proofs 0/2 (A8) | PASS | 18 of 18 forged A8 payments refused |
 | forgery-proofs 1/2 (A9) | PASS | 18 of 18 forged A9 payments refused; every one breaks a constraint |
-| fuzz (6 jobs, 4 h each) | running at the time of writing | frame_decode and verify_arbitrary in run 52576622431; verify_mutated in run 52591740584 |
-| determinism | runs after the fuzzing | replays every corpus of the run |
+| fuzz (6 jobs, 4 h each) | PASS | 29,888,291 executions in total, 0 crashes: frame_decode 11,946,095 and verify_arbitrary 12,568,215 (run 52576622431); verify_mutated 5,373,981 after the kit fix (run 52591740584) |
+| determinism | PASS | every corpus replayed: identical verdicts across release, debug assertions, one thread, shuffled order, small stack and memory cap; 0 caught panics (runs 52576622431 and 52591740584) |
 
 **The first complete run found a bug in the kit, not in the verifier.** `verify_mutated` run 2
 stopped after 56,061 executions on a panic in the kit's input decoder (`harness/src/lib.rs`,
