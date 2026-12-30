@@ -356,7 +356,15 @@ namespace net_utils
 					break;
 				}
 			case http_state_retriving_body:
-				return handle_retriving_query_body();
+				if(!handle_retriving_query_body())
+					return false;
+				// Still waiting for body bytes: wait for the next read.
+				if(m_state == http_state_retriving_body)
+					return true;
+				// The request is complete. Bytes left in the cache belong to the next
+				// request on this connection (a client answering a Digest challenge sends
+				// the rest of the first body and the next request together), so keep parsing.
+				break;
 			case http_state_connection_close:
 				return false;
 			default:
