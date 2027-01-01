@@ -1,0 +1,26 @@
+[Unit]
+Description=Veylorah network hashrate monitor (one run)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=@RUN_USER@
+Group=@RUN_GROUP@
+ExecStart=/usr/bin/python3 -I /opt/vey-hashrate/vey_hashrate.py --config /etc/vey-hashrate/config.json
+LoadCredential=telegram:/etc/vey-hashrate/telegram.json
+StateDirectory=vey-hashrate
+StateDirectoryMode=0700
+LogsDirectory=vey-hashrate
+LogsDirectoryMode=0750
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ReadWritePaths=@WEBROOT@
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+Nice=10
+TimeoutStartSec=180

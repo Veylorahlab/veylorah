@@ -1,0 +1,38 @@
+{
+  "node_rpc": "http://127.0.0.1:58081",
+  "node_rpc_user": "",
+  "node_rpc_password": "",
+  "window_blocks": 720,
+  "reorg_track_blocks": 200,
+  "reorg_alert_depth": 3,
+  "share_alert_percent": 40,
+  "alert_cooldown_minutes": 360,
+  "output_json": "/home/administrator/veylorah/Veylorah-Mainnet-Candidate/website/hashrate.json",
+  "state_file": "/var/lib/vey-hashrate/state.json",
+  "alert_log": "/var/log/vey-hashrate/alerts.log",
+  "telegram_file": "/etc/vey-hashrate/telegram.json",
+  "pools": [
+    {
+      "name": "vey.rellik.dev (community pool)",
+      "url": "https://vey.rellik.dev",
+      "site": "https://vey.rellik.dev/",
+      "type": "auto",
+      "enabled": true
+    },
+    {
+      "name": "Veylorah pool",
+      "url": "https://pool.veylorah.co.uk",
+      "site": "https://pool.veylorah.co.uk/",
+      "type": "auto",
+      "enabled": true
+    },
+    {
+      "name": "VEY P2Pool",
+      "url": "http://127.0.0.1:3380",
+      "site": "/mining-guide.html#p2pool",
+      "stats_url": "http://127.0.0.1:3380/pool/stats",
+      "hashrate_path": "pool_statistics.hashRate",
+      "enabled": false
+    }
+  ]
+}
