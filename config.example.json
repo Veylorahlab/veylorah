@@ -28,9 +28,9 @@
     },
     {
       "name": "VEY P2Pool",
-      "url": "http://127.0.0.1:3380",
+      "url": "file:///var/lib/vey-p2pool/api",
       "site": "/mining-guide.html#p2pool",
-      "stats_url": "http://127.0.0.1:3380/pool/stats",
+      "stats_url": "file:///var/lib/vey-p2pool/api/pool/stats",
       "hashrate_path": "pool_statistics.hashRate",
       "enabled": false
     }

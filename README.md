@@ -54,7 +54,8 @@ prints a config snippet. Then set, for that pool:
 The vey.rellik.dev page did not name its stats API when this was written (its SOLO port
 4340 and PROP port 4341 are separate modes; if they have separate stats, list both with
 `stats_url` and `extra_stats_urls`). The VEY P2Pool entry is present but disabled; enable it
-once a P2Pool node with its data API runs on this server.
+once a VEY P2Pool node runs on this server with `--data-api /var/lib/vey-p2pool/api` (the
+monitor reads its `pool/stats` file; `file://` paths work for any pool whose stats are local files).
 
 Each run after a config change picks it up; nothing needs restarting.
 
